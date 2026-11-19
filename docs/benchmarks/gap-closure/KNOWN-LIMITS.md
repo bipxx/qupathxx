@@ -10,7 +10,11 @@
   validation or context-halo generalization.
 - Actual QuPath0.7.0 saved data from that crop contains a self-intersecting ring
   (`Ring Self-intersection[11509 18024]`) and is refused before publication. This
-  remains an import compatibility gap. No silent repair/drop or invalid geometry
+  was an import compatibility gap in candidate 6. Candidate 10 reopens this
+  named project with review of the two coordinate-preserving vertex-touch
+  normalizations and the dropped workflow history.
+  [Current migration check](../../current-task.md#verified---qupath-project-migration-on-candidate-10).
+  Candidate 6 introduced no silent repair/drop or invalid geometry
   admission was introduced. Supported synthetic saved-data geometry, hierarchy,
   explicit workflow-loss admission and unsupported-plane refusal pass installed
   checks. Broader file versions/builders remain outside declared support.

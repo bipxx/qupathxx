@@ -8,6 +8,26 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified - QuPath project migration on candidate 10
+
+Reused the native Windows candidate 10 build and pinned QuPath 0.7.0
+fixtures. The two-image project imported with explicit repository fixture
+paths and reopened with all four polygon edge sets, class colors, parent
+relationships, XY calibration and calculated physical areas intact. The first
+export attempt kept an inspection SQLite handle open. Export in a separate
+process after it closed passed with the same saved project.
+
+The historical NDPI project reopened with 559 objects, including 558 cells,
+and the exact anisotropic calibration. The native reviewed route reports two
+vertex-touch polygon normalizations and one dropped workflow history. Import
+without explicit loss acceptance produced no output. After acceptance, native
+reopen and GeoJSON/measurement exports passed and the original project and
+saved-data bytes matched their starting hashes. [Local replay receipt](../build/migration-ndpi-sy2nc4xf/validation.json)
+
+The native migration test suite also passed. This check found no blocker
+in either project that requires a product change or another build. Select the
+next migration change against a user project that exposes a specific gap.
+
 ## Published - Windows native candidate 10
 
 Eight archives match compiled source
