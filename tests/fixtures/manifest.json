@@ -156393,5 +156393,1109 @@
         }
       }
     }
+  },
+  "tiff_label_writer": {
+    "scope": "Native TIFF label writer and Windows labels and batch CLIs",
+    "members": [
+      {
+        "filename": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 35184,
+        "sha256": "e0eedba615d5cd1b986afb6c5b3a4b1ae33713e7e9dc74d19daec5e3221f9d2e",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-e0eedba615d5cd1b986afb6c",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_plugin.h",
+        "source": "cpp/include/qupathxx/format_plugin.h",
+        "bytes": 26540,
+        "sha256": "fa6082ee0d4961574bc580d3e784a481544f3a551aeb73479d3c9a85b95f77a0",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-fa6082ee0d4961574bc580d3",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "label_writer_plugin.h",
+        "source": "cpp/include/qupathxx/label_writer_plugin.h",
+        "bytes": 1679,
+        "sha256": "eca9f208bb2a5843260672708067f764ad2506cf6571c54714b77eb4327fd500",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-eca9f208bb2a584326067270",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "reader_plugin.h",
+        "source": "cpp/include/qupathxx/reader_plugin.h",
+        "bytes": 11255,
+        "sha256": "503cdf136ae6267268f072f334a1076d20a20fb7137a6ad1e228645a5a99ac5d",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "reader_input.hpp",
+        "source": "plugins/format-common/reader_input.hpp",
+        "bytes": 6693,
+        "sha256": "d28699dcfd9f86b1a2481205686883ab791837545c3e97d17dbe025c010ee24b",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-d28699dcfd9f86b1a2481205",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "write_manifest.cmake",
+        "source": "plugins/format-common/write_manifest.cmake",
+        "bytes": 1743,
+        "sha256": "4814eca02656cd8b62cd1f09cfaf55b5ec92ded5f04fa39dc00ce4ba9e609d30",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-4814eca02656cd8b62cd1f09",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "CMakeLists.txt",
+        "source": "plugins/tiff_label_writer/CMakeLists.txt",
+        "bytes": 1678,
+        "sha256": "2088fc1735137fa2fa7554b026a2c1d8577653dd56cc9a94cd627ff319e3555a",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-2088fc1735137fa2fa7554b0",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "README.md",
+        "source": "plugins/tiff_label_writer/README.md",
+        "bytes": 1822,
+        "sha256": "feddb86aeeb09e9ba0e86d8d30136a24f139d4e8849a1172374535ea787a1f81",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-feddb86aeeb09e9ba0e86d8d",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "writer.cpp",
+        "source": "plugins/tiff_label_writer/writer.cpp",
+        "bytes": 8934,
+        "sha256": "e0e194aedb474fadc3b1a1de81f5e0a89279ea55637a18957e5c63cc2535fc60",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-e0e194aedb474fadc3b1a1de",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "check_tiff_label_writer.py",
+        "source": "tools/ci/check_tiff_label_writer.py",
+        "bytes": 11633,
+        "sha256": "71840f8b1d03c8460f3af90e51bfc3b85bdeeacd2fdab9383a3387c653b4e0b8",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-71840f8b1d03c8460f3af90e",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "FormatPlugins.cmake",
+        "source": "cmake/FormatPlugins.cmake",
+        "bytes": 11663,
+        "sha256": "5cf0c20d5b4e5c2d70e5a544a1cfb0e4f67325ee7b15bb4511d053424bbd9079",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-5cf0c20d5b4e5c2d70e5a544",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "annotation_export.cpp",
+        "source": "cpp/annotation_export.cpp",
+        "bytes": 11196,
+        "sha256": "d67ead5303600aa6b206ec4f3b9ce41f11cc8b755da5f389e0b358ee6e42bd61",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-d67ead5303600aa6b206ec4f",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "batch_main.cpp",
+        "source": "cpp/batch_main.cpp",
+        "bytes": 50203,
+        "sha256": "98a46076419ad1bffbbf175842e05c51cf4a872c48c35907b2e1bc80353abbca",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-98a46076419ad1bffbbf1758",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "expression_matrix.cpp",
+        "source": "cpp/expression_matrix.cpp",
+        "bytes": 41145,
+        "sha256": "aaa9e2baa0b3a3a0b0ed39cd166508e66af763e834b4af67bf09f4b2eaadbd84",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-aaa9e2baa0b3a3a0b0ed39cd",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "expression_matrix_export.hpp",
+        "source": "cpp/expression_matrix_export.hpp",
+        "bytes": 1503,
+        "sha256": "0df4316b3a95ea00d66012b273b19b487c550733bd6e4ddeb4c5c230e1401bcc",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-0df4316b3a95ea00d66012b2",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "expression_matrix_internal.hpp",
+        "source": "cpp/expression_matrix_internal.hpp",
+        "bytes": 10580,
+        "sha256": "8a463b32178aecd64025049ea8a83728c6b5694aed5ab06fa5683fc192ba0631",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-8a463b32178aecd64025049e",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "expression_matrix_metadata.cpp",
+        "source": "cpp/expression_matrix_metadata.cpp",
+        "bytes": 26366,
+        "sha256": "e6045201e4fc067785985fefc70665efa9cd93e7e68edf51034f825ba3e0cb24",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-e6045201e4fc067785985fef",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_family_catalog.cpp",
+        "source": "cpp/format_family_catalog.cpp",
+        "bytes": 3269,
+        "sha256": "c267305556f7c74fe93c943eb4c0a32e5221877e42f3037b61e61b037bbdc1d9",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-c267305556f7c74fe93c943e",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_import_main.cpp",
+        "source": "cpp/format_import_main.cpp",
+        "bytes": 70385,
+        "sha256": "b983032b1d2195a7014ac7484a62597e83e9c34fd7ef93afdbab8d844d1c70a3",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-b983032b1d2195a7014ac748",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_plugin_loader.cpp",
+        "source": "cpp/format_plugin_loader.cpp",
+        "bytes": 29443,
+        "sha256": "d86ca09915ab9adab4e47418f607a55d63de497bd1c7341a69115198036367e9",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-d86ca09915ab9adab4e47418",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_plugin_loader.hpp",
+        "source": "cpp/format_plugin_loader.hpp",
+        "bytes": 1806,
+        "sha256": "f69b503ae5f122e2ab7f1afe52f2fdfcbed85a81e2b5a2525120f02ba79b2b14",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-f69b503ae5f122e2ab7f1afe",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "annotation_export.hpp",
+        "source": "cpp/include/qupathxx/annotation_export.hpp",
+        "bytes": 687,
+        "sha256": "63faade838903e4cf86e0ba5152ac9671ab6fa9516b761ace5afaf38763a5e63",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-63faade838903e4cf86e0ba5",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "annotation_writer_plugin.h",
+        "source": "cpp/include/qupathxx/annotation_writer_plugin.h",
+        "bytes": 2245,
+        "sha256": "c39f288f46db81a6248b4de67b4a17ae8d126a609f638c91bca019db1e5d5faa",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_plugins.hpp",
+        "source": "cpp/include/qupathxx/format_plugins.hpp",
+        "bytes": 1391,
+        "sha256": "f1fffd4db21124e783aa9ac9c3a83b33a2231f5703939f2b57154de1dd7adc94",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-f1fffd4db21124e783aa9ac9",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "label_workflow.hpp",
+        "source": "cpp/include/qupathxx/label_workflow.hpp",
+        "bytes": 8455,
+        "sha256": "a820e84a29ff5113911e81b851bb3f56180abb40b7adffb3b7f4c409ecdb77df",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-a820e84a29ff5113911e81b8",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "matrix_writer_plugin.h",
+        "source": "cpp/include/qupathxx/matrix_writer_plugin.h",
+        "bytes": 2434,
+        "sha256": "d5ef394de2a9f1fb7780a3112feb6f8f2e85026d499fb423a7454f7e5257d570",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-d5ef394de2a9f1fb7780a311",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "label_cli.cpp",
+        "source": "cpp/label_cli.cpp",
+        "bytes": 21724,
+        "sha256": "5923e5bff768051912964df60f8faa12776965c46eb08911b3dc8ec5b2f48266",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-5923e5bff768051912964df6",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "label_main.cpp",
+        "source": "cpp/label_main.cpp",
+        "bytes": 1828,
+        "sha256": "4ef18803969fb6de75cd6bf7d5279107c8e721046de46083aaba7cb9597e5000",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-4ef18803969fb6de75cd6bf7",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "label_workflow.cpp",
+        "source": "cpp/label_workflow.cpp",
+        "bytes": 105457,
+        "sha256": "0ed879bd6d6827dc348b386e9155e7d107358f3a3bbc3444cd154816aab10716",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-0ed879bd6d6827dc348b386e",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ngff_label_mask.cpp",
+        "source": "cpp/ngff_label_mask.cpp",
+        "bytes": 21301,
+        "sha256": "16203e7c6ac48dd86627cbc4826765282a5e99187201ad967011794f3d34345f",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-16203e7c6ac48dd86627cbc4",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr.cpp",
+        "source": "cpp/ome_zarr.cpp",
+        "bytes": 22411,
+        "sha256": "521573651d9b1fd3e5c4df5af833ce5695ef11cc13c944359c9e164c19dada0b",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr_internal.hpp",
+        "source": "cpp/ome_zarr_internal.hpp",
+        "bytes": 4324,
+        "sha256": "c2092bb5cb8d71307fce93c592619a9e36536ad39fd678867cfef905d9306579",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-c2092bb5cb8d71307fce93c5",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr_metadata.cpp",
+        "source": "cpp/ome_zarr_metadata.cpp",
+        "bytes": 35223,
+        "sha256": "51cb829df5a5de6e75ee602a92c8bdbe6ecfc56d25f3736aa343bf14cdee5b10",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-51cb829df5a5de6e75ee602a",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "reader_plugin_cli.hpp",
+        "source": "cpp/reader_plugin_cli.hpp",
+        "bytes": 1006,
+        "sha256": "7fac8471ea8d6e797f56d2f9fc7e11ba54e73eb73382bcc790ab0edbd1e99dee",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-7fac8471ea8d6e797f56d2f9",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ngff_label_workflow_tests.cpp",
+        "source": "cpp/tests/ngff_label_workflow_tests.cpp",
+        "bytes": 55623,
+        "sha256": "804da0d1cc8901591a5f94673ab23a6a6e9183d826e961931bde75bfe728b731",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-804da0d1cc8901591a5f9467",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "HOST-SOURCE-INPUTS.sha256",
+        "source": "Exact host source inputs",
+        "bytes": 103408,
+        "sha256": "a026c8415e9520dcdd0eb15dabf6b6e43a07bdf664bd6a68935f41f32eec405b",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-code-a026c8415e9520dcdd0eb15d",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "HOST-SOURCE-BASE.json",
+        "source": "Matching native and source archives",
+        "bytes": 603,
+        "sha256": "3184ad798825c9366115de63c405b95398d6b91326292d2b4e4a97e956781e9a",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-asset-3184ad798825c9366115de63",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "qpx_tiff_label_writer.dll",
+        "source": "Qualified TIFF label writer",
+        "bytes": 24064,
+        "sha256": "f9b43fa1be11d83759c95d60f53308da69de3aa9ddbf9c42739b0da5ce7f3513",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-derived_asset-f9b43fa1be11d83759c95d60-1de64f3e8799",
+          "category": "admitted_open",
+          "kind": "derived_asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "tiff-label-writer-AGPL-3.0-only-code-e0eedba615d5cd1b986afb6c",
+            "tiff-label-writer-AGPL-3.0-only-code-fa6082ee0d4961574bc580d3",
+            "tiff-label-writer-AGPL-3.0-only-code-eca9f208bb2a584326067270",
+            "tiff-label-writer-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+            "tiff-label-writer-AGPL-3.0-only-code-d28699dcfd9f86b1a2481205",
+            "tiff-label-writer-AGPL-3.0-only-code-4814eca02656cd8b62cd1f09",
+            "tiff-label-writer-AGPL-3.0-only-code-2088fc1735137fa2fa7554b0",
+            "tiff-label-writer-AGPL-3.0-only-code-feddb86aeeb09e9ba0e86d8d",
+            "tiff-label-writer-AGPL-3.0-only-code-e0e194aedb474fadc3b1a1de",
+            "tiff-label-writer-AGPL-3.0-only-code-71840f8b1d03c8460f3af90e"
+          ]
+        }
+      },
+      {
+        "filename": "qupathxx_batch.exe",
+        "source": "Qualified native qupathxx_batch.exe",
+        "bytes": 12102656,
+        "sha256": "a71773b8aa0cd71168eeefd73dde44cc8d56c935ef27781407b3fe4a7262037e",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-derived_asset-a71773b8aa0cd71168eeefd7-82ec2bdcba0d",
+          "category": "admitted_open",
+          "kind": "derived_asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "tiff-label-writer-AGPL-3.0-only-code-5cf0c20d5b4e5c2d70e5a544",
+            "tiff-label-writer-AGPL-3.0-only-code-d67ead5303600aa6b206ec4f",
+            "tiff-label-writer-AGPL-3.0-only-code-98a46076419ad1bffbbf1758",
+            "tiff-label-writer-AGPL-3.0-only-code-aaa9e2baa0b3a3a0b0ed39cd",
+            "tiff-label-writer-AGPL-3.0-only-code-0df4316b3a95ea00d66012b2",
+            "tiff-label-writer-AGPL-3.0-only-code-8a463b32178aecd64025049e",
+            "tiff-label-writer-AGPL-3.0-only-code-e6045201e4fc067785985fef",
+            "tiff-label-writer-AGPL-3.0-only-code-c267305556f7c74fe93c943e",
+            "tiff-label-writer-AGPL-3.0-only-code-b983032b1d2195a7014ac748",
+            "tiff-label-writer-AGPL-3.0-only-code-d86ca09915ab9adab4e47418",
+            "tiff-label-writer-AGPL-3.0-only-code-f69b503ae5f122e2ab7f1afe",
+            "tiff-label-writer-AGPL-3.0-only-code-63faade838903e4cf86e0ba5",
+            "tiff-label-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+            "tiff-label-writer-AGPL-3.0-only-code-f1fffd4db21124e783aa9ac9",
+            "tiff-label-writer-AGPL-3.0-only-code-a820e84a29ff5113911e81b8",
+            "tiff-label-writer-AGPL-3.0-only-code-eca9f208bb2a584326067270",
+            "tiff-label-writer-AGPL-3.0-only-code-d5ef394de2a9f1fb7780a311",
+            "tiff-label-writer-AGPL-3.0-only-code-5923e5bff768051912964df6",
+            "tiff-label-writer-AGPL-3.0-only-code-4ef18803969fb6de75cd6bf7",
+            "tiff-label-writer-AGPL-3.0-only-code-0ed879bd6d6827dc348b386e",
+            "tiff-label-writer-AGPL-3.0-only-code-16203e7c6ac48dd86627cbc4",
+            "tiff-label-writer-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+            "tiff-label-writer-AGPL-3.0-only-code-c2092bb5cb8d71307fce93c5",
+            "tiff-label-writer-AGPL-3.0-only-code-51cb829df5a5de6e75ee602a",
+            "tiff-label-writer-AGPL-3.0-only-code-7fac8471ea8d6e797f56d2f9",
+            "tiff-label-writer-AGPL-3.0-only-code-804da0d1cc8901591a5f9467",
+            "tiff-label-writer-AGPL-3.0-only-code-a026c8415e9520dcdd0eb15d",
+            "tiff-label-writer-AGPL-3.0-only-asset-3184ad798825c9366115de63",
+            "native-output-9bff21e1082b57e9914909a156ad121d508d2203a8c6ab4d8d41eb74cc19fa0e",
+            "native-output-64c8a686deccd9e3d5ae66f96ba1276c23faf6ab00564feee421ae91f552b7d6",
+            "native-output-dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635",
+            "molecular-desktop-notice-beb8e42e9d6b4284e03304d0",
+            "native-output-dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+            "native-notice-qpx_hdf5-src-LICENSE",
+            "project-notice-imagej-shape-NOTICE-txt",
+            "openslide-notice-libtiff-LICENSE-md",
+            "lodepng-LICENSE",
+            "native-output-46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+            "opencv-notice-LICENSE",
+            "opencv-notice-softfloat-notice-txt",
+            "opencv-notice-SOURCE-NOTICES-txt",
+            "opencv-notice-zlib-notice-txt",
+            "png-plugin-AGPL-3-0-only-e0eedba615d5cd1b986afb6c",
+            "molecular-desktop-notice-f6d54bedc1907c4fed5c3e6c",
+            "native-notice-qpx_jpeg-src-LICENSE-md",
+            "molecular-desktop-notice-9a38bbdd1dee9e405feb1e4b",
+            "openslide-notice-libjpeg-turbo-README-ijg",
+            "native-notice-qpx_zlib-src-LICENSE",
+            "native-notice-qpx_xml-src-LICENSE-txt",
+            "openslide-notice-cairo-COPYING",
+            "openslide-notice-cairo-COPYING-LGPL-2-1",
+            "openslide-notice-cairo-COPYING-MPL-1-1",
+            "openslide-notice-glib-COPYING",
+            "openslide-notice-libdicom-LICENSE",
+            "openslide-notice-libffi-LICENSE",
+            "openslide-notice-libjpeg-turbo-LICENSE-md",
+            "openslide-notice-libpng-LICENSE",
+            "openslide-notice-libxml2-Copyright",
+            "openslide-notice-openjpeg-LICENSE",
+            "openslide-notice-openslide-COPYING-LESSER",
+            "openslide-notice-pixman-COPYING",
+            "openslide-notice-proxy-libintl-COPYING",
+            "openslide-notice-sqlite-PUBLIC-DOMAIN-txt",
+            "openslide-notice-uthash-LICENSE",
+            "openslide-notice-zlib-ng-LICENSE-md",
+            "openslide-notice-zstandard-LICENSE"
+          ]
+        }
+      },
+      {
+        "filename": "qupathxx_format_import.exe",
+        "source": "Qualified native qupathxx_format_import.exe",
+        "bytes": 9502208,
+        "sha256": "2259cb0ec880207e9a3c6255e9f400d6a39340bc580d317354ba6d8fc59b4368",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-derived_asset-2259cb0ec880207e9a3c6255-82ec2bdcba0d",
+          "category": "admitted_open",
+          "kind": "derived_asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "tiff-label-writer-AGPL-3.0-only-code-5cf0c20d5b4e5c2d70e5a544",
+            "tiff-label-writer-AGPL-3.0-only-code-d67ead5303600aa6b206ec4f",
+            "tiff-label-writer-AGPL-3.0-only-code-98a46076419ad1bffbbf1758",
+            "tiff-label-writer-AGPL-3.0-only-code-aaa9e2baa0b3a3a0b0ed39cd",
+            "tiff-label-writer-AGPL-3.0-only-code-0df4316b3a95ea00d66012b2",
+            "tiff-label-writer-AGPL-3.0-only-code-8a463b32178aecd64025049e",
+            "tiff-label-writer-AGPL-3.0-only-code-e6045201e4fc067785985fef",
+            "tiff-label-writer-AGPL-3.0-only-code-c267305556f7c74fe93c943e",
+            "tiff-label-writer-AGPL-3.0-only-code-b983032b1d2195a7014ac748",
+            "tiff-label-writer-AGPL-3.0-only-code-d86ca09915ab9adab4e47418",
+            "tiff-label-writer-AGPL-3.0-only-code-f69b503ae5f122e2ab7f1afe",
+            "tiff-label-writer-AGPL-3.0-only-code-63faade838903e4cf86e0ba5",
+            "tiff-label-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+            "tiff-label-writer-AGPL-3.0-only-code-f1fffd4db21124e783aa9ac9",
+            "tiff-label-writer-AGPL-3.0-only-code-a820e84a29ff5113911e81b8",
+            "tiff-label-writer-AGPL-3.0-only-code-eca9f208bb2a584326067270",
+            "tiff-label-writer-AGPL-3.0-only-code-d5ef394de2a9f1fb7780a311",
+            "tiff-label-writer-AGPL-3.0-only-code-5923e5bff768051912964df6",
+            "tiff-label-writer-AGPL-3.0-only-code-4ef18803969fb6de75cd6bf7",
+            "tiff-label-writer-AGPL-3.0-only-code-0ed879bd6d6827dc348b386e",
+            "tiff-label-writer-AGPL-3.0-only-code-16203e7c6ac48dd86627cbc4",
+            "tiff-label-writer-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+            "tiff-label-writer-AGPL-3.0-only-code-c2092bb5cb8d71307fce93c5",
+            "tiff-label-writer-AGPL-3.0-only-code-51cb829df5a5de6e75ee602a",
+            "tiff-label-writer-AGPL-3.0-only-code-7fac8471ea8d6e797f56d2f9",
+            "tiff-label-writer-AGPL-3.0-only-code-804da0d1cc8901591a5f9467",
+            "tiff-label-writer-AGPL-3.0-only-code-a026c8415e9520dcdd0eb15d",
+            "tiff-label-writer-AGPL-3.0-only-asset-3184ad798825c9366115de63",
+            "native-output-9bff21e1082b57e9914909a156ad121d508d2203a8c6ab4d8d41eb74cc19fa0e",
+            "native-output-64c8a686deccd9e3d5ae66f96ba1276c23faf6ab00564feee421ae91f552b7d6",
+            "native-output-dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635",
+            "molecular-desktop-notice-beb8e42e9d6b4284e03304d0",
+            "native-output-dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+            "native-notice-qpx_hdf5-src-LICENSE",
+            "project-notice-imagej-shape-NOTICE-txt",
+            "openslide-notice-libtiff-LICENSE-md",
+            "lodepng-LICENSE",
+            "native-output-46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+            "opencv-notice-LICENSE",
+            "opencv-notice-softfloat-notice-txt",
+            "opencv-notice-SOURCE-NOTICES-txt",
+            "opencv-notice-zlib-notice-txt",
+            "png-plugin-AGPL-3-0-only-e0eedba615d5cd1b986afb6c",
+            "molecular-desktop-notice-f6d54bedc1907c4fed5c3e6c",
+            "native-notice-qpx_jpeg-src-LICENSE-md",
+            "molecular-desktop-notice-9a38bbdd1dee9e405feb1e4b",
+            "openslide-notice-libjpeg-turbo-README-ijg",
+            "native-notice-qpx_zlib-src-LICENSE",
+            "native-notice-qpx_xml-src-LICENSE-txt",
+            "openslide-notice-cairo-COPYING",
+            "openslide-notice-cairo-COPYING-LGPL-2-1",
+            "openslide-notice-cairo-COPYING-MPL-1-1",
+            "openslide-notice-glib-COPYING",
+            "openslide-notice-libdicom-LICENSE",
+            "openslide-notice-libffi-LICENSE",
+            "openslide-notice-libjpeg-turbo-LICENSE-md",
+            "openslide-notice-libpng-LICENSE",
+            "openslide-notice-libxml2-Copyright",
+            "openslide-notice-openjpeg-LICENSE",
+            "openslide-notice-openslide-COPYING-LESSER",
+            "openslide-notice-pixman-COPYING",
+            "openslide-notice-proxy-libintl-COPYING",
+            "openslide-notice-sqlite-PUBLIC-DOMAIN-txt",
+            "openslide-notice-uthash-LICENSE",
+            "openslide-notice-zlib-ng-LICENSE-md",
+            "openslide-notice-zstandard-LICENSE"
+          ]
+        }
+      },
+      {
+        "filename": "qupathxx_labels.exe",
+        "source": "Qualified native qupathxx_labels.exe",
+        "bytes": 8666624,
+        "sha256": "a98af488baa220fda8cd81e2ae91344008b17a1adb515531dd3b70fa46d8332a",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-derived_asset-a98af488baa220fda8cd81e2-82ec2bdcba0d",
+          "category": "admitted_open",
+          "kind": "derived_asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "tiff-label-writer-AGPL-3.0-only-code-5cf0c20d5b4e5c2d70e5a544",
+            "tiff-label-writer-AGPL-3.0-only-code-d67ead5303600aa6b206ec4f",
+            "tiff-label-writer-AGPL-3.0-only-code-98a46076419ad1bffbbf1758",
+            "tiff-label-writer-AGPL-3.0-only-code-aaa9e2baa0b3a3a0b0ed39cd",
+            "tiff-label-writer-AGPL-3.0-only-code-0df4316b3a95ea00d66012b2",
+            "tiff-label-writer-AGPL-3.0-only-code-8a463b32178aecd64025049e",
+            "tiff-label-writer-AGPL-3.0-only-code-e6045201e4fc067785985fef",
+            "tiff-label-writer-AGPL-3.0-only-code-c267305556f7c74fe93c943e",
+            "tiff-label-writer-AGPL-3.0-only-code-b983032b1d2195a7014ac748",
+            "tiff-label-writer-AGPL-3.0-only-code-d86ca09915ab9adab4e47418",
+            "tiff-label-writer-AGPL-3.0-only-code-f69b503ae5f122e2ab7f1afe",
+            "tiff-label-writer-AGPL-3.0-only-code-63faade838903e4cf86e0ba5",
+            "tiff-label-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+            "tiff-label-writer-AGPL-3.0-only-code-f1fffd4db21124e783aa9ac9",
+            "tiff-label-writer-AGPL-3.0-only-code-a820e84a29ff5113911e81b8",
+            "tiff-label-writer-AGPL-3.0-only-code-eca9f208bb2a584326067270",
+            "tiff-label-writer-AGPL-3.0-only-code-d5ef394de2a9f1fb7780a311",
+            "tiff-label-writer-AGPL-3.0-only-code-5923e5bff768051912964df6",
+            "tiff-label-writer-AGPL-3.0-only-code-4ef18803969fb6de75cd6bf7",
+            "tiff-label-writer-AGPL-3.0-only-code-0ed879bd6d6827dc348b386e",
+            "tiff-label-writer-AGPL-3.0-only-code-16203e7c6ac48dd86627cbc4",
+            "tiff-label-writer-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+            "tiff-label-writer-AGPL-3.0-only-code-c2092bb5cb8d71307fce93c5",
+            "tiff-label-writer-AGPL-3.0-only-code-51cb829df5a5de6e75ee602a",
+            "tiff-label-writer-AGPL-3.0-only-code-7fac8471ea8d6e797f56d2f9",
+            "tiff-label-writer-AGPL-3.0-only-code-804da0d1cc8901591a5f9467",
+            "tiff-label-writer-AGPL-3.0-only-code-a026c8415e9520dcdd0eb15d",
+            "tiff-label-writer-AGPL-3.0-only-asset-3184ad798825c9366115de63",
+            "native-output-9bff21e1082b57e9914909a156ad121d508d2203a8c6ab4d8d41eb74cc19fa0e",
+            "native-output-64c8a686deccd9e3d5ae66f96ba1276c23faf6ab00564feee421ae91f552b7d6",
+            "native-output-dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635",
+            "molecular-desktop-notice-beb8e42e9d6b4284e03304d0",
+            "native-output-dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+            "native-notice-qpx_hdf5-src-LICENSE",
+            "project-notice-imagej-shape-NOTICE-txt",
+            "openslide-notice-libtiff-LICENSE-md",
+            "lodepng-LICENSE",
+            "native-output-46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+            "opencv-notice-LICENSE",
+            "opencv-notice-softfloat-notice-txt",
+            "opencv-notice-SOURCE-NOTICES-txt",
+            "opencv-notice-zlib-notice-txt",
+            "png-plugin-AGPL-3-0-only-e0eedba615d5cd1b986afb6c",
+            "molecular-desktop-notice-f6d54bedc1907c4fed5c3e6c",
+            "native-notice-qpx_jpeg-src-LICENSE-md",
+            "molecular-desktop-notice-9a38bbdd1dee9e405feb1e4b",
+            "openslide-notice-libjpeg-turbo-README-ijg",
+            "native-notice-qpx_zlib-src-LICENSE",
+            "native-notice-qpx_xml-src-LICENSE-txt",
+            "openslide-notice-cairo-COPYING",
+            "openslide-notice-cairo-COPYING-LGPL-2-1",
+            "openslide-notice-cairo-COPYING-MPL-1-1",
+            "openslide-notice-glib-COPYING",
+            "openslide-notice-libdicom-LICENSE",
+            "openslide-notice-libffi-LICENSE",
+            "openslide-notice-libjpeg-turbo-LICENSE-md",
+            "openslide-notice-libpng-LICENSE",
+            "openslide-notice-libxml2-Copyright",
+            "openslide-notice-openjpeg-LICENSE",
+            "openslide-notice-openslide-COPYING-LESSER",
+            "openslide-notice-pixman-COPYING",
+            "openslide-notice-proxy-libintl-COPYING",
+            "openslide-notice-sqlite-PUBLIC-DOMAIN-txt",
+            "openslide-notice-uthash-LICENSE",
+            "openslide-notice-zlib-ng-LICENSE-md",
+            "openslide-notice-zstandard-LICENSE"
+          ]
+        }
+      },
+      {
+        "filename": "tiff-label-writer-plugins.json",
+        "source": "Digest-bound writer manifest",
+        "bytes": 526,
+        "sha256": "ad9af0c8c67db87c8d4217c71b58c333a6b711224ab03dd389f5b38e656debe7",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-asset-ad9af0c8c67db87c8d4217c7-688a3391a566",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "tiff-label-writer-AGPL-3.0-only-derived_asset-f9b43fa1be11d83759c95d60-1de64f3e8799"
+          ]
+        }
+      },
+      {
+        "filename": "results.json",
+        "source": "Exact ABI and saved-project verification receipt",
+        "bytes": 453,
+        "sha256": "0eab0560a2a490e9f1f07fb41dc2219beade4d0709ca27110da3b4d75b84887f",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-asset-0eab0560a2a490e9f1f07fb4-942d9da5f5fd",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "tiff-label-writer-AGPL-3.0-only-derived_asset-f9b43fa1be11d83759c95d60-1de64f3e8799",
+            "tiff-label-writer-AGPL-3.0-only-derived_asset-a71773b8aa0cd71168eeefd7-82ec2bdcba0d",
+            "tiff-label-writer-AGPL-3.0-only-derived_asset-2259cb0ec880207e9a3c6255-82ec2bdcba0d",
+            "tiff-label-writer-AGPL-3.0-only-derived_asset-a98af488baa220fda8cd81e2-82ec2bdcba0d"
+          ]
+        }
+      },
+      {
+        "filename": "README.md",
+        "source": "Install and offline build instructions",
+        "bytes": 2051,
+        "sha256": "6c04ab084fa901682c445253f17dc41292f3ab3986922457002cfb01e34848b4",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-asset-6c04ab084fa901682c445253",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "SOURCE.json",
+        "source": "Exact per-provider and reused-native identities",
+        "bytes": 5018,
+        "sha256": "463e4dd4ef9f4fbfa05df8279f55666e08bc04e142e4f302786c412fb08f6a43",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-asset-463e4dd4ef9f4fbfa05df827",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "PACKAGE.json",
+        "source": "Exact owned paths and member digests",
+        "bytes": 24638,
+        "sha256": "422d7606d4a0be05dffe2e8a78b89a3d25c5a1c497f7d9d35143f5c2496c2031",
+        "material": {
+          "id": "tiff-label-writer-AGPL-3.0-only-asset-422d7606d4a0be05dffe2e8a",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      }
+    ],
+    "deliveries": {
+      "f9b43fa1be11d83759c95d60f53308da69de3aa9ddbf9c42739b0da5ce7f3513": {
+        "providers": {
+          "org.qupathxx.tiff-label-writer": {
+            "provider_id": "org.qupathxx.tiff-label-writer",
+            "format_id": "tiff-label",
+            "domain": "label-write",
+            "display_name": "TIFF label writer",
+            "version": "1.0.0",
+            "contract": "tiff-single-plane-integer-labels/1",
+            "abi": 1,
+            "profile": "windows-x64-msvc1944-release-md",
+            "module": {
+              "path": "qpx_tiff_label_writer.dll",
+              "sha256": "f9b43fa1be11d83759c95d60f53308da69de3aa9ddbf9c42739b0da5ce7f3513"
+            },
+            "dependencies": []
+          }
+        },
+        "members": {
+          "bin/geos.dll": "native-output-9bff21e1082b57e9914909a156ad121d508d2203a8c6ab4d8d41eb74cc19fa0e",
+          "bin/geos_c.dll": "native-output-64c8a686deccd9e3d5ae66f96ba1276c23faf6ab00564feee421ae91f552b7d6",
+          "bin/libopenslide-1.dll": "native-output-dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635",
+          "licenses/boost-math/LICENSE_1_0.txt": "molecular-desktop-notice-beb8e42e9d6b4284e03304d0",
+          "licenses/geos/COPYING": "native-output-dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+          "licenses/hdf5/LICENSE": "native-notice-qpx_hdf5-src-LICENSE",
+          "licenses/imagej-shape/NOTICE.txt": "project-notice-imagej-shape-NOTICE-txt",
+          "licenses/libtiff/LICENSE.md": "openslide-notice-libtiff-LICENSE-md",
+          "licenses/lodepng/LICENSE": "lodepng-LICENSE",
+          "licenses/nlohmann-json/LICENSE.MIT": "native-output-46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+          "licenses/opencv/LICENSE": "opencv-notice-LICENSE",
+          "licenses/opencv/softfloat-notice.txt": "opencv-notice-softfloat-notice-txt",
+          "licenses/opencv/SOURCE-NOTICES.txt": "opencv-notice-SOURCE-NOTICES-txt",
+          "licenses/opencv/zlib-notice.txt": "opencv-notice-zlib-notice-txt",
+          "licenses/qupathxx/LICENSE": "png-plugin-AGPL-3-0-only-e0eedba615d5cd1b986afb6c",
+          "licenses/sqlite/sqlite-LICENSE.txt": "molecular-desktop-notice-f6d54bedc1907c4fed5c3e6c",
+          "licenses/tiff-jpeg/LICENSE.md": "native-notice-qpx_jpeg-src-LICENSE-md",
+          "licenses/tiff-jpeg/NOTICE.txt": "molecular-desktop-notice-9a38bbdd1dee9e405feb1e4b",
+          "licenses/tiff-jpeg/README.ijg": "openslide-notice-libjpeg-turbo-README-ijg",
+          "licenses/tiff-zlib/LICENSE": "native-notice-qpx_zlib-src-LICENSE",
+          "licenses/tinyxml2/LICENSE.txt": "native-notice-qpx_xml-src-LICENSE-txt",
+          "licenses/openslide-sdk/cairo/COPYING": "openslide-notice-cairo-COPYING",
+          "licenses/openslide-sdk/cairo/COPYING-LGPL-2.1": "openslide-notice-cairo-COPYING-LGPL-2-1",
+          "licenses/openslide-sdk/cairo/COPYING-MPL-1.1": "openslide-notice-cairo-COPYING-MPL-1-1",
+          "licenses/openslide-sdk/glib/COPYING": "openslide-notice-glib-COPYING",
+          "licenses/openslide-sdk/libdicom/LICENSE": "openslide-notice-libdicom-LICENSE",
+          "licenses/openslide-sdk/libffi/LICENSE": "openslide-notice-libffi-LICENSE",
+          "licenses/openslide-sdk/libjpeg-turbo/LICENSE.md": "openslide-notice-libjpeg-turbo-LICENSE-md",
+          "licenses/openslide-sdk/libjpeg-turbo/README.ijg": "openslide-notice-libjpeg-turbo-README-ijg",
+          "licenses/openslide-sdk/libpng/LICENSE": "openslide-notice-libpng-LICENSE",
+          "licenses/openslide-sdk/libtiff/LICENSE.md": "openslide-notice-libtiff-LICENSE-md",
+          "licenses/openslide-sdk/libxml2/Copyright": "openslide-notice-libxml2-Copyright",
+          "licenses/openslide-sdk/OpenJPEG/LICENSE": "openslide-notice-openjpeg-LICENSE",
+          "licenses/openslide-sdk/OpenSlide/COPYING.LESSER": "openslide-notice-openslide-COPYING-LESSER",
+          "licenses/openslide-sdk/pixman/COPYING": "openslide-notice-pixman-COPYING",
+          "licenses/openslide-sdk/proxy-libintl/COPYING": "openslide-notice-proxy-libintl-COPYING",
+          "licenses/openslide-sdk/SQLite/PUBLIC-DOMAIN.txt": "openslide-notice-sqlite-PUBLIC-DOMAIN-txt",
+          "licenses/openslide-sdk/uthash/LICENSE": "openslide-notice-uthash-LICENSE",
+          "licenses/openslide-sdk/zlib-ng/LICENSE.md": "openslide-notice-zlib-ng-LICENSE-md",
+          "licenses/openslide-sdk/Zstandard/LICENSE": "openslide-notice-zstandard-LICENSE",
+          "source/writer/LICENSE": "tiff-label-writer-AGPL-3.0-only-code-e0eedba615d5cd1b986afb6c",
+          "source/writer/cpp/include/qupathxx/format_plugin.h": "tiff-label-writer-AGPL-3.0-only-code-fa6082ee0d4961574bc580d3",
+          "source/writer/cpp/include/qupathxx/label_writer_plugin.h": "tiff-label-writer-AGPL-3.0-only-code-eca9f208bb2a584326067270",
+          "source/writer/cpp/include/qupathxx/reader_plugin.h": "tiff-label-writer-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+          "source/writer/plugins/format-common/reader_input.hpp": "tiff-label-writer-AGPL-3.0-only-code-d28699dcfd9f86b1a2481205",
+          "source/writer/plugins/format-common/write_manifest.cmake": "tiff-label-writer-AGPL-3.0-only-code-4814eca02656cd8b62cd1f09",
+          "source/writer/plugins/tiff_label_writer/CMakeLists.txt": "tiff-label-writer-AGPL-3.0-only-code-2088fc1735137fa2fa7554b0",
+          "source/writer/plugins/tiff_label_writer/README.md": "tiff-label-writer-AGPL-3.0-only-code-feddb86aeeb09e9ba0e86d8d",
+          "source/writer/plugins/tiff_label_writer/writer.cpp": "tiff-label-writer-AGPL-3.0-only-code-e0e194aedb474fadc3b1a1de",
+          "source/writer/tools/ci/check_tiff_label_writer.py": "tiff-label-writer-AGPL-3.0-only-code-71840f8b1d03c8460f3af90e",
+          "source/host-delta/cmake/FormatPlugins.cmake": "tiff-label-writer-AGPL-3.0-only-code-5cf0c20d5b4e5c2d70e5a544",
+          "source/host-delta/cpp/annotation_export.cpp": "tiff-label-writer-AGPL-3.0-only-code-d67ead5303600aa6b206ec4f",
+          "source/host-delta/cpp/batch_main.cpp": "tiff-label-writer-AGPL-3.0-only-code-98a46076419ad1bffbbf1758",
+          "source/host-delta/cpp/expression_matrix.cpp": "tiff-label-writer-AGPL-3.0-only-code-aaa9e2baa0b3a3a0b0ed39cd",
+          "source/host-delta/cpp/expression_matrix_export.hpp": "tiff-label-writer-AGPL-3.0-only-code-0df4316b3a95ea00d66012b2",
+          "source/host-delta/cpp/expression_matrix_internal.hpp": "tiff-label-writer-AGPL-3.0-only-code-8a463b32178aecd64025049e",
+          "source/host-delta/cpp/expression_matrix_metadata.cpp": "tiff-label-writer-AGPL-3.0-only-code-e6045201e4fc067785985fef",
+          "source/host-delta/cpp/format_family_catalog.cpp": "tiff-label-writer-AGPL-3.0-only-code-c267305556f7c74fe93c943e",
+          "source/host-delta/cpp/format_import_main.cpp": "tiff-label-writer-AGPL-3.0-only-code-b983032b1d2195a7014ac748",
+          "source/host-delta/cpp/format_plugin_loader.cpp": "tiff-label-writer-AGPL-3.0-only-code-d86ca09915ab9adab4e47418",
+          "source/host-delta/cpp/format_plugin_loader.hpp": "tiff-label-writer-AGPL-3.0-only-code-f69b503ae5f122e2ab7f1afe",
+          "source/host-delta/cpp/include/qupathxx/annotation_export.hpp": "tiff-label-writer-AGPL-3.0-only-code-63faade838903e4cf86e0ba5",
+          "source/host-delta/cpp/include/qupathxx/annotation_writer_plugin.h": "tiff-label-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+          "source/host-delta/cpp/include/qupathxx/format_plugins.hpp": "tiff-label-writer-AGPL-3.0-only-code-f1fffd4db21124e783aa9ac9",
+          "source/host-delta/cpp/include/qupathxx/label_workflow.hpp": "tiff-label-writer-AGPL-3.0-only-code-a820e84a29ff5113911e81b8",
+          "source/host-delta/cpp/include/qupathxx/label_writer_plugin.h": "tiff-label-writer-AGPL-3.0-only-code-eca9f208bb2a584326067270",
+          "source/host-delta/cpp/include/qupathxx/matrix_writer_plugin.h": "tiff-label-writer-AGPL-3.0-only-code-d5ef394de2a9f1fb7780a311",
+          "source/host-delta/cpp/label_cli.cpp": "tiff-label-writer-AGPL-3.0-only-code-5923e5bff768051912964df6",
+          "source/host-delta/cpp/label_main.cpp": "tiff-label-writer-AGPL-3.0-only-code-4ef18803969fb6de75cd6bf7",
+          "source/host-delta/cpp/label_workflow.cpp": "tiff-label-writer-AGPL-3.0-only-code-0ed879bd6d6827dc348b386e",
+          "source/host-delta/cpp/ngff_label_mask.cpp": "tiff-label-writer-AGPL-3.0-only-code-16203e7c6ac48dd86627cbc4",
+          "source/host-delta/cpp/ome_zarr.cpp": "tiff-label-writer-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+          "source/host-delta/cpp/ome_zarr_internal.hpp": "tiff-label-writer-AGPL-3.0-only-code-c2092bb5cb8d71307fce93c5",
+          "source/host-delta/cpp/ome_zarr_metadata.cpp": "tiff-label-writer-AGPL-3.0-only-code-51cb829df5a5de6e75ee602a",
+          "source/host-delta/cpp/reader_plugin_cli.hpp": "tiff-label-writer-AGPL-3.0-only-code-7fac8471ea8d6e797f56d2f9",
+          "source/host-delta/cpp/tests/ngff_label_workflow_tests.cpp": "tiff-label-writer-AGPL-3.0-only-code-804da0d1cc8901591a5f9467",
+          "source/HOST-SOURCE-INPUTS.sha256": "tiff-label-writer-AGPL-3.0-only-code-a026c8415e9520dcdd0eb15d",
+          "HOST-SOURCE-BASE.json": "tiff-label-writer-AGPL-3.0-only-asset-3184ad798825c9366115de63",
+          "bin/qpx_tiff_label_writer.dll": "tiff-label-writer-AGPL-3.0-only-derived_asset-f9b43fa1be11d83759c95d60-1de64f3e8799",
+          "bin/qupathxx_batch.exe": "tiff-label-writer-AGPL-3.0-only-derived_asset-a71773b8aa0cd71168eeefd7-82ec2bdcba0d",
+          "bin/qupathxx_format_import.exe": "tiff-label-writer-AGPL-3.0-only-derived_asset-2259cb0ec880207e9a3c6255-82ec2bdcba0d",
+          "bin/qupathxx_labels.exe": "tiff-label-writer-AGPL-3.0-only-derived_asset-a98af488baa220fda8cd81e2-82ec2bdcba0d",
+          "bin/tiff-label-writer-plugins.json": "tiff-label-writer-AGPL-3.0-only-asset-ad9af0c8c67db87c8d4217c7-688a3391a566",
+          "verification/results.json": "tiff-label-writer-AGPL-3.0-only-asset-0eab0560a2a490e9f1f07fb4-942d9da5f5fd",
+          "README.md": "tiff-label-writer-AGPL-3.0-only-asset-6c04ab084fa901682c445253",
+          "SOURCE.json": "tiff-label-writer-AGPL-3.0-only-asset-463e4dd4ef9f4fbfa05df827",
+          "PACKAGE.json": "tiff-label-writer-AGPL-3.0-only-asset-422d7606d4a0be05dffe2e8a"
+        }
+      }
+    }
   }
 }

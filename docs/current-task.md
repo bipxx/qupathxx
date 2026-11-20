@@ -8,7 +8,32 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
-## In progress - export a saved label raster as lossless TIFF
+## Verified locally - stage the native TIFF label writer and host
+
+The Windows x64 ZIP contains 87 admitted files, including the writer, three
+matching native CLIs, exact host source delta and dependency notices.
+SHA-256 is `aa8f85119e1bf13af1b09368e69420821127defe50accd96b69ee9e2d1f4b94a`.
+The relocated ZIP and the offline standalone writer rebuild each passed
+10 ABI and 14 saved-project checks. All six tested TIFFs, including signed
+and unsigned saved-project outputs, were byte-identical across both writer
+builds. Selective removal deleted 84 package files and preserved all 12
+protected files, including the separate reader, shared DLLs, project and
+research exports.
+
+The installed checks reused the verified native CLIs and co-located the
+separately admitted NGFF reader with the host's exact OpenSlide DLL.
+The packaged delta reproduced the host's exact compiled source list and
+configured offline with Python disabled. The verified host binaries were
+reused. Select the next eligible workflow from the catalogue.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/tiff-label-writer/handoff/qupathxx-tiff-label-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/tiff-label-writer/handoff/relocated/replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/tiff-label-writer/handoff/rebuilt-replay.json) ·
+[TIFF byte comparisons](../build/gui-aggregation/catalogue-closure/tiff-label-writer/handoff/same-project.json) ·
+[Offline host configuration](../build/gui-aggregation/catalogue-closure/tiff-label-writer/handoff/offline-host.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/tiff-label-writer/handoff/removal/receipt.json)
+
+## Verified locally - export a saved label raster as lossless TIFF
 
 The current label workflow exports QPL1/QPLM1 and measurements. For an
 interoperable pixel export, select an optional single-plane TIFF writer
@@ -36,8 +61,8 @@ H5AD and Loom writers together without diagnostics.
 
 The first project check put the retained reader beside a second copy of the
 host's OpenSlide DLL. The loader correctly refused that path. Co-locating
-the reader and host reused their exact binaries. Next, stage the Windows
-package with the matching labels host, notices and offline rebuild/removal.
+the reader and host reused their exact binaries. The matching Windows
+package has its own receipt above.
 [TIFF writer checks](../build/gui-aggregation/catalogue-closure/tiff-label-writer/project-04.json) ·
 [Host product identities](../build/gui-aggregation/catalogue-closure/tiff-label-writer/host-products.json) ·
 [Writer coexistence](../build/gui-aggregation/catalogue-closure/tiff-label-writer/catalogue-coexistence.json)

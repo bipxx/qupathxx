@@ -136,9 +136,9 @@ def check_abi(module, output):
     return 10
 
 
-def check_project(bin_dir, writer, reader, fixtures, output):
-    labels, batch, formats, region = (bin_dir / f"qupathxx_{name}.exe"
-                                      for name in ("labels", "batch", "format_import", "region"))
+def check_project(bin_dir, writer, reader, fixtures, output, region=None):
+    labels, batch, formats = (bin_dir / f"qupathxx_{name}.exe" for name in ("labels", "batch", "format_import"))
+    region = region or bin_dir / "qupathxx_region.exe"
     records = {}
 
     def run(label, *args, status=0):
@@ -219,6 +219,8 @@ def main():
         parser.add_argument(name, type=lambda p: Path(p).resolve())
     parser.add_argument("--project", nargs=3, type=lambda p: Path(p).resolve(),
                         metavar=("BIN_DIR", "READER_MANIFEST", "FIXTURES"))
+    parser.add_argument("--region", type=lambda p: Path(p).resolve(),
+                        help="Use a separately supplied native TIFF raw-read oracle")
     args = parser.parse_args()
     args.output.mkdir()
     entry, = json.loads(args.writer_manifest.read_text(encoding="utf8"))["plugins"]
@@ -228,7 +230,7 @@ def main():
     checks = {}
     if args.project:
         bin_dir, reader, fixtures = args.project
-        checks = check_project(bin_dir, args.writer_manifest, reader, fixtures, args.output)
+        checks = check_project(bin_dir, args.writer_manifest, reader, fixtures, args.output, args.region)
     print(json.dumps({"passed": True, "abi_checks": count, "project_checks": checks,
                       "module_sha256": sha(module), "tifffile_version": version("tifffile")}))
 
