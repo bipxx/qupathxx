@@ -309,9 +309,6 @@ void RawRegionExportOptions::validate() const {
 namespace {
 using PlaneReader=std::function<RawPixelBuffer(std::uint32_t,std::uint32_t)>;
 
-bool stack_writer(std::uint32_t abi) {
-    return abi==QPX_IMAGE_WRITER_ABI_V3 || abi==QPX_IMAGE_WRITER_ABI_V4;
-}
 
 struct StackAxes {
     double pitch_z=0,time_interval=0;
@@ -463,7 +460,7 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
         provenance["project"]=project_source_json(*report.project);
         if(report.project->axes)provenance["project_axes"]=project_axes_json(*report.project->axes);
     }
-    const bool stack=stack_writer(writer.info.abi);
+    const bool stack=detail::image_writer_stack_abi(writer.info.abi);
     if(stack) {
         provenance["source_z_count"]=report.z_count;
         provenance["source_time_count"]=report.time_count;
@@ -627,7 +624,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         });
         if(found==providers.end())throw std::invalid_argument("Image writer provider is not admitted: "+options.image_writer);
         writer=*found;
-        const bool stack=stack_writer(writer->info.abi);
+        const bool stack=detail::image_writer_stack_abi(writer->info.abi);
         if(!stack && (options.z_count>1 || options.time_count>1))
             throw std::invalid_argument("Selected image writer supports one Z/time plane");
         if(stack) {
@@ -640,7 +637,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
             report.raw_bytes*=planes;
             report.valid_pixels*=planes;
         }
-        if(writer->info.abi==QPX_IMAGE_WRITER_ABI_V2 || writer->info.abi==QPX_IMAGE_WRITER_ABI_V3) {
+        if(detail::image_writer_directory_abi(writer->info.abi)) {
             detail::AtomicExportDirectory directory(destination,cancelled);
             encode_image_region(*writer,std::move(raw),report,nullptr,&directory,cancelled,read_plane,axes);
             verify_output();

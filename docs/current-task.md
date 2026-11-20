@@ -9,7 +9,25 @@ own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
-records the outstanding scope after the Loom delivery.
+records the outstanding scope after the regular-stack and discovery deliveries.
+
+## Verified locally - discover image writer destinations and stack support
+
+The shared `--formats` catalogue and region export use the same ABI capability
+checks. Region, importer and batch reported identical capabilities for all four
+retained Windows modules. Actual crops verified both file and directory routing,
+both stack writers accepted two planes, and both plane writers refused a stack
+without publishing a destination. Three existing CTests and all 12 OME-TIFF
+stack replay checks passed on the Python-disabled native host. The first build
+found unqualified predicate calls in region export; namespace qualification
+fixed the build. The validation used locally linked CLI executables.
+
+[CLI capability reports](../build/gui-aggregation/catalogue-closure/image-writer-catalog/cli-capabilities.json) ·
+[Native export routing](../build/gui-aggregation/catalogue-closure/image-writer-catalog/export-routing.json)
+
+Next, trace where Loom observation display names are dropped during saved
+export and reattachment. Preserve stable observation IDs and exact coordinate
+joins if a native persistence change is needed.
 
 ## Verified locally - export regular Z and time stacks as OME-TIFF
 

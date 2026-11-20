@@ -121,6 +121,12 @@ export archive. `qupathxx_format_import catalog` lists separately configured plu
 The existing image-reader listing and explicitly configured image-module
 bootstrap keep their own behavior.
 
+Each configured `image_writers` row reports its destination using `export_file`
+or `export_directory`. Exactly one is true. `export_stack` is true for providers
+that accept contiguous Z/T crop ranges, including a one-plane selection. A false
+value means the provider accepts one plane per request. To discover all image
+writers, enumerate the rows rather than filtering on `export_file` alone.
+
 The family tables and request variants remain private C++ implementation details.
 Existing public factories, SDK contracts and optional Python controls continue to
 call the native authorities. External imports use the separate typed C ABI and

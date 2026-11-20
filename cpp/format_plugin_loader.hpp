@@ -38,6 +38,12 @@ struct AdmittedFormatPlugin {
 inline bool matrix_directory_abi(std::uint32_t abi) noexcept {
     return abi==QPX_MATRIX_ABI_V3 || abi==QPX_MATRIX_ABI_V4;
 }
+inline bool image_writer_directory_abi(std::uint32_t abi) noexcept {
+    return abi==QPX_IMAGE_WRITER_ABI_V2 || abi==QPX_IMAGE_WRITER_ABI_V3;
+}
+inline bool image_writer_stack_abi(std::uint32_t abi) noexcept {
+    return abi==QPX_IMAGE_WRITER_ABI_V3 || abi==QPX_IMAGE_WRITER_ABI_V4;
+}
 struct FormatPluginCatalog {
     std::vector<std::shared_ptr<AdmittedFormatPlugin>> providers;
     std::vector<std::string> diagnostics;

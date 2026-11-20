@@ -1,7 +1,7 @@
 #include "format_family_catalog.hpp"
 #include "matrix_format_registry.hpp"
 #include "annotation_format_registry.hpp"
-#include "qupathxx/format_plugins.hpp"
+#include "format_plugin_loader.hpp"
 #include <nlohmann/json.hpp>
 
 namespace qpx::detail {
@@ -40,7 +40,11 @@ std::string format_family_catalog_json() {
         } else if(value.domain==FormatPluginDomain::LabelWriter) {
             row["export_file"]=true;labels.push_back(std::move(row));
         } else if(value.domain==FormatPluginDomain::ImageWriter) {
-            row["export_file"]=true;images.push_back(std::move(row));
+            const bool directory=image_writer_directory_abi(value.abi);
+            row["export_file"]=!directory;
+            row["export_directory"]=directory;
+            row["export_stack"]=image_writer_stack_abi(value.abi);
+            images.push_back(std::move(row));
         } else {
             const bool writer=value.domain==FormatPluginDomain::AnnotationWriter;
             row["import_text"]=false;row["import_file"]=!writer;row["export_text"]=false;row["export_file"]=writer;
