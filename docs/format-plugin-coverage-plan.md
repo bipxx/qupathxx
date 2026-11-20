@@ -438,6 +438,11 @@ adds direct local stores to X02's level-zero crop profile. It uses the same
 CYX metadata and exact sample encoding as the archive writer. The native host
 stages and publishes the directory as a new destination.
 
+The optional [OME-Zarr stack writer](../plugins/ome_zarr_writer/STACK.md)
+publishes contiguous Z and time ranges as one level-zero TCZYX directory.
+It retains exact raw plane data and regular calibration. Pyramid and
+irregular time publication remain separate profiles.
+
 The optional [straight-alpha PNG writer](../plugins/png_writer/RGBA.md) adds
 UInt8 and UInt16 RGBA crops from the native PNG reader to X02. It preserves
 all four sample codes and the existing pitch and crop provenance. Further

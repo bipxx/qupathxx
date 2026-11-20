@@ -66,11 +66,22 @@ std::string pitch(double value) {
     return {spelling.data(),converted.ptr};
 }
 
-std::string group_metadata(const Request& request) {
+std::string group_metadata(const Request& request,const qpx_image_stack_request_v3* stack) {
     require(request.provenance_json.size>=2 &&
             std::isfinite(request.pitch_x) && request.pitch_x>=0 &&
             std::isfinite(request.pitch_y) && request.pitch_y>=0, "Invalid OME-Zarr provenance or calibration");
-    std::string json=R"({"zarr_format":3,"node_type":"group","attributes":{"ome":{"version":"0.5","multiscales":[{"name":"Raw crop","axes":[{"name":"c","type":"channel"})";
+    std::string json=R"({"zarr_format":3,"node_type":"group","attributes":{"ome":{"version":"0.5","multiscales":[{"name":"Raw crop","axes":[)";
+    if(stack) {
+        json += R"({"name":"t","type":"time")";
+        if(stack->time_interval>0)json += R"(,"unit":"second")";
+        json += "},";
+    }
+    json += R"({"name":"c","type":"channel"})";
+    if(stack) {
+        json += R"(,{"name":"z","type":"space")";
+        if(stack->pitch_z>0)json += R"(,"unit":"micrometer")";
+        json += '}';
+    }
     for (const auto axis : {std::pair{'y',request.pitch_y},std::pair{'x',request.pitch_x}}) {
         json += R"(,{"name":")";
         json += axis.first;
@@ -78,7 +89,10 @@ std::string group_metadata(const Request& request) {
         if (axis.second>0) json += R"(,"unit":"micrometer")";
         json += '}';
     }
-    json += R"(],"datasets":[{"path":"0","coordinateTransformations":[{"type":"scale","scale":[1,)";
+    json += R"(],"datasets":[{"path":"0","coordinateTransformations":[{"type":"scale","scale":[)";
+    if(stack)json += pitch(stack->time_interval)+',';
+    json += "1,";
+    if(stack)json += pitch(stack->pitch_z)+',';
     json += pitch(request.pitch_y) + ',' + pitch(request.pitch_x);
     json += R"(]}]}]}]},"qpx_channel_names":[)";
     for (std::uint32_t c=0; c<request.channels; ++c) {
@@ -94,16 +108,22 @@ std::string group_metadata(const Request& request) {
     return json;
 }
 
-std::string array_metadata(const Request& request, PixelType type, std::uint64_t rows, std::uint64_t columns) {
+std::string array_metadata(const Request& request, PixelType type, std::uint64_t rows, std::uint64_t columns,
+                           const qpx_image_stack_request_v3* stack) {
     std::string json=R"({"zarr_format":3,"node_type":"array","shape":[)";
-    json += std::to_string(request.channels)+','+std::to_string(request.height)+','+std::to_string(request.width);
+    if(stack)json += std::to_string(stack->time_count)+',';
+    json += std::to_string(request.channels)+',';
+    if(stack)json += std::to_string(stack->z_count)+',';
+    json += std::to_string(request.height)+','+std::to_string(request.width);
     json += R"(],"data_type":")";
     json += type.name;
     json += R"(","chunk_grid":{"name":"regular","configuration":{"chunk_shape":[1,)";
+    if(stack)json += "1,1,";
     json += std::to_string(rows)+','+std::to_string(columns);
     json += R"(]}},"chunk_key_encoding":{"name":"default","configuration":{"separator":"/"}},"fill_value":0,"codecs":[{"name":"bytes")";
     if (type.bytes>1) json += R"(,"configuration":{"endian":"little"})";
-    json += R"(}],"dimension_names":["c","y","x"],"attributes":{}})";
+    json += stack?R"(}],"dimension_names":["t","c","z","y","x"],"attributes":{}})":
+        R"(}],"dimension_names":["c","y","x"],"attributes":{}})";
     return json;
 }
 
@@ -153,9 +173,9 @@ struct Archive {
 };
 
 template<class MakeOutput>
-void encode_members(const Request* request,MakeOutput make_output) {
+void encode_members(const Request* request,MakeOutput make_output,const qpx_image_stack_request_v3* stack=nullptr) {
     require(request && request->struct_size==sizeof(*request) && !request->reserved &&
-            request->samples && request->channel_names &&
+            (stack?request->samples==nullptr:request->samples!=nullptr) && request->channel_names &&
             request->channels && request->channels<=64 && request->width && request->width<=UINT32_MAX &&
             request->height && request->height<=UINT32_MAX && request->max_output_bytes &&
             request->max_output_bytes<=maximum_bytes,"Invalid OME-Zarr writer request");
@@ -165,33 +185,40 @@ void encode_members(const Request* request,MakeOutput make_output) {
     const auto rows=std::min(request->height,page_samples/columns);
     const auto column_chunks=(request->width+columns-1)/columns;
     const auto row_chunks=(request->height+rows-1)/rows;
-    require(column_chunks*row_chunks<=(maximum_members-2)/request->channels,
+    const auto times=stack?stack->time_count:1u, depth=stack?stack->z_count:1u;
+    const auto planes=std::uint64_t(times)*depth;
+    require(column_chunks*row_chunks<=(maximum_members-2)/request->channels/planes,
             "OME-Zarr output exceeds its member limit");
-    const auto chunks=column_chunks*row_chunks*request->channels;
+    const auto chunks=column_chunks*row_chunks*request->channels*planes;
     const auto chunk_bytes=std::size_t(rows*columns)*type.bytes;
     require(chunks<=request->max_output_bytes/chunk_bytes,"OME-Zarr chunks exceed the output byte limit");
     auto output=make_output(std::size_t(chunks+2));
-    output.add("zarr.json",group_metadata(*request));
-    output.add("0/zarr.json",array_metadata(*request,type,rows,columns));
+    output.add("zarr.json",group_metadata(*request,stack));
+    output.add("0/zarr.json",array_metadata(*request,type,rows,columns,stack));
     std::array<char,page_samples*8> page{};
-    for (std::uint32_t c=0; c<request->channels; ++c)
-        for (std::uint64_t y=0; y<row_chunks; ++y)
-            for (std::uint64_t x=0; x<column_chunks; ++x) {
-                poll(request->cancel);
-                const auto first_row=y*rows, first_col=x*columns;
-                const auto actual=std::min(rows,request->height-first_row)*
-                                  std::min(columns,request->width-first_col);
-                const auto first=first_row*request->width+first_col;
-                const auto status=request->samples(request->context,c,first,actual,page.data());
-                if (status!=QPX_READER_OK) fail("OME-Zarr sample source refused",status);
-                std::fill(page.data()+actual*type.bytes,page.data()+chunk_bytes,char{0});
-                output.add("0/c/"+std::to_string(c)+'/'+std::to_string(y)+'/'+std::to_string(x),
-                            {page.data(),chunk_bytes});
+    for(std::uint32_t t=0;t<times;++t)
+        for(std::uint32_t z=0;z<depth;++z)
+            for(std::uint32_t c=0;c<request->channels;++c) {
+                const auto prefix=stack?"0/c/"+std::to_string(t)+'/'+std::to_string(c)+'/'+std::to_string(z)+'/':
+                    "0/c/"+std::to_string(c)+'/';
+                for(std::uint64_t y=0;y<row_chunks;++y)
+                    for(std::uint64_t x=0;x<column_chunks;++x) {
+                        poll(request->cancel);
+                        const auto first_row=y*rows, first_col=x*columns;
+                        const auto actual=std::min(rows,request->height-first_row)*
+                                          std::min(columns,request->width-first_col);
+                        const auto first=first_row*request->width+first_col;
+                        const auto status=stack?stack->samples(request->context,t,z,c,first,actual,page.data()):
+                            request->samples(request->context,c,first,actual,page.data());
+                        if(status!=QPX_READER_OK)fail("OME-Zarr sample source refused",status);
+                        std::fill(page.data()+actual*type.bytes,page.data()+chunk_bytes,char{0});
+                        output.add(prefix+std::to_string(y)+'/'+std::to_string(x),{page.data(),chunk_bytes});
+                    }
             }
     output.finish();
 }
 
-#if QPX_ZARR_WRITER_ABI == 2
+#if QPX_ZARR_WRITER_ABI >= 2
 struct Directory {
     const qpx_image_directory_request_v2& request;
     void add(std::string_view key,std::string_view bytes) {
@@ -201,6 +228,19 @@ struct Directory {
     }
     void finish() {}
 };
+#if QPX_ZARR_WRITER_ABI == 3
+qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_stack_request_v3* request,qpx_reader_text_v1* error) {
+    return boundary(error,[&]() -> qpx_reader_status_v1 {
+        require(request && request->struct_size==sizeof(*request) && !request->reserved && request->samples &&
+                request->z_count && request->time_count && std::isfinite(request->pitch_z) && request->pitch_z>=0 &&
+                std::isfinite(request->time_interval) && request->time_interval>=0 &&
+                request->directory.struct_size==sizeof(request->directory) && !request->directory.reserved &&
+                request->directory.member && !request->directory.image.sink,"Invalid OME-Zarr stack request");
+        encode_members(&request->directory.image,[&](std::size_t){return Directory{request->directory};},request);
+        return QPX_READER_OK;
+    });
+}
+#else
 qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_directory_request_v2* request,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
         require(request && request->struct_size==sizeof(*request) && !request->reserved &&
@@ -209,6 +249,7 @@ qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_directory_request_v2
         return QPX_READER_OK;
     });
 }
+#endif
 #else
 qpx_reader_status_v1 QPX_FORMAT_CALL encode(const Request* request,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
@@ -236,7 +277,10 @@ qpx_reader_status_v1 QPX_FORMAT_CALL describe(qpx_format_info_v1* out,qpx_reader
 }
 }
 
-#if QPX_ZARR_WRITER_ABI == 2
+#if QPX_ZARR_WRITER_ABI == 3
+#define QPX_ZARR_ENTRY qpx_image_stack_entry_v3
+using ZarrWriterApi=qpx_image_stack_api_v3;
+#elif QPX_ZARR_WRITER_ABI == 2
 #define QPX_ZARR_ENTRY qpx_image_directory_entry_v2
 using ZarrWriterApi=qpx_image_directory_api_v2;
 #else

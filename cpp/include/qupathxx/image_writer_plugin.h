@@ -4,6 +4,7 @@
 
 #define QPX_IMAGE_WRITER_ABI_V1 1u
 #define QPX_IMAGE_WRITER_ABI_V2 2u
+#define QPX_IMAGE_WRITER_ABI_V3 3u
 #define QPX_FORMAT_IMAGE_WRITER 6u
 
 #ifdef __cplusplus
@@ -53,10 +54,30 @@ typedef struct qpx_image_directory_api_v2 {
     qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_image_directory_request_v2*,qpx_reader_text_v1*);
 } qpx_image_directory_api_v2;
 
+typedef struct qpx_image_stack_request_v3 {
+    uint32_t struct_size,reserved,z_count,time_count;
+    /* Regular spacing in micrometres and seconds, or zero when unknown. */
+    double pitch_z,time_interval;
+    /* Both single-plane sample and byte-stream sink callbacks are null. */
+    qpx_image_directory_request_v2 directory;
+    /* Zero-based indices within the requested stack. Consume complete planes
+     * in time, Z, then channel order. All other v1 sample rules apply. */
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *samples)(void*,uint32_t time,uint32_t z,
+        uint32_t channel,uint64_t first,uint64_t count,char* bytes);
+} qpx_image_stack_request_v3;
+
+typedef struct qpx_image_stack_api_v3 {
+    uint32_t struct_size,abi_version;
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *describe)(qpx_format_info_v1*,qpx_reader_text_v1*);
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_image_stack_request_v3*,qpx_reader_text_v1*);
+} qpx_image_stack_api_v3;
+
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_writer_entry_v1(uint32_t requested_abi,qpx_image_writer_api_v1*,qpx_reader_text_v1*);
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_directory_entry_v2(uint32_t requested_abi,qpx_image_directory_api_v2*,qpx_reader_text_v1*);
+QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_image_stack_entry_v3(uint32_t requested_abi,qpx_image_stack_api_v3*,qpx_reader_text_v1*);
 
 #ifdef __cplusplus
 }

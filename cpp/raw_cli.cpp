@@ -67,7 +67,7 @@ int raw_region_cli(int argc, char** argv, const std::string& reader,
             throw std::invalid_argument(
                 project?"Usage: qupathxx_region --raw-project INPUT_PROJECT IMAGE_ID OUTPUT.npy|OUTPUT.zip [raw region options]":
                 "Usage: qupathxx_region --raw IMAGE OUTPUT.npy|OUTPUT.zip [--series N --z N --time N "
-                "--channel N --channels N --x N --y N --level N --width N --height N "
+                "--z-count N --time-count N --channel N --channels N --x N --y N --level N --width N --height N "
                 "--decode-bytes N --cache-bytes N --with-validity --level-coordinates --bundle --writer ID]");
         std::uint64_t image=0;
         if(project) {
@@ -118,6 +118,10 @@ int raw_region_cli(int argc, char** argv, const std::string& reader,
             } else if (flag == "--time") {
                 request.t = index(value);
                 follow_time=false;
+            } else if (flag == "--z-count") {
+                export_options.z_count=index(value);
+            } else if (flag == "--time-count") {
+                export_options.time_count=index(value);
             } else if (flag == "--channel")
                 request.first_channel = index(value);
             else if (flag == "--channels") {

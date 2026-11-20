@@ -20,6 +20,7 @@ struct RawRegionExportOptions {
     bool bundle = false;
     // An explicitly selected optional image writer. Empty keeps NumPy/ZIP.
     std::string image_writer;
+    std::uint32_t z_count=1,time_count=1;
     void validate() const;
 };
 struct RawRegionExportGrid {
@@ -64,6 +65,7 @@ struct RawRegionExportReport {
     std::optional<RawRegionProjectSource> project;
     std::string image_writer, writer_implementation_sha256;
     std::size_t output_bytes = 0;
+    std::uint32_t z_count=1,time_count=1;
 };
 // New-only atomic NumPy array or ZIP bundle export through the native readers.
 // Observed primary/companion files or an identified native directory store

@@ -11,6 +11,39 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the Loom delivery.
 
+## Verified locally - export regular Z and time stacks as OME-Zarr
+
+Select X02's volume and time crop workflow. Stream one raw plane at a time
+through the existing directory publication path and a versioned stack writer
+ABI. The source indices and known physical starts are retained. The output
+uses a regular local TCZYX grid.
+
+The relocated package and offline writer rebuild each passed 11 checks. A
+two-time, three-Z, two-channel crop preserved every UInt16 sample, the exact
+channel names and all four declared axis scales. The native reader reopened
+the first and last selected planes from a saved project. Out-of-range axes,
+legacy writer selection and an existing destination refused. A separate
+saved-project check applied regular time and Z overrides and refused both
+irregular and incomplete timestamp lists. The retained ABI1 and ABI2 modules
+passed 18 and 22 checks on the new host. Rebuilt ABI1/2 crop members agreed
+through the 22-check directory comparison.
+
+The Windows x64 ZIP has 112 admitted members and SHA-256
+`91edb5b2e818377a90acf18cc8161da9bf1efc87aee89e541958c8d28b965427`.
+Selective removal deleted 112 owned files and preserved 47 files. The source
+overlay reproduced the host compiler inputs. The frozen Python fixture tool
+could not open the newer project schema, so it authored three saved override
+fixtures from the admitted TIFF instead. The native host ran all exports
+with Python disabled. Wider pyramids and irregular time axes remain in X02.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/ome-zarr-stack-writer/handoff/qupathxx-ome-zarr-stack-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ome-zarr-stack-writer/handoff/relocated-replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/ome-zarr-stack-writer/handoff/rebuilt-replay.json) ·
+[Saved axis overrides](../build/gui-aggregation/catalogue-closure/ome-zarr-stack-writer/axis-override-02.json) ·
+[ABI1/2 regression](../build/gui-aggregation/catalogue-closure/ome-zarr-stack-writer/rebuilt-legacy.json) ·
+[Source replay](../build/gui-aggregation/catalogue-closure/ome-zarr-stack-writer/handoff/source-replay.log) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ome-zarr-stack-writer/handoff/relocated%20and%20removed/receipt.json)
+
 ## Verified locally - publish raw OME-Zarr crops as directory stores
 
 Select X02's direct publication workflow for tools that consume a Zarr local

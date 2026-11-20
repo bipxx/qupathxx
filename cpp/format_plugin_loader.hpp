@@ -30,6 +30,7 @@ struct AdmittedFormatPlugin {
     qpx_label_writer_api_v1 label_writer{};
     qpx_image_writer_api_v1 image_writer{};
     qpx_image_directory_api_v2 image_directory{};
+    qpx_image_stack_api_v3 image_stack{};
     qpx_annotation_writer_api_v2 annotation_canvas_writer{};
     qpx_matrix_spatial_api_v1 matrix_spatial{};
 };
