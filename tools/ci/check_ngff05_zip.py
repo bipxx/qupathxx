@@ -22,7 +22,7 @@ def sha(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def producer_archive(path, values, channels):
+def producer_archive(path, values, channels, **storage_options):
     axes = [{"name": "c", "type": "channel"}]
     axes += [{"name": name, "type": "space", "unit": "micrometer"} for name in ("y", "x")]
     ome = {"version": "0.5", "multiscales": [{"name": "Independent crop", "axes": axes, "datasets": [
@@ -35,10 +35,20 @@ def producer_archive(path, values, channels):
     with zarr.storage.ZipStore(path, mode="w") as store:
         group = zarr.create_group(store=store, zarr_format=3, attributes={"ome": ome})
         group.create_array("0", data=values, chunks=(1, 5, 7), dimension_names=("c", "y", "x"),
-                           compressors=None)
+                           **storage_options)
     with zipfile.ZipFile(path) as archive:
         entries = archive.infolist()
-        assert len(entries) == 20 and all(entry.extract_version == 20 for entry in entries)
+        assert all(entry.extract_version == 20 for entry in entries)
+        return set(archive.namelist())
+
+
+def rewrite_members(source, destination, key, replacement=None):
+    with zipfile.ZipFile(source) as original, zipfile.ZipFile(destination, mode="x") as output:
+        for name in original.namelist():
+            if name != key:
+                output.writestr(name, original.read(name))
+            elif replacement is not None:
+                output.writestr(name, replacement)
 
 
 def main():
@@ -46,6 +56,7 @@ def main():
     for name in ("bin", "manifest", "writer_fixtures", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
     parser.add_argument("--independent-producer", action="store_true")
+    parser.add_argument("--default-producer", action="store_true")
     args = parser.parse_args()
     root = args.output / "保存"
     root.mkdir(parents=True)
@@ -121,7 +132,9 @@ def main():
     altered[offset] ^= 1
     bad.write_bytes(altered)
     run("bad-crc", *reader, "--raw", bad, refused, "--channels", 2, expected="CRC32 does not match")
-    for label, name, message in (("missing-chunk", b"0/c/0/1/9", "missing or mis-sized crop chunk"),
+    bad_grid = ("unexpected or out-of-grid crop member" if entry["version"] == "1.2.0" else
+                "missing or mis-sized crop chunk")
+    for label, name, message in (("missing-chunk", b"0/c/0/1/9", bad_grid),
                                  ("duplicate-chunk", b"0/c/0/0/0", "duplicate archive member")):
         archive = root / f"{label}.zip"
         assert contents.count(b"0/c/0/1/0") == 2
@@ -140,13 +153,13 @@ def main():
     run("changed-project-source", region, *prefix, "--raw-project", project, 1, refused,
         expected="changed")
     assert not refused.exists() and sha(project) == saved_project
-    if args.independent_producer:
+    if args.independent_producer or args.default_producer:
         independent = np.arange(1, 481, dtype="<u2").reshape(2, 12, 20)
         independent[1] += 30000
         labels = ["Nucleus μ", "Marker B"]
         for label, channel_names in (("producer-standard-labels", labels), ("producer-default-labels", [])):
             path = root / f"{label}.ome.zarr.zip"
-            producer_archive(path, independent, channel_names)
+            assert len(producer_archive(path, independent, channel_names, compressors=None)) == 20
             native = root / f"{label}.npy"
             report = run(label, *reader, "--raw", path, native, "--channels", 2)
             raw = report["reader_snapshot"]["raw"]
@@ -161,6 +174,50 @@ def main():
         run("producer-project-reopen", region, *prefix, "--raw-project", external_project, 1, reopened,
             "--channels", 2)
         np.testing.assert_array_equal(np.load(reopened), np.moveaxis(independent, 0, -1))
+
+    if args.default_producer:
+        fill = 2**53 + 99
+        sparse = np.arange(480, dtype="<u8").reshape(2, 12, 20) + (2**53+67)
+        sparse[0, :5, :7] = fill
+        default_path = root / "producer-default.ome.zarr.zip"
+        keys = producer_archive(default_path, sparse, [], fill_value=fill)
+        assert len(keys) == 19 and "0/c/0/0/0" not in keys and "0/c/0/0/1" in keys
+        with zarr.storage.ZipStore(default_path, mode="r") as store:
+            array = zarr.open_group(store, mode="r")["0"]
+            assert array.compressors[0].to_dict()["name"] == "zstd"
+            np.testing.assert_array_equal(array[:], sparse)
+        expected = np.moveaxis(sparse, 0, -1)
+        full = root / "producer-default.npy"
+        run("producer-default-zstd", *reader, "--raw", default_path, full, "--channels", 2)
+        np.testing.assert_array_equal(np.load(full), expected, strict=True)
+        window = root / "producer-default-validity.npy"
+        report = run("producer-default-validity", *reader, "--raw", default_path, window,
+                     "--x", -1, "--y", 0, "--width", 10, "--height", 6, "--channels", 2, "--with-validity")
+        padded = np.load(window)
+        assert padded.dtype == np.dtype([("values","<u8",(2,)),("valid","?")])
+        assert report["valid_pixels"] == 54 and padded["valid"][:, 1:].all() and not padded["valid"][:, 0].any()
+        np.testing.assert_array_equal(padded["values"][:, 1:], expected[:6, :9], strict=True)
+        assert not padded["values"][:, 0].any()
+        project = root / "default-producer.qpx"
+        run("producer-default-project", host, *prefix, "project-create", default_path, project, "--reader", PROVIDER)
+        reopened = root / "producer-default-reopened.npy"
+        run("producer-default-reopen", region, *prefix, "--raw-project", project, 1, reopened, "--channels", 2)
+        np.testing.assert_array_equal(np.load(reopened), expected, strict=True)
+
+        all_fill = root / "all-fill.ome.zarr.zip"
+        filled = np.full(sparse.shape, fill, dtype=sparse.dtype)
+        assert producer_archive(all_fill, filled, [], fill_value=fill) == {"zarr.json", "0/zarr.json"}
+        filled_output = root / "all-fill.npy"
+        run("producer-all-fill", *reader, "--raw", all_fill, filled_output, "--channels", 2)
+        np.testing.assert_array_equal(np.load(filled_output), np.moveaxis(filled, 0, -1), strict=True)
+        broken = root / "invalid-zstd.zip"
+        rewrite_members(default_path, broken, "0/c/0/0/1", b"invalid frame")
+        run("broken-zstd", *reader, "--raw", broken, refused, "--channels", 2, expected="Zstandard")
+        missing = root / "native-missing-member.zip"
+        rewrite_members(fixture, missing, "0/c/0/1/0")
+        run("native-missing-member", *reader, "--raw", missing, refused, "--channels", 2,
+            expected="incomplete chunk grid")
+        assert not refused.exists()
 
     assert not any(path.is_dir() for path in root.iterdir())
     assert sha(args.manifest.parent / entry["module"]["path"]) == entry["module"]["sha256"]

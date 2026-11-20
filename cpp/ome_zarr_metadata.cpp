@@ -520,13 +520,15 @@ ZarrMetadata zarr_metadata(const ZarrStore& store,const std::atomic<bool>* cance
         zarr_require(result.axes==std::vector<std::string>{"c","y","x"} && result.arrays.size()==1 &&
                      result.raw.channels<=64,"crop archive must contain one CYX array");
         const auto& a=result.arrays.front();
-        zarr_require(a.level.path=="0" && a.level.chunks[0]==1 && a.codec.empty() &&
+        const auto& root_attrs=group.at("attributes");
+        const bool authored_crop=root_attrs.contains("qpx_raw_region");
+        zarr_require(a.level.path=="0" && a.level.chunks[0]==1 &&
+                     (a.codec.empty() || (!authored_crop && a.codec=="zstd")) &&
                      !a.shard.entries && !a.big_endian && !a.decoded_crc32c && !a.encoded_crc32c &&
                      a.sample_axes==std::array<std::size_t,5>{0,1,2,3,4} &&
                      a.prefixed_chunk_key && a.separator=="/" && !a.undefined_fill,
                      "unsupported crop archive array layout");
-        store.require_complete_zip(a.level.shape,a.level.chunks,a.decoded_bytes,cancelled);
-        const auto& root_attrs=group.at("attributes");
+        store.validate_zip_grid(a,authored_crop,cancelled);
         if(root_attrs.contains("qpx_channel_names")){
             const auto& names=root_attrs.at("qpx_channel_names");
             zarr_require(names.is_array() && names.size()==result.raw.channels,

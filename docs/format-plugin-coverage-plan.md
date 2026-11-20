@@ -334,10 +334,11 @@ extends Zarr 3 chunk lookup to both standard key encodings, both permitted
 separators and their declared defaults for regular chunks and indexed shards.
 
 The separate optional [crop archive reader](../plugins/ngff05/ZIP.md) opens
-complete stored ZIP32 CYX crops directly. Version 1.1.0 supports the X02 writer
-and independently produced Zarr-Python 3.1.6 ZipStores. It recognizes native
-and OMERO channel labels, checks the complete chunk grid, validates member
-CRCs on read and binds saved projects to the archive and reader identity.
+stored ZIP32 CYX crops directly. Version 1.1.0 adds independently produced
+Zarr-Python 3.1.6 archives with complete uncompressed grids. Version 1.2.0 adds
+default Zstandard chunks and exact typed fills for omitted chunks in external
+archives. The reader validates complete grids for the X02 writer, checks
+member CRCs on read and binds saved projects to the archive and reader identity.
 
 Plain TIFF also supports explicit transparency-mask pages. Select the page
 with `--series` for raw export or project creation. The page must declare a

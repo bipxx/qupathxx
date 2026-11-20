@@ -13,6 +13,7 @@
 namespace qpx::detail {
 #ifdef QPX_NGFF05_ZIP_STORE
 class ZarrZipStore;
+struct ZarrArray;
 #endif
 using ZarrJson=nlohmann::json;
 std::shared_ptr<const OmeZarrSource> capture_native_ome_zarr_source(const ImageServer&);
@@ -45,8 +46,7 @@ public:
     const std::map<std::string,FileVersion>& members() const { return files_; }
 #ifdef QPX_NGFF05_ZIP_STORE
     bool zip_archive()const{return bool(archive_);}
-    void require_complete_zip(const std::vector<std::uint64_t>&,const std::vector<std::uint64_t>&,
-        std::size_t,const std::atomic<bool>*)const;
+    void validate_zip_grid(const ZarrArray&,bool complete,const std::atomic<bool>*)const;
 #endif
 #else
     constexpr NgffLayout layout()const{return NgffLayout::v04;}

@@ -8,6 +8,38 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - read default Zarr-Python crop archives
+
+The independent Zarr-Python 3.1.6 default producer writes Zstandard chunks
+and omits fill-only chunks. Version 1.1 refused a valid stored ZIP crop
+with both features. Reuse the native NGFF decoder, typed fill and validity
+logic. Validate the indexed keys against the declared grid and continue
+requiring complete chunks for QuPathxx writer archives.
+
+Reuse the native host and cached codec inputs. Rebuild the optional reader
+only. Verify exact UInt64 fill and stored values across the chunk boundary,
+validity, metadata-only fill, damaged members and saved-project reopen.
+Rerun the existing 25 archive compatibility checks and stage the new identity.
+
+The local module, relocated package and offline rebuild each passed all 32
+checks. A Zarr-Python archive replayed exact UInt64 fills past binary64's
+integer precision, including across a chunk boundary and after saved-project
+reopen. The tests also verified metadata-only fill, out-of-image validity,
+rejection of a damaged Zstandard frame with a valid ZIP CRC and continued
+refusal of a QuPathxx archive with a missing member.
+
+The 204-member Windows x64 ZIP has SHA-256
+`bc11420c7f7965ec59c6d8d2d4d31f729b52b8ac6fc0b5d9577da36c5191491f`.
+Selective removal deleted 201 owned files and preserved 41 protected files,
+including the separate writer and directory reader. The first version 1.1
+rejection established the default producer gap. The changed reader reused
+the cached codec libraries and exact native host and SDK.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/ngff05-zip/default-producer-handoff/qupathxx-ngff05-zip-1.2.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ngff05-zip/default-producer-handoff/relocated-replay.json) ·
+[Offline reader replay](../build/gui-aggregation/catalogue-closure/ngff05-zip/default-producer-handoff/rebuilt-replay.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ngff05-zip/default-producer-handoff/relocated%20and%20removed/receipt.json)
+
 ## Verified locally - open independent OME-Zarr ZipStore crop archives
 
 Zarr-Python 3.1.6 emitted a complete NGFF 0.5 CYX crop whose stored ZIP32

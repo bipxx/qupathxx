@@ -14,8 +14,9 @@ and all 22 selected fluorescence and spatial-omics contracts are complete.
 [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
 
 **Latest delivery.** The optional Windows x64 crop archive reader opens
-complete stored ZIP32 CYX crops from QuPathxx and Zarr-Python and binds them
-to saved projects. [Crop archive compatibility receipt](current-task.md#verified-locally---open-independent-ome-zarr-zipstore-crop-archives)
+default Zarr-Python ZipStores with Zstandard chunks and exact typed fills,
+including archives made entirely of fill values. QuPathxx-authored crops
+retain complete-grid verification. [Default producer receipt](current-task.md#verified-locally---read-default-zarr-python-crop-archives)
 
 ### Format and integration candidates
 

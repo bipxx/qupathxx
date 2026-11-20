@@ -126,9 +126,10 @@ void ZarrStore::require_current(const std::atomic<bool>* c)const {
     auto a=files_.begin(),b=now.begin();for(;a!=files_.end();++a,++b){if(a->first!=b->first)throw WorkflowInputChanged("OME-Zarr directory membership changed");same(a->second,b->second);}
 }
 #ifdef QPX_NGFF05_ZIP_STORE
-void ZarrStore::require_complete_zip(const std::vector<std::uint64_t>& shape,
-    const std::vector<std::uint64_t>& chunks,std::size_t bytes,const std::atomic<bool>* c)const {
-    archive_->require_complete(shape,chunks,bytes,c);
+void ZarrStore::validate_zip_grid(const ZarrArray& array,bool complete,const std::atomic<bool>* c)const {
+    const bool exact_size=array.codec.empty();
+    const auto limit=exact_size?array.decoded_bytes:options.encoded_bytes;
+    archive_->validate_grid(array.level.shape,array.level.chunks,limit,exact_size,complete,c);
 }
 #endif
 }

@@ -3,6 +3,7 @@
 #include "directory_inventory.hpp"
 #include "reader_file_guard.hpp"
 #include "qupathxx/workflow.hpp"
+#include <charconv>
 
 namespace qpx::detail {
 namespace {
@@ -20,6 +21,23 @@ void match_version(const FileVersion& old,const FileVersion& now) {
        old.bytes!=now.bytes || old.stamp_scheme!=now.stamp_scheme ||
        old.modified_token!=now.modified_token || old.change_token!=now.change_token)
         throw WorkflowInputChanged("OME-Zarr archive changed");
+}
+
+bool crop_chunk_key(std::string_view name,const std::array<std::uint64_t,3>& counts) {
+    if(name.substr(0,4)!="0/c/")return false;
+    name.remove_prefix(4);
+    for(std::size_t axis=0;axis<counts.size();++axis) {
+        const auto slash=name.find('/');
+        const auto number=name.substr(0,slash);
+        if(number.empty() || (number.size()>1 && number.front()=='0') ||
+           (slash==name.npos)!=(axis+1==counts.size()))return false;
+        std::uint64_t index=0;
+        const auto end=number.data()+number.size();
+        const auto converted=std::from_chars(number.data(),end,index);
+        if(converted.ec!=std::errc{} || converted.ptr!=end || index>=counts[axis])return false;
+        name.remove_prefix(number.size()+(slash!=name.npos));
+    }
+    return true;
 }
 }
 
@@ -74,23 +92,31 @@ std::vector<std::uint8_t> ZarrZipStore::read(const std::string& key,std::size_t 
     return data;
 }
 
-void ZarrZipStore::require_complete(const std::vector<std::uint64_t>& shape,
-    const std::vector<std::uint64_t>& chunks,std::size_t bytes,const std::atomic<bool>* cancelled)const {
-    require(shape.size()==3 && chunks.size()==3 && entries_.size()>2,"crop must use a complete CYX array");
+void ZarrZipStore::validate_grid(const std::vector<std::uint64_t>& shape,
+    const std::vector<std::uint64_t>& chunks,std::size_t bytes,bool exact_size,bool complete,
+    const std::atomic<bool>* cancelled)const {
+    require(shape.size()==3 && chunks.size()==3 && entries_.size()>=2,"crop must use a CYX array");
     std::array<std::uint64_t,3> count{};
-    auto expected=std::uint64_t(1);
     for(std::size_t i=0;i<count.size();++i) {
+        require(shape[i] && chunks[i],"invalid crop chunk axis");
         count[i]=(shape[i]-1)/chunks[i]+1;
-        require(count[i]<=(entries_.size()-2)/expected,"incomplete chunk grid");
-        expected*=count[i];
     }
-    require(expected+2==entries_.size(),"unexpected or missing member");
-    for(std::uint64_t c=0;c<count[0];++c)
-        for(std::uint64_t y=0;y<count[1];++y)
-            for(std::uint64_t x=0;x<count[2];++x) {
-                workflow_checkpoint(cancelled);
-                const auto* entry=find("0/c/"+std::to_string(c)+'/'+std::to_string(y)+'/'+std::to_string(x));
-                require(entry && entry->size==bytes,"missing or mis-sized crop chunk");
-            }
+    const auto listed=entries_.size()-2;
+    if(complete) {
+        auto expected=std::uint64_t(1);
+        for(const auto axis_count:count) {
+            require(axis_count<=listed/expected,"incomplete chunk grid");
+            expected*=axis_count;
+        }
+        require(expected==listed,"unexpected or missing member");
+    }
+    // A sparse crop can have far more logical chunks than archive keys.
+    // Validate the recorded inventory in bounded work without visiting holes.
+    for(const auto& entry:entries_) {
+        workflow_checkpoint(cancelled);
+        if(entry.name=="zarr.json" || entry.name=="0/zarr.json")continue;
+        require(crop_chunk_key(entry.name,count),"unexpected or out-of-grid crop member");
+        require(entry.size && (exact_size?entry.size==bytes:entry.size<=bytes),"mis-sized crop chunk");
+    }
 }
 }
