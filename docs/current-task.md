@@ -8,6 +8,21 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - apply same-grid TIFF SubIFD masks to display
+
+A plain RGB TIFF with one marked, same-grid transparency SubIFD was
+refused as an incompatible pyramid. The reader now applies the mask to
+display coverage through the existing packed decoder. Saved-project raw
+export retains all source RGB codes and validity. Exact RGBA checks cover
+original and rotated grids and edge padding. A mismatched mask grid refuses.
+
+All 118 TIFF CLI checks passed with the rebuilt region and importer and
+the retained standalone label binary. The first test run requested only
+the default single raw channel; explicitly requesting all three fixed the
+fixture check with the same binaries. The staged candidate 11 archives
+keep their original scope. [Prior refusal](../build/tiff-subifd-mask-nnsdnuo7/baseline.log) ·
+[CLI validation](../build/tiff-subifd-mask-nnsdnuo7/retry.log)
+
 ## Verified locally - consolidated Windows migration and TIFF handoff
 
 Eight archives match compiled inputs at `c6fd931e`, with source SHA-256

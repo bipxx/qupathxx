@@ -61,6 +61,7 @@ struct Ifd {
     bool tiled=false,alpha=false,associated_alpha=false;
     std::vector<std::uint64_t> sub;
     std::vector<Ifd> levels;
+    std::shared_ptr<const Ifd> transparency_mask;
     bool packed_palette() const {return photo==PHOTOMETRIC_PALETTE && (bits==2 || bits==4);}
     bool packed_gray() const {
         return (bits==1 || bits==2 || bits==4) && (photo==PHOTOMETRIC_MINISBLACK || photo==PHOTOMETRIC_MINISWHITE);
@@ -588,6 +589,14 @@ class TiffData final {
             validate_color_map(root);
             Ifd base=root;base.sub.clear();root.levels.push_back(std::move(base));
             for(auto offset:root.sub) {if(++count>131072) throw std::length_error("TIFF directory catalog exceeds limit");select(root.file,offset);auto level=inspect();level.validate();
+                if(level.packed_mask() && !root.packed_mask()) {
+                    if(raw_->dimension_order!="XYC" || root.sub.size()!=1 || root.alpha ||
+                       !level.sub.empty() || level.width!=root.width || level.height!=root.height ||
+                       level.orientation!=root.orientation || (level.subfile_type&FILETYPE_REDUCEDIMAGE))
+                        throw std::invalid_argument("TIFF transparency SubIFD requires one mask on the main image grid without a pyramid or alpha channel");
+                    root.levels.front().transparency_mask=std::make_shared<const Ifd>(std::move(level));
+                    continue;
+                }
                 if(level.orientation!=root.orientation) throw std::invalid_argument("TIFF pyramid orientations differ");
                 if(!level.sub.empty() || level.samples!=root.samples || level.type()!=root.type() ||
                    level.photo!=root.photo ||
@@ -629,9 +638,12 @@ class TiffData final {
             lru_.push_back(key);try {cache_.emplace(key,Cache{value,std::prev(lru_.end())});}catch(...) {lru_.pop_back();throw;}stats_.cache_bytes+=value->charge();stats_.peak_cache_bytes=std::max(stats_.peak_cache_bytes,stats_.cache_bytes);
         }return value;
     }
-    RawPixelBuffer raw_locked(const RawRegionRequest& r,const std::atomic<bool>* cancelled=nullptr,bool guarded=false) {
+    RawPixelBuffer raw_locked(const RawRegionRequest& r,const std::atomic<bool>* cancelled=nullptr,
+                              bool guarded=false,const Ifd* mask_ifd=nullptr) {
         detail::export_checkpoint(cancelled);if(closed_) throw std::runtime_error("TIFF image server is closed");r.validate(*raw_);auto guards=guarded?Guards{}:guard_files(cancelled);
-        const auto& request=r.region;RawPixelBuffer output(request.width,request.height,r.channels,raw_->sample_type);const auto scale=std::int64_t(raw_->levels[request.level].downsample);
+        const auto& request=r.region;
+        RawPixelBuffer output(request.width,request.height,r.channels,mask_ifd?SampleType::UInt8:raw_->sample_type);
+        const auto scale=std::int64_t(raw_->levels[request.level].downsample);
         const auto origin_x=floor_div(request.x,scale),origin_y=floor_div(request.y,scale);const auto width=raw_->levels[request.level].width,height=raw_->levels[request.level].height;
         const auto x0=std::max<std::int64_t>(0,origin_x),y0=std::max<std::int64_t>(0,origin_y),x1=std::min(width,origin_x+request.width),y1=std::min(height,origin_y+request.height);
         if(x0<x1 && y0<y1) {
@@ -639,12 +651,13 @@ class TiffData final {
             std::visit([&](auto& values) {using T=typename std::decay_t<decltype(values)>::value_type;
                 const auto first=(std::size_t(r.t)*raw_->z_planes+r.z)*raw_->channels+r.first_channel;
                 for(std::uint32_t begin=0;begin<r.channels;) {
-                    const auto m=mapping_[first+begin];const auto& d=roots_[m.ifd].levels[request.level];
+                    const auto m=mask_ifd?Mapping{}:mapping_[first+begin];
+                    const auto& d=mask_ifd?*mask_ifd:roots_[m.ifd].levels[request.level];
                     auto end=begin+1;
                     // Interleaved channels in one IFD share physical blocks.
                     // Retain one decoded block locally even when the LRU is off
                     // or too small; separate planes still need separate reads.
-                    if(d.planar==PLANARCONFIG_CONTIG)
+                    if(!mask_ifd && d.planar==PLANARCONFIG_CONTIG)
                         while(end<r.channels && mapping_[first+end].ifd==m.ifd) ++end;
                     const auto samples=d.planar==PLANARCONFIG_SEPARATE?1:d.samples;
                     const RasterAxes axes(d);
@@ -819,6 +832,22 @@ public:
             }
             for(std::size_t i=0;i<n;++i) {const auto target=(std::size_t(y+std::int64_t(i/std::size_t(request.region.width)))*std::size_t(r.width)+std::size_t(x)+i%std::size_t(request.region.width))*4;
                 bytes[target+3]=valid[i]?std::uint8_t(std::floor(alphas[i]*255+.5)):0;if(!bytes[target+3]) bytes[target]=bytes[target+1]=bytes[target+2]=0;}
+        }
+        if(root.transparency_mask) {
+            auto& self=*const_cast<TiffData*>(this);
+            for(std::int64_t y=0;y<r.height;y+=256) for(std::int64_t x=0;x<r.width;x+=256) {
+                RawRegionRequest request;
+                request.region={r.x+x,r.y+y,0,std::min<std::int64_t>(256,r.width-x),
+                                std::min<std::int64_t>(256,r.height-y)};
+                const auto mask=self.raw_locked(request,nullptr,true,root.transparency_mask.get());
+                const auto& codes=std::get<std::vector<std::uint8_t>>(mask.storage());
+                for(std::int64_t row=0;row<mask.height();++row)
+                    for(std::int64_t col=0;col<mask.width();++col) {
+                        const auto index=std::size_t(row*mask.width()+col);
+                        if(!mask.valid()[index] || !codes[index])
+                            std::fill_n(bytes.data()+4*((y+row)*r.width+x+col),4,std::uint8_t(0));
+                    }
+            }
         }
         verify_guards(guards);return output;
     }

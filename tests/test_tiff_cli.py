@@ -914,6 +914,48 @@ def test_tiff_transparency_mask_page_preserves_exact_codes(tmp_path, packbits):
     assert display.read_bytes().split(b'ENDHDR\n', 1)[1] == rgba.tobytes()
 
 
+@pytest.mark.parametrize('orientation', [1, 6])
+def test_same_grid_tiff_subifd_mask_changes_display_coverage_only(tmp_path, orientation):
+    source = tmp_path / 'masked.tif'
+    pixels = np.arange(3 * 5 * 3, dtype='u1').reshape(3, 5, 3)
+    mask = (np.indices(pixels.shape[:2]).sum(axis=0) % 2).astype(bool)
+    tags = [(274, 'H', 1, orientation, False)]
+    with tifffile.TiffWriter(source) as writer:
+        writer.write(pixels, photometric='rgb', subifds=1, metadata=None, extratags=tags)
+        writer.write(mask, photometric=4, subfiletype=4, metadata=None, extratags=tags)
+    original = source.read_bytes()
+    if orientation == 6:
+        pixels, mask = np.rot90(pixels, -1), np.rot90(mask, -1)
+    h, w = mask.shape
+    project = tmp_path / 'masked.qpx'
+    result = run_format_import('project-create', source, project, '--reader', 'tiff')
+    assert result.returncode == 0, result.stderr
+    raw = tmp_path / 'raw.npy'
+    result = run('--raw-project', project, 1, raw, '--channels', 3, '--with-validity')
+    assert result.returncode == 0, result.stderr
+    values = np.load(raw)
+    assert values['valid'].all()
+    np.testing.assert_array_equal(values['values'], pixels)
+    output = tmp_path / 'display.pam'
+    result = run('--project-region', project, 1, -1, 0, 0, w + 1, h, output)
+    assert result.returncode == 0, result.stderr
+    rgba = np.zeros((h, w + 1, 4), dtype='u1')
+    rgba[:, 1:, :3] = np.where(mask[..., None], pixels, 0)
+    rgba[:, 1:, 3] = 255 * mask
+    assert output.read_bytes().split(b'ENDHDR\n', 1)[1] == rgba.tobytes()
+    assert source.read_bytes() == original
+
+
+def test_tiff_subifd_mask_refuses_a_different_grid(tmp_path):
+    source, raw = tmp_path / 'mismatched.tif', tmp_path / 'never.npy'
+    with tifffile.TiffWriter(source) as writer:
+        writer.write(np.ones((3, 5), dtype='u1'), subifds=1, metadata=None)
+        writer.write(np.ones((3, 4), dtype=bool), photometric=4, subfiletype=4, metadata=None)
+    result = run('--raw', source, raw)
+    assert result.returncode == 2 and 'transparency SubIFD requires one mask on the main image grid' in result.stderr
+    assert not raw.exists()
+
+
 def test_tiff_transparency_mask_requires_mask_subfile_flag(tmp_path):
     source, raw = tmp_path / 'unmarked.tif', tmp_path / 'never.npy'
     write_packed_tiff(source, np.ones((3, 5), dtype='u1'), False, gray_photo=4, bits=1)

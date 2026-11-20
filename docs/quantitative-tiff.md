@@ -213,6 +213,12 @@ preserve cleared or unknown axes. The bundle keeps acquisition values in
 channels and contrast ranges, to write RGBA8 PAM. Supply level-zero X and Y,
 the pyramid level, and output width and height at that level. This route is
 for display previews and uses the reader's normal padding.
+A plain TIFF can use one directly attached, marked one-bit transparency
+SubIFD on the same grid and in the same orientation as the main image.
+Display makes mask code 0 transparent. Raw export retains the original
+sample codes and in-bounds validity. This profile requires a single-resolution
+image without an in-band alpha channel. A separate top-level mask page can
+be selected explicitly as its own series.
 Append `--receipt` to write a JSON record to standard output after the PAM
 is published. It includes the project SHA-256 and image ID, the observed
 reader source, the saved TIFF or OME-Zarr view when present, the crop coordinates
