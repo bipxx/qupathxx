@@ -15,6 +15,7 @@ using ZarrJson=nlohmann::json;
 std::shared_ptr<const OmeZarrSource> capture_native_ome_zarr_source(const ImageServer&);
 RawPixelBuffer read_native_ome_zarr_level(const ImageServer&,const RawRegionRequest&,const std::atomic<bool>*);
 void zarr_require(bool,const std::string&);
+bool ngff05_path(const std::string&);
 enum class NgffLayout { v04, v05 };
 class ZarrStore {
     std::map<std::string,FileVersion> files_;
@@ -35,6 +36,7 @@ public:
     NgffLayout layout()const{return layout_;}
     std::vector<std::uint8_t> read_range(const std::string& key,std::uint64_t offset,std::size_t bytes,std::size_t limit)const;
     std::uint64_t member_bytes(const std::string& key)const{return files_.at(key).bytes;}
+    const std::map<std::string,FileVersion>& members() const { return files_; }
 #else
     constexpr NgffLayout layout()const{return NgffLayout::v04;}
 #endif

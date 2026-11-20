@@ -136,3 +136,20 @@ Each open presents the selected field as one native image with its own
 axes, calibration and pyramid. Plate browsing, aggregate plate images and
 other collection layouts are outside this provider's contract.
 [Screening validation](../../docs/benchmarks/ngff05/README.md#ngff-05-screening-plate-fields)
+
+## Optional NGFF 0.5 series collection provider
+
+In a separate build directory, configure the same SDK and codec paths
+with `-DQUPATHXX_NGFF05_COLLECTION=ON` and build
+`qpx_ngff05_collection_plugin` in Release. Version 1.0.0 emits
+`ngff05-collection-reader-plugins.json` for
+`org.qupathxx.ngff05-collection` and contract
+`ngff05-zarr3-series-collection/1`.
+
+Open the layout 3 collection root with the explicit reader ID and options
+such as `{"series":1}` for its second image. The `OME` series list defines
+the order when present. Otherwise the provider selects consecutively
+numbered image groups from zero. The saved project binds the whole
+collection and preserves the selection. Each open exposes one native
+image with its original axes, calibration and pyramid.
+[Collection validation](../../docs/benchmarks/ngff05/README.md#ngff-05-series-collections)

@@ -175,6 +175,8 @@ J ngff05_json(const std::vector<std::uint8_t>& bytes){
     });
 }
 
+}
+
 bool ngff05_path(const std::string& path){
     if(path.empty() || path.size()>4096 || path.find_first_of(":\\")!=std::string::npos ||
        path.find('\0')!=std::string::npos)return false;
@@ -189,6 +191,7 @@ bool ngff05_path(const std::string& path){
     }
 }
 
+namespace {
 #ifdef QUPATHXX_HAS_NGFF05
 const J& ngff05_shard_codecs(const J& configuration,ZarrArray& array){
     const auto inner=dimensions(configuration.at("chunk_shape"),array.level.chunks.size());

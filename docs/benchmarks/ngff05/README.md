@@ -1,5 +1,27 @@
 # I23 OME-Zarr 0.5 producer audit
 
+## NGFF 0.5 series collections
+
+The collection reader opens a zero-based image ordinal from a local
+`bioformats2raw.layout` 3 root. The declared `OME` series list defines
+the order when present. Otherwise the provider uses consecutively
+numbered image groups from zero. It requires explicit selection, keeps
+plate inputs on the screening route and preserves the full source
+identity. The selected multiscale group supplies pixels and calibration.
+An OME-XML sidecar participates in source identity when present. This
+provider reads image geometry from the selected Zarr group.
+[OME-Zarr collection specification](https://ngff.openmicroscopy.org/0.5/#bf2raw)
+
+The [native CLI checks](../../../tests/test_ngff05_collection.py) wrap
+two synthetic images written by the pinned OME producer in authored
+collections. The registered paths are deliberately out of directory
+order. Both layouts reproduced exact UInt16 data and XY calibration.
+Saved replay preserved the series and refused changes to the registry,
+OME-XML or sibling image. The 17 checks include rejection of invalid
+registries, absent ordinals, gaps and plate inputs, plus acceptance of an
+unrelated numeric root array. The shared metadata code also passed the
+14 screening checks. [Collection validation receipt](../../../build/gui-aggregation/catalogue-closure/ngff05/collection-receipt.json)
+
 ## NGFF 0.5 screening plate fields
 
 The selected workflow opens a named well and field from the plate root.

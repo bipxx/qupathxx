@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "reader_plugin_profile.hpp"
 #include "../image-common/uint16_store_reader.hpp"
-#include "ome_zarr_internal.hpp"
+#include "collection_metadata.hpp"
 #include <set>
 
 namespace {
@@ -38,12 +38,8 @@ Field selection(std::string_view options) {
 }
 
 ZarrJson group_ome(const ZarrStore& store, const std::string& key) {
-    auto group = parse_ngff05_metadata(store.read(key, store.options.metadata_bytes));
-    zarr_require(group.at("zarr_format").is_number_integer() && group.at("zarr_format") == 3 &&
-                 group.at("node_type") == "group", "screening metadata requires a Zarr 3 group");
-    auto& ome = group.at("attributes").at("ome");
-    zarr_require(ome.at("version") == "0.5", "screening group requires OME-Zarr 0.5");
-    return std::move(ome);
+    const auto attributes = qpx_ngff05::group_attributes(store, key);
+    return qpx_ngff05::ome05(attributes);
 }
 
 std::vector<std::string> axis_names(const ZarrJson& axis) {
@@ -101,10 +97,7 @@ std::set<std::uint64_t> plate_acquisitions(const ZarrStore& store, const Field& 
 
 std::string field_directory(const std::string& path, const Field& selected, std::size_t work,
                             const std::atomic<bool>* cancelled) {
-    qpx::OmeZarrOptions options;
-    options.metadata_bytes = std::min<std::size_t>(256 * 1024, work / 128);
-    options.inventory_bytes = work / 4;
-    const ZarrStore store(path, options, cancelled, qpx::detail::NgffLayout::v05);
+    const ZarrStore store(path, qpx_ngff05::collection_limits(work), cancelled, qpx::detail::NgffLayout::v05);
     const auto acquisitions = plate_acquisitions(store, selected, cancelled);
     const auto metadata = group_ome(store, selected.well + "/zarr.json");
     const auto& well = metadata.at("well");

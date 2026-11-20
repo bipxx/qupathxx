@@ -8,6 +8,25 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - open a selected image from an NGFF 0.5 series collection
+
+The retained image plugin refused a layout 3 collection root because it
+expected multiscales at that level. The separate collection provider opens a
+zero-based series ordinal using the ordered `OME` registry or consecutively
+numbered image groups. It saves the ordinal and verifies the entire store.
+The existing native decoder supplies pixels, axes and calibration.
+
+The synthetic collection wrappers reuse two independently checked images
+from the pinned OME writer. All 17 checks passed for exact raw export and
+calibration, saved series, malformed collection rejection, and detection
+of changes to the registry, sibling group or OME-XML sidecar. The initial
+build counted an unrelated numeric array. The added regression reproduced
+that failure, then passed after relinking only the collection adapter.
+Current source also passed all 14 screening tests through the shared
+metadata reader. The exact screening package retains its separate identity.
+Next, stage the collection provider with its matching source and notices.
+[Series collection evidence](benchmarks/ngff05/README.md#ngff-05-series-collections)
+
 ## Verified locally - stage the NGFF 0.5 screening field module
 
 The Windows x64 ZIP contains 139 admitted files and pairs the optional
