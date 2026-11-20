@@ -91,6 +91,11 @@ vendor/pyramid behavior or biological acceptance.
 
 ## Public native, Python and CLI route
 
+Automatic standalone nominal source opening selects OpenSlide for a plain
+TIFF identified by its Huron backend, when OpenSlide is enabled. Ordinary
+TIFF and OME-TIFF retain the quantitative route. An explicit reader
+selection takes precedence.
+
 The additive contract is `qpx.rgb-nominal/1`; see the
 [API review](rgb-nominal-api-review.md) and
 [native header](../cpp/include/qupathxx/resampling.hpp). Coordinates and extents

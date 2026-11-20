@@ -8,6 +8,18 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - automatically open Huron TIFF in native nominal preview
+
+The standalone API selected the quantitative decoder for the pinned Huron
+TIFF and failed while its explicit OpenSlide route passed. Automatic plain
+TIFF selection now uses guarded OpenSlide vendor detection for this
+qualified Huron case. Exact 128 × 96 RGB preview samples, three levels and
+0.4 µm XY calibration matched the explicit reader. Native preview and
+registry suites passed after one cached build. Candidate binaries and the
+installed Python package remain frozen. [Baseline](../build/openslide-huron-coverage/sdk-preview-baseline.log) ·
+[Native preview](../build/openslide-huron-coverage/sdk-preview.log) ·
+[Registry checks](../build/openslide-huron-coverage/sdk-reader-registry.log)
+
 ## Verified locally - migrate a Huron TIFF project through OpenSlide
 
 The pinned CC0 Huron JPEG slide opens as a three-level pyramid in the

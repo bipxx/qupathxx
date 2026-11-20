@@ -14,6 +14,9 @@ void checkpoint(const std::atomic<bool>* cancelled) {
 std::shared_ptr<ImageServer> open_rgb_nominal_source(const std::string& path,const std::string& requested) {
     detail::bounded_utf8(path,32768);if(path.empty())throw std::invalid_argument("Source path must not be empty");
     const auto selection=detail::select_reader(path,requested,detail::ReaderPolicy::RgbNominal,detail::reader_features());
+    if(requested=="auto" && selection.provider_id=="tiff" && !is_ome_tiff_path(path))
+        if(auto source=detail::open_huron_tiff_if_recognized(path))
+            return source;
     return detail::open_reader(path,selection,{},nullptr);
 }
 std::shared_ptr<Document> make_rgb_nominal_preview(const std::shared_ptr<ImageServer>& source,

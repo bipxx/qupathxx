@@ -18,7 +18,7 @@ struct Counted final:ImageServer {
     PixelBuffer read_region(const RegionRequest& request)const override{++reads;auto result=source->read_region(request);if(stop)stop->store(true);return result;}
     void close()override{source->close();}bool closed()const override{return source->closed();}
 };
-int main(){try {
+int main(int argc,char** argv){try {
     std::vector<std::uint8_t> rgb(17*13*3);for(std::size_t i=0;i<rgb.size();++i)rgb[i]=std::uint8_t(i%256);
     Document document(Image(17,13,rgb));document.set_calibration(.5,1.2);
     const RgbNominalRequest request(0,0,17,13,1.5);
@@ -46,4 +46,17 @@ int main(){try {
     check(source->read_region({0,0,0,17,13}).bytes()==dense_image_server(Image(17,13,rgb))->read_region({0,0,0,17,13}).bytes());
     source->close();rejects([&]{open_rgb_nominal_source(path.u8string(),"unknown");});rejects([&]{open_rgb_nominal_source("");});
     std::cout<<"Native nominal preview: owned exact RGB, calibration/unknown/overflow, pre/post-read cancel, closed/null source and native reader selection passed\n";
+    if(argc==2) {
+        const auto automatic=open_rgb_nominal_source(argv[1]);
+        const auto explicit_slide=open_rgb_nominal_source(argv[1],"openslide");
+        check(automatic->reader_id()=="openslide" && automatic->metadata().vendor=="huron");
+        check(automatic->metadata().levels.size()==3);
+        const Document slide(automatic);
+        const RgbNominalRequest crop(252,252,128,96,1);
+        const auto display=make_rgb_nominal_preview(slide,crop);
+        check(display->pixel_width_um()==.4 && display->pixel_height_um()==.4);
+        const RegionRequest region{0,0,0,128,96};
+        check(display->server()->read_region(region).bytes()==read_rgb_nominal_region(*explicit_slide,crop).bytes());
+        std::cout<<"Pinned Huron TIFF selected OpenSlide and preserved nominal preview pixels and calibration\n";
+    }
 }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}}
