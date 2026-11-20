@@ -1,4 +1,4 @@
-"""Opt-in native CLI regression using the pinned OpenSlide MIRAX fixture."""
+"""Opt-in native project CLI regressions using pinned OpenSlide fixtures."""
 
 import hashlib
 import json
@@ -21,6 +21,11 @@ def report(cli, *args):
     return json.loads(result.stdout)
 
 
+def fixture_info(key):
+    manifest = Path(__file__).with_name("fixtures") / "manifest.json"
+    return json.loads(manifest.read_text(encoding="utf-8"))[key]
+
+
 def test_mirax_project_companion_replacement(tmp_path):
     archive = os.environ.get("QUPATHXX_TEST_MIRAX_ARCHIVE")
     importer = os.environ.get("QUPATHXX_TEST_FORMAT_IMPORT")
@@ -28,8 +33,7 @@ def test_mirax_project_companion_replacement(tmp_path):
     if not (archive and importer and region):
         pytest.skip("MIRAX archive and both native CLI paths are required")
 
-    manifest = json.loads(Path(__file__).with_name("fixtures").joinpath("manifest.json").read_text(encoding="utf-8"))
-    fixture = manifest["mirax_w01"]
+    fixture = fixture_info("mirax_w01")
     assert Path(archive).stat().st_size == fixture["bytes"]
     assert hashlib.sha256(Path(archive).read_bytes()).hexdigest() == fixture["sha256"]
     with zipfile.ZipFile(archive) as source:
@@ -84,3 +88,50 @@ def test_mirax_project_companion_replacement(tmp_path):
     result = run(importer, "project-create", slide, missing)
     assert result.returncode == 2 and "missing or not a regular file" in result.stderr, result.stderr
     assert not missing.exists()
+
+
+def test_openslide_primary_file_relocation(tmp_path):
+    fixture_path = os.environ.get("QUPATHXX_TEST_HURON_TIFF")
+    importer = os.environ.get("QUPATHXX_TEST_FORMAT_IMPORT")
+    region = os.environ.get("QUPATHXX_TEST_TIFF_REGION")
+    if not (fixture_path and importer and region):
+        pytest.skip("Huron TIFF fixture and both native CLI paths are required")
+
+    fixture = fixture_info("huron_w01")
+    assert Path(fixture_path).stat().st_size == fixture["bytes"]
+    source = tmp_path / "original.tif"
+    shutil.copyfile(fixture_path, source)
+    original, verified, destination = (tmp_path / name for name in ("original.qpx", "verified.qpx", "moved.qpx"))
+    image_id = report(importer, "project-create", source, original)["image_id"]
+    first = report(importer, "project-review-source", original, image_id, source)
+    assert first["primary_sha256"] == fixture["sha256"]
+    report(importer, "project-adopt-source", original, image_id, source, first["review_sha256"], verified)
+    original_project = verified.read_bytes()
+    same_source = report(importer, "project-review-source", verified, image_id, source)
+    assert same_source["comparison"] == "matching_bytes" and not same_source["requires_acceptance"]
+
+    crop = (252, 252, 0, 128, 96)
+    before = tmp_path / "before.pam"
+    report(region, "--project-region", verified, image_id, *crop, before, "--receipt")
+    pixels = before.read_bytes().split(b"ENDHDR\n", 1)[1]
+    assert set(pixels[3::4]) == {255} and len(set(pixels[::4])) > 1
+
+    moved = tmp_path / "moved.tif"
+    shutil.copyfile(source, moved)
+    source.rename(tmp_path / "original-offline.tif")
+    changed = report(importer, "project-review-source", verified, image_id, moved)
+    assert changed["coverage"] == "primary_file" and changed["companions"] == []
+    assert changed["primary_sha256"] == same_source["primary_sha256"]
+    assert changed["primary"]["identity"] != same_source["primary"]["identity"]
+    assert changed["comparison"] == "changed_observed_source" and changed["requires_acceptance"]
+    adopt = ("project-adopt-source", verified, image_id, moved, changed["review_sha256"], destination)
+    refused = run(importer, *adopt)
+    assert refused.returncode == 2 and "explicit accept_changed" in refused.stderr, refused.stderr
+    assert not destination.exists()
+    report(importer, *adopt, "--accept-changed")
+
+    after = tmp_path / "after.pam"
+    receipt = report(region, "--project-region", destination, image_id, *crop, after, "--receipt")
+    assert Path(receipt["reader_source"]["primary"]["path"]) == moved
+    assert after.read_bytes() == before.read_bytes()
+    assert verified.read_bytes() == original_project

@@ -608,6 +608,10 @@ std::shared_ptr<ProjectSourceReview> Project::review_source_verification_at(
     else if(!review->baseline)review->comparison=previous && previous->primary && (!matches_live || !detail::same_reader_files(*previous,*observed))?"changed_observed_source":"unverified";
     else if(review->baseline->fingerprint.sha256!=fingerprint.sha256 || review->baseline->fingerprint.bytes!=fingerprint.bytes)review->comparison="changed_bytes";
     else if((review->baseline->source.scope=="compound_files" || observed->scope=="compound_files" || review->baseline->source.scope=="directory_store" || observed->scope=="directory_store") && !detail::same_reader_files(review->baseline->source,*observed))review->comparison="changed_dependencies";
+    // A primary checksum alone cannot qualify a relocated or replaced source
+    // unless the reader declares that the whole input is a single file.
+    else if((review->baseline->source.scope=="primary_file" || observed->scope=="primary_file") &&
+            !detail::same_reader_files(review->baseline->source,*observed))review->comparison="changed_observed_source";
     else review->comparison=observed->scope=="directory_store"?"matching_observed_directory":"matching_bytes";
     review->coverage=observed->scope=="directory_store"?"directory_primary_only":observed->scope=="compound_files"?"compound_primary_only":observed->scope;
     return std::shared_ptr<ProjectSourceReview>(new ProjectSourceReview(std::move(review)));

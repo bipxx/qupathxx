@@ -107,9 +107,11 @@ the historical pixel result remains intact.
 
 OpenSlide can use additional files. Its official [format inventory](https://openslide.org/formats/)
 and [MIRAX](https://openslide.org/formats/mirax/) / [Hamamatsu](https://openslide.org/formats/hamamatsu/)
-descriptions document such layouts. This implementation deliberately labels the
-observation `primary_file`; it does not enumerate or hash those dependencies.
-Complete dependency manifests and decoder-read continuity remain open plan work.
+descriptions document such layouts. The native MIRAX path observes the declared
+metadata, index and tile files in `compound_files` and checks their versions on
+display reads. The default OpenSlide observation remains `primary_file`, which
+covers the supplied file. Dependencies for other multi-file layouts still need
+reader-specific observation.
 
 `request_source` hashes the captured descriptor's locator on the existing native
 worker and exposes the immutable `association` alongside `result`. A mismatch is
@@ -272,10 +274,12 @@ project.save("study.qpxproj")
 
 Comparisons are `unverified` (no historical baseline), `matching_bytes`,
 `changed_bytes`, `changed_dependencies` and `changed_observed_source` (a changed
-known live observation without a saved baseline). The last three require explicit
-acceptance. `coverage` is the reader scope, or `compound_primary_only` for a
-compound graph. Missing/unreadable candidates fail review without project mutation;
-there is no fabricated checksum for a missing source.
+live observation or an equal-checksum primary with a changed observation). The
+last three require explicit acceptance. For `primary_file` coverage, a new path
+or file identity needs this acceptance even when the primary checksum matches.
+Adoption records the new observation for replay. `coverage` is the reader scope,
+or `compound_primary_only` for a compound graph. Missing or unreadable candidates
+fail review without project mutation.
 
 For a saved native OME-Zarr link, the first review compares the candidate
 against the directory identity already stored in the project. Changed

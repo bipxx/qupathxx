@@ -8,6 +8,25 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - align primary-only source relocation review and replay
+
+The native importer accepted a byte-identical copy of a verified Huron TIFF
+at a new path. The saved fork then refused crop export because its primary-only
+observation referred to the original. Review now reports the changed observation
+and requires explicit acceptance. Adoption stores the accepted source version.
+The new project opens with the original TIFF offline and replays the exact
+128 × 96 crop. The previously saved fork also recovered through a fresh review
+and adoption, with byte-identical input projects and crops.
+
+One cached build passed the native project suite and three CLI checks covering
+Huron relocation, MIRAX companion replacement and PPM relocation. No build or
+test retries were needed. Carry the checked relocation into the next native
+handoff.
+[Baseline](../build/openslide-primary-relink-baseline.log) ·
+[New CLI replay](../build/openslide-primary-relink/replay-01.log) ·
+[Recovery of the earlier fork](../build/openslide-primary-relink/recover-old.log) ·
+[Native project suite](../build/openslide-primary-relink/native-project.log)
+
 ## Verified locally - select the Trestle scanner geometry in native nominal preview
 
 The automatic nominal SDK refused the pinned CC0 Trestle CMU-1 TIFF after
