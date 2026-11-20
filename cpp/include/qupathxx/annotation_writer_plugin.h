@@ -5,6 +5,7 @@
 
 #define QPX_ANNOTATION_WRITER_ABI_V1 1u
 #define QPX_ANNOTATION_WRITER_ABI_V2 2u
+#define QPX_ANNOTATION_WRITER_ABI_V3 3u
 #define QPX_FORMAT_ANNOTATION_WRITER 3u
 #define QPX_WRITER_POINT 1u
 #define QPX_WRITER_LINE 2u
@@ -68,6 +69,27 @@ typedef struct qpx_annotation_writer_api_v2 {
 
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_annotation_writer_entry_v2(uint32_t requested_abi,qpx_annotation_writer_api_v2*,qpx_reader_text_v1*);
+
+typedef struct qpx_annotation_geometry_writer_request_v3 {
+    uint32_t struct_size,reserved;
+    uint64_t canvas_width,canvas_height;
+    /* Ordered borrowed QRO1 Polygon or MultiPolygon values, including holes.
+     * The host admits object metadata losses before this geometry-only call. */
+    const qpx_reader_string_v1* geometries;
+    uint64_t count,max_output_bytes;
+    qpx_reader_cancel_v1 cancel;
+    qpx_annotation_writer_sink_v1 sink;
+    void* sink_context;
+} qpx_annotation_geometry_writer_request_v3;
+
+typedef struct qpx_annotation_geometry_writer_api_v3 {
+    uint32_t struct_size,abi_version;
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *describe)(qpx_format_info_v1*,qpx_reader_text_v1*);
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_annotation_geometry_writer_request_v3*,qpx_reader_text_v1*);
+} qpx_annotation_geometry_writer_api_v3;
+
+QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_annotation_writer_entry_v3(uint32_t requested_abi,qpx_annotation_geometry_writer_api_v3*,qpx_reader_text_v1*);
 
 #ifdef __cplusplus
 }

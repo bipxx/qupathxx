@@ -109,9 +109,30 @@ The three native contract tests and all 33 retained ICC-PNG checks passed.
 [Native tests](../build/gui-aggregation/catalogue-closure/jpeg-preview-exchange/ctest.log) ·
 [ICC-PNG regression](../build/gui-aggregation/catalogue-closure/jpeg-preview-exchange/png-icc-regression.json)
 
-Next, trace the WKT/WKB annotation candidate for spatial tools that exchange
-polygons as standalone geometry. Check coordinate-frame requirements and reuse
-the bounded geometry authorities used by GeoPackage.
+## Verified locally - export standalone WKT and WKB annotations
+
+The optional ABI3 WKT and WKB writers use the existing native QRO1 polygon
+values. They preserve shells, holes, parts, collection order and binary64 XY.
+The native transaction requires explicit admission of object metadata losses.
+Import uses an explicit image frame and plane assignment.
+
+All 15 Windows checks passed on the Python-disabled host. The independent
+WKB bytes matched exactly, and WKT decimal values recovered the same binary64
+bits, including signed zero and a subnormal. GEOS opened all four artifacts.
+Both reimports preserved the original native geometry blobs and used the
+requested destination planes. Refusals left the destination and sources intact.
+The 15 SVG, 12 ImageJ and two native regression checks passed. A narrow CLI
+relink restricted the existing name cap to shape exporters. The first ImageJ
+replay needed the retained roifile oracle added to the test path.
+
+[Polygon replay](../build/gui-aggregation/catalogue-closure/wkt-polygon-exchange/replay-02.json) ·
+[SVG regression](../build/gui-aggregation/catalogue-closure/wkt-polygon-exchange/legacy-regression.json) ·
+[ImageJ regression](../build/gui-aggregation/catalogue-closure/wkt-polygon-exchange/imagej-regression.json) ·
+[Native tests](../build/gui-aggregation/catalogue-closure/wkt-polygon-exchange/ctest.log)
+
+Next, check the published NGFF/SpatialData shapes contracts for sharing polygon
+regions with their image frame and named axes. Select only an admitted schema
+with a concrete producer and replay case.
 
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 

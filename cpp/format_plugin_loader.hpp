@@ -40,6 +40,7 @@ struct AdmittedFormatPlugin {
     qpx_image_file_pyramid_api_v8 image_file_pyramid{};
     qpx_image_color_api_v9 image_color{};
     qpx_image_preview_api_v10 image_preview{};
+    qpx_annotation_geometry_writer_api_v3 annotation_geometry_writer{};
 };
 inline bool matrix_directory_abi(std::uint32_t abi) noexcept {
     return abi==QPX_MATRIX_ABI_V3 || abi==QPX_MATRIX_ABI_V4;

@@ -73,7 +73,7 @@ bool supported_family_abi(FormatPluginDomain domain,std::uint64_t abi) {
     return abi==1 ||
            (domain==FormatPluginDomain::Matrix && abi>=2 && abi<=QPX_MATRIX_ABI_V5) ||
            (domain==FormatPluginDomain::Annotation && abi>=2 && abi<=QPX_ANNOTATION_ABI_V6) ||
-           (domain==FormatPluginDomain::AnnotationWriter && abi==QPX_ANNOTATION_WRITER_ABI_V2) ||
+           (domain==FormatPluginDomain::AnnotationWriter && (abi==QPX_ANNOTATION_WRITER_ABI_V2 || abi==QPX_ANNOTATION_WRITER_ABI_V3)) ||
            (domain==FormatPluginDomain::ImageWriter && abi>=QPX_IMAGE_WRITER_ABI_V2 && abi<=QPX_IMAGE_WRITER_ABI_V10);
 }
 Json implementation_json(const FormatPluginInfo& info) {
@@ -246,7 +246,10 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
             if(api.struct_size!=sizeof(api) || api.abi_version!=info.abi)refuse("annotation writer API table mismatch");
             result->module->callback(api.describe);result->module->callback(api.encode);
         };
-        if(info.abi==QPX_ANNOTATION_WRITER_ABI_V2)
+        if(info.abi==QPX_ANNOTATION_WRITER_ABI_V3)
+            bind(result->annotation_geometry_writer,reinterpret_cast<decltype(&qpx_annotation_writer_entry_v3)>(
+                result->module->symbol("qpx_annotation_writer_entry_v3")));
+        else if(info.abi==QPX_ANNOTATION_WRITER_ABI_V2)
             bind(result->annotation_canvas_writer,reinterpret_cast<decltype(&qpx_annotation_writer_entry_v2)>(
                 result->module->symbol("qpx_annotation_writer_entry_v2")));
         else
@@ -364,7 +367,8 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
         else if(info.domain==FormatPluginDomain::MatrixWriter)
             status=result->matrix_writer.describe(&actual,&error);
         else if(info.domain==FormatPluginDomain::AnnotationWriter)
-            status=info.abi==QPX_ANNOTATION_WRITER_ABI_V2?
+            status=info.abi==QPX_ANNOTATION_WRITER_ABI_V3?result->annotation_geometry_writer.describe(&actual,&error):
+                info.abi==QPX_ANNOTATION_WRITER_ABI_V2?
                 result->annotation_canvas_writer.describe(&actual,&error):
                 result->annotation_writer.describe(&actual,&error);
         else if(info.domain==FormatPluginDomain::Matrix)

@@ -1,5 +1,6 @@
 #include "qupathxx/format_plugin.h"
 #include "qupathxx/image_writer_plugin.h"
+#include "qupathxx/annotation_writer_plugin.h"
 #include <stddef.h>
 /* Compile the typed C contract independently of the host and its C++ headers. */
 _Static_assert(sizeof(uint64_t)==8 && sizeof(uint32_t)==4 && sizeof(int32_t)==4,"Fixed-width ABI fields");
@@ -17,6 +18,7 @@ _Static_assert(offsetof(qpx_annotation_format_api_v1,struct_size)==0,"Annotation
 _Static_assert(sizeof(qpx_format_info_v1)==160,"Typed descriptor layout");
 _Static_assert(sizeof(qpx_image_preview_request_v10)==96,"Image preview request layout");
 _Static_assert(offsetof(qpx_image_preview_request_v10,rgba)==48,"Image preview buffer offset");
+_Static_assert(sizeof(qpx_annotation_geometry_writer_request_v3)==80,"Annotation geometry writer request layout");
 _Static_assert(sizeof(qpx_matrix_metadata_v1)==40,"Matrix metadata layout");
 _Static_assert(sizeof(qpx_matrix_axis_request_v1)==24,"Axis request layout");
 _Static_assert(sizeof(qpx_matrix_axis_row_v1)==40,"Axis row layout");

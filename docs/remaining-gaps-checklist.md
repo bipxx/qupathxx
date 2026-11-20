@@ -13,7 +13,11 @@ roadmaps retain individual profiles and acceptance criteria. G01–G05 below
 and all 22 selected fluorescence and spatial-omics contracts are complete.
 [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
 
-**Latest delivery.** The optional JPEG preview writer exports an opaque saved
+**Latest delivery.** The optional WKT and WKB polygon writers preserve binary64
+XY, holes, multipart regions and ordered selections in an explicit image frame.
+[Polygon replay](current-task.md#verified-locally---export-standalone-wkt-and-wkb-annotations)
+
+The optional JPEG preview writer exports an opaque saved
 display crop with level-adjusted calibration in its receipt.
 [JPEG replay](current-task.md#verified-locally---export-a-jpeg-review-crop-from-a-saved-project)
 
@@ -92,7 +96,7 @@ implementation, dependencies and fixtures meet the admission rules.
 | Image export | Pyramid sources outside the aligned integer-scale profiles and timing profiles with different times per channel or Z plane need separate mapping rules. Additional PNG color/alpha layouts, JPEG beyond the saved display crop and plain TIFF beyond the calibrated scalar profile need a named precision, color, alpha or metadata contract. [X02](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |
 | Scientific image readers | Review HEIF/HEIC codec obligations, a defined raw-binary sidecar, CellH5 and other published HDF5 image schemas, and additional TIFF acquisition metadata and image collections. Named extensions to existing readers include general BDV affine/tile/angle mapping, further NGFF codecs/layouts, and volume geometry or encodings outside the supported subsets. [I01–I26](format-plugin-coverage-plan.md#image-and-scientific-array-candidates) |
 | Whole-slide and medical imaging | More scanner-specific OpenSlide layouts, companion sets and calibration evidence. Philips iSyntax and further vendor microscopy variants require admission review. General medical DICOM and DICOM SEG/SR require separate coordinate, identity and data contracts. [W01–W06](format-plugin-coverage-plan.md#whole-slide-and-vendor-format-coverage) · [A10](format-plugin-coverage-plan.md#matrix-spatial-data-and-annotation-candidates) |
-| Matrix, annotation and project exchange | Additional AnnData/Loom encodings, multimodal H5MU composition, NGFF tables/shapes, additional ROI/XML and label profiles, and named QuPath project or saved-data cases. WKT/WKB and SVG expansion needs an explicit geometry or rendering contract. The 10x feature-barcode HDF5 row is deferred on schema terms. Vendor spatial bundles can use admitted generic exports. [M/A rows](format-plugin-coverage-plan.md#matrix-spatial-data-and-annotation-candidates) · [X01/X03](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |
+| Matrix, annotation and project exchange | Additional AnnData/Loom encodings, multimodal H5MU composition, NGFF tables/shapes, additional ROI/XML and label profiles, and named QuPath project or saved-data cases. WKT/WKB beyond image-pixel polygons and additional SVG profiles need explicit geometry or rendering contracts. The 10x feature-barcode HDF5 row is deferred on schema terms. Vendor spatial bundles can use admitted generic exports. [M/A rows](format-plugin-coverage-plan.md#matrix-spatial-data-and-annotation-candidates) · [X01/X03](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |
 | Remote integration | Live OMERO mask exchange needs a public endpoint that serves the exact-size render. IDR returned HTTP 403, while local mask fixture checks and public raw and point exchange passed. Authenticated private OMERO, write-back, DICOMweb, IIIF and HTTP/object-store/S3 providers each need a concrete workflow and their own contract. [X04](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) · [OMERO evidence](omero-integration.md#original-coordinate-roi-and-result-exchange) |
 | Long-tail intake | Camera RAW/DNG, video, PDF/EPS/full SVG, spreadsheets and R/Seurat exchange remain unreviewed candidates. [X05](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |
 

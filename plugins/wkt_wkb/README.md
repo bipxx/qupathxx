@@ -67,5 +67,32 @@ cmake --install <cache> --config Release --prefix <plugin-directory>
 
 Use the existing native `annotations-import`/SDK services with this provider and
 its exact manifest. Keep module/manifest together and preserve the separate frozen
-native SDK/runtime. Implementation qualification and deployment evidence are in
-progress; the current task owns the delivery claim.
+native SDK/runtime. [Reader verification](../../docs/benchmarks/wkt-wkb/README.md)
+
+## Standalone polygon export
+
+The optional `org.qupathxx.wkt-annotation-writer` and
+`org.qupathxx.wkb-annotation-writer` providers export native Polygon and
+MultiPolygon objects from a saved project. A single selection yields one
+geometry. Multiple selections yield an ordered GeometryCollection. Both
+encodings preserve binary64 coordinate values, shell and hole roles, and
+multipart order. WKB uses little-endian 2D geometry. WKT uses round-trip
+decimal spelling. [OGC Simple Feature Access](https://docs.ogc.org/is/06-103r4/06-103r4.pdf)
+
+Coordinates use the saved image's level-zero XY frame. Import with the explicit
+image-pixel reader and select the destination image and any required Z or time
+position. Standalone geometry carries only coordinates and geometry structure.
+`--allow-losses` acknowledges the omitted native IDs and reports any affected
+appearance, planes, classes, hierarchy, object kinds or other stored facts.
+Select polygons explicitly when the project includes other shape types.
+
+Build both AGPL-3.0-only modules with the matching native host and Windows x64
+MSVC 14.44 Release toolchain. They use no linked codec or geometry library.
+Keep the generated manifests with the modules.
+
+```powershell
+cmake -S plugins/wkt_wkb/writer -B build/wkt-wkb-writers -G "Visual Studio 17 2022" -A x64 -T version=14.44.35207
+cmake --build build/wkt-wkb-writers --config Release
+$manifest = (Resolve-Path ./build/wkt-wkb-writers/Release/wkb-annotation-writer-plugins.json).Path
+qupathxx_format_import.exe --format-plugins $manifest annotations-export org.qupathxx.wkb-annotation-writer study.qpx 1 regions.wkb --object 17 --allow-losses
+```

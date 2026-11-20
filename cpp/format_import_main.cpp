@@ -621,7 +621,7 @@ int project_objects_command(const std::vector<std::string>& args) {
     return 0;
 }
 int annotation_export_command(const std::vector<std::string>& args) {
-    if(args.size()<5)throw std::invalid_argument("annotations-export needs PROVIDER INPUT_PROJECT IMAGE_ID NEW_XML");
+    if(args.size()<5)throw std::invalid_argument("annotations-export needs PROVIDER INPUT_PROJECT IMAGE_ID NEW_FILE");
     const auto image=native_id(args[3],"Annotation export needs a positive image ID");
     std::vector<std::uint64_t> objects;
     bool losses=false;
@@ -674,7 +674,7 @@ void help(){
         "       qupathxx_format_import [bootstrap options] points-import PROVIDER INPUT_PROJECT IMAGE_ID POINTS NEW_PROJECT [--class-map-json JSON]\n"
         "       qupathxx_format_import [bootstrap options] geojson-import INPUT_PROJECT IMAGE_ID GEOJSON NEW_PROJECT [--assume-pixels] [--allow-losses] [--qupath-precision]\n"
         "       qupathxx_format_import [bootstrap options] geojson-export INPUT_PROJECT IMAGE_ID NEW_GEOJSON [--nested-hierarchy] [--allow-losses]\n"
-        "       qupathxx_format_import [bootstrap options] annotations-export PROVIDER INPUT_PROJECT IMAGE_ID NEW_XML [--object ID ...] [--allow-losses]\n"
+        "       qupathxx_format_import [bootstrap options] annotations-export PROVIDER INPUT_PROJECT IMAGE_ID NEW_FILE [--object ID ...] [--allow-losses]\n"
         "       qupathxx_format_import [bootstrap options] measurements-export INPUT_PROJECT IMAGE_ID NEW_CSV [--object ID ...]\n"
         "       qupathxx_format_import [bootstrap options] qupath-project-preview PROJECT.qpproj [--source ENTRY_ID IMAGE] [--exchange DIRECTORY]\n"
         "       qupathxx_format_import [bootstrap options] qupath-project-import PROJECT.qpproj NEW_PROJECT [--source ENTRY_ID IMAGE] [--exchange DIRECTORY] [--expect-review SHA256] [--allow-losses]\n"
