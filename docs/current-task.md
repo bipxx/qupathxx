@@ -11,6 +11,27 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - resolve materialized SpatialData shape indices
+
+Shapes reader 1.2.0 refused the pinned producer's Parquet input when `id` was
+omitted, although its footer identified the exact index column. Version 1.3.0
+uses the single declared index and reuses the typed native decoder. Explicit
+column and RangeIndex routes retain their existing behavior.
+
+The 36 shape checks passed, including four malformed index descriptors. The
+18 string-project and 16 UInt64-project CLI checks passed with SpatialData
+0.8.0 producer files and offline reopen. The unnamed string index preserved
+`001` and `1`. The named UInt64 index preserved adjacent values above 2^53.
+The first replay used the wrong retained manifests, and the duplicate import
+test assumed a physical field name. The matching manifests and the fixture's
+automatic selection fixed those checks. Only the optional shapes module was
+rebuilt against the existing dependencies and Python-disabled Windows host.
+Local module SHA-256 `75bda17a03fa298dcc82b7b9d385f49a97b410dd5001dddce638bb711eed2bde`.
+
+[Baseline refusal](../build/geo-shapes-producer/auto-id-frozen.log) ·
+[Offline string links](../build/geo-shapes-producer/auto-index-string-final/offline-page-0.log) ·
+[Offline UInt64 links](../build/geo-shapes-producer/auto-index-uint64-final/offline-page-0.log)
+
 ## Verified locally - copy stored levels into OME-TIFF SubIFDs
 
 Classic and BigTIFF writers 1.2.0 reuse the aligned crop and native sample

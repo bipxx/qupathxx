@@ -28,6 +28,7 @@ def main():
     parser.add_argument("--identical-shapes", action="store_true")
     parser.add_argument("--categorical-instances", action="store_true")
     parser.add_argument("--string-instances", action="store_true")
+    parser.add_argument("--auto-shape-index", action="store_true")
     parser.add_argument("--verify-region-provenance", action="store_true")
     args = parser.parse_args()
     root = args.output
@@ -50,10 +51,11 @@ def main():
     }
     if args.identical_shapes:
         shapes["inner"] = shapes["outer"]
+    index_name = None if args.auto_shape_index and args.string_instances else "shape_id"
     spatial_shapes = {
         name: ShapesModel.parse(
             gpd.GeoDataFrame(geometry=[geom for _, geom in rows],
-                             index=pd.Index([source_id for source_id, _ in rows], dtype=instance_dtype, name="shape_id")),
+                             index=pd.Index([source_id for source_id, _ in rows], dtype=instance_dtype, name=index_name)),
             transformations={"image": Identity()},
         ) for name, rows in shapes.items()
     }
@@ -109,10 +111,12 @@ def main():
         with (directory / "shapes.parquet").open("rb") as source:
             source_digests[name] = file_digest(source, "sha256").hexdigest()
         saved = root / f"with-{name}.qpx"
+        options = {"geometry": "geometry", "coordinate_system": "image"}
+        if not args.auto_shape_index:
+            options["id"] = index_name
         imported = run(f"import-{name}", "annotations-import", "org.qupathxx.spatialdata-shapes", project, 1,
                        directory / "shapes.parquet", saved, "--plugin-metadata-json", directory / "zarr.json",
-                       "--plugin-options-json", json.dumps({"geometry": "geometry", "id": "shape_id",
-                                                            "coordinate_system": "image"}))
+                       "--plugin-options-json", json.dumps(options))
         assert [item["source_id"] for item in imported["objects"]] == [str(source_id) for source_id, _ in rows]
         for item in imported["objects"]:
             objects[(name, item["source_id"])] = item["object_id"]

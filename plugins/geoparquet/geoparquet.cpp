@@ -169,12 +169,7 @@ struct RangeIndex {
     std::uint64_t remaining;
 };
 
-RangeIndex range_index(const File& file,std::pmr::memory_resource* memory,qpx_reader_cancel_v1 cancel) {
-    const json::Tree tree(metadata_entry(file,"pandas"),memory,cancel,128,8192,16);
-    const auto& columns=tree.array(tree.get(tree.root(),"index_columns"));
-    valid(columns.size()==1 && tree.nodes[columns.front()].kind==json::Kind::Object,
-          "SpatialData requires a physical ID column or one pandas RangeIndex");
-    const auto& range=tree.nodes[columns.front()];
+RangeIndex range_index(const File& file,const json::Tree& tree,const json::Node& range) {
     tree.keys(range,{"kind","name","start","stop","step"});
     valid(json::string(tree.get(range,"kind"))=="range","SpatialData requires pandas RangeIndex metadata");
     const auto start=signed_index(tree.get(range,"start"));
@@ -273,6 +268,7 @@ struct GeometryImport {
     Bounds bounds;
     std::pmr::set<std::pmr::string, std::less<>> ids;
     std::string id_type;
+    bool uses_range_index=false;
 
     GeometryImport(Handle& h, const Options& selected, const GeometryMetadata& meta, qpx_reader_cancel_v1 stop)
         : handle(h), selection(selected), metadata(meta), cancel(stop), ids(&h.arena.memory) {}
@@ -320,7 +316,7 @@ struct GeometryImport {
                 fact(facts,"spatialdata.image_metadata_sha256",selection.raster_sha256);
                 fact(facts,"spatialdata.level_zero_metadata_sha256",selection.level_zero_sha256);
             }
-            if(selection.id.empty())fact(facts,"spatialdata.index_encoding","pandas-range");
+            if(uses_range_index)fact(facts,"spatialdata.index_encoding","pandas-range");
         }
         const auto first = handle.rows.size();
         emit(handle, node, "", facts, name, cancel, source_id);
@@ -346,11 +342,23 @@ void decode_wkb(File& source, GeometryImport& output) {
         valid(text_column(*schema.Column(index)), "GeoParquet name and class columns must be UTF-8");
         return index;
     };
-    const int id = selection.id.empty()?-1:column_index(schema, selection.id), name = text_index(selection.name),
-              classification = text_index(selection.classification);
-    const auto integer = id<0?std::nullopt:numeric_id_column(schema, id);
+    int id=-1;
     std::optional<RangeIndex> range;
-    if(id<0)range=range_index(source,memory,cancel);
+    if (selection.id.empty()) {
+        const json::Tree tree(metadata_entry(source,"pandas"),memory,cancel,128,8192,16);
+        const auto& columns=tree.array(tree.get(tree.root(),"index_columns"));
+        valid(columns.size()==1,"SpatialData requires exactly one declared pandas index");
+        const auto& index=tree.nodes[columns.front()];
+        if (index.kind==json::Kind::String)
+            id=column_index(schema,json::string(index));
+        else
+            range=range_index(source,tree,index);
+    } else {
+        id=column_index(schema,selection.id);
+    }
+    output.uses_range_index=range.has_value();
+    const int name=text_index(selection.name),classification=text_index(selection.classification);
+    const auto integer=id<0?std::nullopt:numeric_id_column(schema,id);
     if (integer)
         output.record_id_type(*integer);
     std::pmr::vector<Labels> labels(memory);

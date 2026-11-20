@@ -242,6 +242,17 @@ def check_range_and_raster(root, base, geom, run):
     pq.write_table(table.replace_schema_metadata({k: v for k, v in footer.items() if k != b"pandas"}),
                    invalid / "shapes.parquet")
     run("missing-range", *command(invalid, refused), refusal="Missing or oversized SpatialData pandas index metadata")
+    for label, columns, message in (
+        ("empty-index", [], "exactly one declared pandas index"),
+        ("multiple-indices", ["one", "two"], "exactly one declared pandas index"),
+        ("invalid-index-kind", [42], "Expected JSON object"),
+        ("missing-index-column", ["missing"], "Selected Parquet column is missing"),
+    ):
+        pandas = json.loads(footer[b"pandas"])
+        pandas["index_columns"] = columns
+        pq.write_table(table.replace_schema_metadata({**footer, b"pandas": json.dumps(pandas).encode("ascii")}),
+                       invalid / "shapes.parquet")
+        run(label, *command(invalid, refused), refusal=message)
     assert not refused.exists()
     check_raster_metadata(root, store, folder, geom, expected, command, run)
 

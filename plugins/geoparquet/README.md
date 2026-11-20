@@ -68,10 +68,11 @@ GeoPandas and Shapely are development fixture producers.
 The separate `org.qupathxx.spatialdata-shapes` provider imports one selected
 SpatialData Zarr 3 shapes element with WKB Polygon or MultiPolygon rows.
 Supply the element's sibling `shapes.parquet` and `zarr.json`, its geometry
-column, and a named output coordinate system. Version 1.1 uses the declared
-pandas RangeIndex when `id` is omitted. It checks signed 64-bit bounds, a
-nonzero step and exact agreement with the Parquet row count. Supply `id` to
-select a materialized ID column. [Apache Arrow index metadata](https://arrow.apache.org/docs/python/pandas.html#handling-pandas-indexes)
+column, and a named output coordinate system. When `id` is omitted, version
+1.3 reads the single index declared in the pandas footer, including materialized
+UTF-8 and integer columns. A declared RangeIndex retains the signed 64-bit
+bounds, nonzero step and exact row count checks. Supply `id` to explicitly
+select a materialized column. [Apache Arrow index metadata](https://arrow.apache.org/docs/python/pandas.html#handling-pandas-indexes)
 
 The adapter uses a direct two-axis identity, scale, translation or affine and
 interprets its values by the declared `x` and `y` axes. If the selected system

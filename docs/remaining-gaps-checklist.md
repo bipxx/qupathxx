@@ -23,9 +23,11 @@ distinguishes named elements with identical shape files.
 [SpatialData table replay](current-task.md#verified-locally---attach-spatialdata-expression-rows-to-saved-polygons) ·
 [Named region replay](current-task.md#verified-locally---link-byte-identical-spatialdata-regions-by-name)
 
-SpatialData Shapes reader 1.2.0 registers polygon regions
-from guarded raster descriptors and checks the saved image dimensions.
-[SpatialData replay](current-task.md#verified-locally---register-shapes-from-the-paired-spatialdata-raster-metadata)
+SpatialData Shapes reader 1.3.0 reads a single declared Parquet index when
+`id` is omitted, including materialized string and integer columns. The reader
+registers polygons from guarded raster descriptors and checks saved image dimensions.
+[Index replay](current-task.md#verified-locally---resolve-materialized-spatialdata-shape-indices) ·
+[Raster replay](current-task.md#verified-locally---register-shapes-from-the-paired-spatialdata-raster-metadata)
 
 The optional WKT and WKB polygon writers preserve binary64
 XY, holes, multipart regions and ordered selections in an explicit image frame.

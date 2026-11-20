@@ -31,6 +31,7 @@ def main():
         parser.add_argument(name, type=lambda value: Path(value).resolve())
     parser.add_argument("--legacy-identical-fixture", type=lambda value: Path(value).resolve())
     parser.add_argument("--resave-table", action="store_true")
+    parser.add_argument("--auto-shape-index", action="store_true")
     args = parser.parse_args()
     root = args.output
     root.mkdir()
@@ -115,9 +116,12 @@ def main():
 
     outer = store / "shapes/outer"
     duplicate_project = root / "ambiguous-source.qpx"
+    shape_options = dict(geometry="geometry", coordinate_system="image")
+    if not args.auto_shape_index:
+        shape_options["id"] = "shape_id"
     run("duplicate-polygons", "annotations-import", "org.qupathxx.spatialdata-shapes", project, 1,
         outer / "shapes.parquet", duplicate_project, "--plugin-metadata-json", outer / "zarr.json",
-        "--plugin-options-json", json.dumps(dict(geometry="geometry", id="shape_id", coordinate_system="image")))
+        "--plugin-options-json", json.dumps(shape_options))
     attach("ambiguous", original=duplicate_project, refusal="matches multiple saved polygons")
 
     wrong_descriptor = root / "wrong-descriptor.zarr"
