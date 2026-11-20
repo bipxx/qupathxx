@@ -8,6 +8,26 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## In progress - export saved pixel annotations as OME ROI XML
+
+The optional writer DLL now has a separately negotiated encoding entry.
+It emits standalone OME 2016-06 ROI XML from bounded typed image-pixel
+shapes. Its native probe passed exact output limit, cancellation, malformed
+input and sink-refusal checks. The six-shape fixture passed the pinned XSD
+and the existing native OME importer. The reloaded project retained exact
+geometry, including the analytic ellipse, source IDs and C/Z/T, name,
+opaque RGB and lock state.
+
+The first probe assumed neighboring XML attributes. Separating those
+assertions reused the writer. The first native import exposed an ellipse
+extending before the image origin. The writer now refuses that geometry,
+and an in-frame ellipse passes. The optional GeoJSON diagnostic reported
+its ellipse polygonization and independently retained the exact analytic
+bounds. No host rebuild was needed. Next, add manifest admission and
+connect native project selection, representation/loss checks and
+protected new-file publication to the writer.
+[Writer validation](../build/gui-aggregation/catalogue-closure/ome-roi/writer-01/receipt.json)
+
 ## Verified locally - stage the NGFF 0.5 series collection module
 
 The Windows x64 ZIP contains 140 admitted files, including the module,
