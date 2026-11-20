@@ -443,7 +443,8 @@ publishes contiguous Z and time ranges as one level-zero TCZYX directory.
 It retains exact raw plane data and regular calibration. Version 1.1.0 adds
 explicit larger byte budgets and measured readback above 4 GiB. Version 1.2.0
 retains explicit time coordinates through the documented QuPathxx attribute.
-Pyramid output remains a separate profile.
+Version 1.3.0 copies aligned crops of stored TIFF or NGFF 0.5 source pyramid
+levels and retains their native pixel-center lattice.
 
 The optional [OME-TIFF stack writer](../plugins/ome_tiff_writer/STACK.md)
 uses the same native plane stream for a single calibrated classic TIFF file.

@@ -67,7 +67,8 @@ std::string decimal(double value) {
 }
 std::string pitch(double value) {return value==0?"1":decimal(value);}
 
-std::string group_metadata(const Request& request,const qpx_image_stack_request_v3* stack,const double* times) {
+std::string group_metadata(const Request& request,const qpx_image_stack_request_v3* stack,const double* times,
+                           const qpx_image_pyramid_level_v7* levels,std::uint32_t level_count) {
     require(request.provenance_json.size>=2 &&
             std::isfinite(request.pitch_x) && request.pitch_x>=0 &&
             std::isfinite(request.pitch_y) && request.pitch_y>=0, "Invalid OME-Zarr provenance or calibration");
@@ -90,12 +91,24 @@ std::string group_metadata(const Request& request,const qpx_image_stack_request_
         if (axis.second>0) json += R"(,"unit":"micrometer")";
         json += '}';
     }
-    json += R"(],"datasets":[{"path":"0","coordinateTransformations":[{"type":"scale","scale":[)";
-    if(stack)json += pitch(stack->time_interval)+',';
-    json += "1,";
-    if(stack)json += pitch(stack->pitch_z)+',';
-    json += pitch(request.pitch_y) + ',' + pitch(request.pitch_x);
-    json += R"(]}]}]}]},"qpx_channel_names":[)";
+    json += R"(],"datasets":[)";
+    for(std::uint32_t i=0;i<level_count;++i) {
+        if(i)json += ',';
+        json += R"({"path":")"+std::to_string(i)+R"(","coordinateTransformations":[{"type":"scale","scale":[)";
+        if(stack)json += pitch(stack->time_interval)+',';
+        json += "1,";
+        if(stack)json += pitch(stack->pitch_z)+',';
+        const auto factor=levels[i].downsample;
+        const auto px=request.pitch_x>0?request.pitch_x:1;
+        const auto py=request.pitch_y>0?request.pitch_y:1;
+        require(std::isfinite(px*factor) && std::isfinite(py*factor) && px*factor/px==factor,
+                "OME-Zarr pyramid scale is outside the native reader lattice");
+        json += decimal(py*factor)+','+decimal(px*factor)+"]}";
+        if(i)json += R"(,{"type":"translation","translation":[0,0,0,)"+
+                   decimal((factor-1)*0.5*py)+','+decimal((factor-1)*0.5*px)+"]}";
+        json += "]}";
+    }
+    json += R"(]}]},"qpx_channel_names":[)";
     for (std::uint32_t c=0; c<request.channels; ++c) {
         if (c) json += ',';
         const auto name=request.channel_names[c];
@@ -185,8 +198,8 @@ struct Archive {
 };
 
 template<class MakeOutput>
-void encode_members(const Request* request,MakeOutput make_output,const qpx_image_stack_request_v3* stack=nullptr,
-                    const double* time_coordinates=nullptr) {
+void encode_members(const Request* request,MakeOutput make_output,const qpx_image_pyramid_request_v7* pyramid=nullptr) {
+    const auto* stack=pyramid?&pyramid->directory.stack:nullptr;
     require(request && request->struct_size==sizeof(*request) && !request->reserved &&
             (stack?request->samples==nullptr:request->samples!=nullptr) && request->channel_names &&
             request->channels && request->channels<=64 && request->width && request->width<=UINT32_MAX &&
@@ -196,50 +209,69 @@ void encode_members(const Request* request,MakeOutput make_output,const qpx_imag
     const auto type=pixel_type(request->sample_type);
     constexpr std::uint64_t member_bytes=1024u*1024;
     const auto chunk_samples=stack && request->max_output_bytes>default_bytes?member_bytes/type.bytes:page_samples;
-    const auto columns=std::min(request->width,chunk_samples);
-    // Keep each chunk contiguous in the writer callback's row-major order.
-    const auto rows=std::min(request->height,chunk_samples/columns);
-    const auto column_chunks=(request->width+columns-1)/columns;
-    const auto row_chunks=(request->height+rows-1)/rows;
     const auto times=stack?stack->time_count:1u, depth=stack?stack->z_count:1u;
     const auto planes=std::uint64_t(times)*depth;
-    require(column_chunks*row_chunks<=(maximum_members-2)/request->channels/planes,
-            "OME-Zarr output exceeds its member limit");
-    const auto chunks=column_chunks*row_chunks*request->channels*planes;
-    const auto chunk_bytes=std::size_t(rows*columns)*type.bytes;
-    const auto group=group_metadata(*request,stack,time_coordinates);
-    const auto array=array_metadata(*request,type,rows,columns,stack);
-    const auto metadata_bytes=group.size()+array.size();
-    require(metadata_bytes<=request->max_output_bytes && chunks<=(request->max_output_bytes-metadata_bytes)/chunk_bytes,
-            "OME-Zarr chunks and metadata exceed the output byte limit");
-    auto output=make_output(std::size_t(chunks+2));
+    const qpx_image_pyramid_level_v7 single{request->width,request->height,1,0};
+    const auto* levels=pyramid?pyramid->levels:&single;
+    const auto level_count=pyramid?pyramid->level_count:1u;
+    const auto group=group_metadata(*request,stack,pyramid?pyramid->directory.timepoints_seconds:nullptr,levels,level_count);
+    struct Layout {std::uint64_t rows,columns,row_chunks,column_chunks;std::size_t chunk_bytes;std::string metadata;};
+    std::vector<Layout> layouts;
+    std::uint64_t members=1+level_count,bytes=group.size();
+    for(std::uint32_t i=0;i<level_count;++i) {
+        const auto& level=levels[i];
+        const auto columns=std::min(level.width,chunk_samples);
+        // Keep each chunk contiguous in the writer callback's row-major order.
+        const auto rows=std::min(level.height,chunk_samples/columns);
+        const auto column_chunks=(level.width+columns-1)/columns;
+        const auto row_chunks=(level.height+rows-1)/rows;
+        require(column_chunks*row_chunks<=(maximum_members-members)/request->channels/planes,
+                "OME-Zarr output exceeds its member limit");
+        const auto chunks=column_chunks*row_chunks*request->channels*planes;
+        const auto chunk_bytes=std::size_t(rows*columns)*type.bytes;
+        auto array_request=*request;
+        array_request.width=level.width;array_request.height=level.height;
+        auto metadata=array_metadata(array_request,type,rows,columns,stack);
+        bytes+=metadata.size();
+        require(bytes<=request->max_output_bytes && chunks<=(request->max_output_bytes-bytes)/chunk_bytes,
+                "OME-Zarr chunks and metadata exceed the output byte limit");
+        bytes+=chunks*chunk_bytes;
+        members+=chunks;
+        layouts.push_back({rows,columns,row_chunks,column_chunks,chunk_bytes,std::move(metadata)});
+    }
+    auto output=make_output(std::size_t(members));
     output.add("zarr.json",group);
-    output.add("0/zarr.json",array);
-    std::vector<char> chunk(chunk_bytes);
-    for(std::uint32_t t=0;t<times;++t)
-        for(std::uint32_t z=0;z<depth;++z)
-            for(std::uint32_t c=0;c<request->channels;++c) {
-                const auto prefix=stack?"0/c/"+std::to_string(t)+'/'+std::to_string(c)+'/'+std::to_string(z)+'/':
-                    "0/c/"+std::to_string(c)+'/';
-                for(std::uint64_t y=0;y<row_chunks;++y)
-                    for(std::uint64_t x=0;x<column_chunks;++x) {
-                        poll(request->cancel);
-                        const auto first_row=y*rows, first_col=x*columns;
-                        const auto actual=std::min(rows,request->height-first_row)*
-                                          std::min(columns,request->width-first_col);
-                        const auto first=first_row*request->width+first_col;
-                        for(std::uint64_t read=0;read<actual;) {
-                            const auto count=std::min(page_samples,actual-read);
-                            auto* bytes=chunk.data()+read*type.bytes;
-                            const auto status=stack?stack->samples(request->context,t,z,c,first+read,count,bytes):
-                                request->samples(request->context,c,first+read,count,bytes);
-                            if(status!=QPX_READER_OK)fail("OME-Zarr sample source refused",status);
-                            read+=count;
+    for(std::uint32_t i=0;i<level_count;++i) {
+        const auto& level=levels[i];
+        const auto& layout=layouts[i];
+        const auto path=std::to_string(i);
+        output.add(path+"/zarr.json",layout.metadata);
+        std::vector<char> chunk(layout.chunk_bytes);
+        for(std::uint32_t t=0;t<times;++t)
+            for(std::uint32_t z=0;z<depth;++z)
+                for(std::uint32_t c=0;c<request->channels;++c) {
+                    const auto prefix=stack?path+"/c/"+std::to_string(t)+'/'+std::to_string(c)+'/'+std::to_string(z)+'/':
+                        "0/c/"+std::to_string(c)+'/';
+                    for(std::uint64_t y=0;y<layout.row_chunks;++y)
+                        for(std::uint64_t x=0;x<layout.column_chunks;++x) {
+                            poll(request->cancel);
+                            const auto first_row=y*layout.rows, first_col=x*layout.columns;
+                            const auto actual=std::min(layout.rows,level.height-first_row)*
+                                              std::min(layout.columns,level.width-first_col);
+                            const auto first=first_row*level.width+first_col;
+                            for(std::uint64_t read=0;read<actual;) {
+                                const auto count=std::min(page_samples,actual-read);
+                                auto* samples=chunk.data()+read*type.bytes;
+                                const auto status=pyramid?pyramid->samples(request->context,i,t,z,c,first+read,count,samples):
+                                    request->samples(request->context,c,first+read,count,samples);
+                                if(status!=QPX_READER_OK)fail("OME-Zarr sample source refused",status);
+                                read+=count;
+                            }
+                            std::fill(chunk.data()+actual*type.bytes,chunk.data()+chunk.size(),char{0});
+                            output.add(prefix+std::to_string(y)+'/'+std::to_string(x),{chunk.data(),chunk.size()});
                         }
-                        std::fill(chunk.data()+actual*type.bytes,chunk.data()+chunk_bytes,char{0});
-                        output.add(prefix+std::to_string(y)+'/'+std::to_string(x),{chunk.data(),chunk.size()});
-                    }
-            }
+                }
+    }
     output.finish();
 }
 
@@ -253,20 +285,38 @@ struct Directory {
     }
     void finish() {}
 };
-#if QPX_ZARR_WRITER_ABI == 6
-qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_timed_directory_request_v6* timed,qpx_reader_text_v1* error) {
+#if QPX_ZARR_WRITER_ABI == 7
+qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_pyramid_request_v7* pyramid,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
-        require(timed && timed->struct_size==sizeof(*timed) && !timed->reserved,"Invalid timed OME-Zarr stack request");
+        require(pyramid && pyramid->struct_size==sizeof(*pyramid) && pyramid->levels && pyramid->samples &&
+                pyramid->level_count && pyramid->level_count<=32,"Invalid OME-Zarr pyramid request");
+        const auto* timed=&pyramid->directory;
+        require(timed->struct_size==sizeof(*timed) && !timed->reserved,"Invalid timed OME-Zarr stack request");
         const auto* request=&timed->stack;
-        require(request->struct_size==sizeof(*request) && !request->reserved && request->samples &&
+        require(request->struct_size==sizeof(*request) && !request->reserved && !request->samples &&
                 request->z_count && request->time_count && request->time_count<=65534 &&
                 (!timed->timepoints_seconds || request->time_interval==0) &&
                 std::isfinite(request->pitch_z) && request->pitch_z>=0 &&
                 std::isfinite(request->time_interval) && request->time_interval>=0 &&
                 request->directory.struct_size==sizeof(request->directory) && !request->directory.reserved &&
                 request->directory.member && !request->directory.image.sink,"Invalid OME-Zarr stack request");
-        encode_members(&request->directory.image,[&](std::size_t){return Directory{request->directory};},request,
-                       timed->timepoints_seconds);
+        const auto& base=pyramid->levels[0];
+        require(base.downsample==1 && base.width==request->directory.image.width &&
+                base.height==request->directory.image.height,"OME-Zarr pyramid base differs from crop");
+        std::uint32_t previous=0;
+        for(std::uint32_t i=0;i<pyramid->level_count;++i) {
+            const auto& level=pyramid->levels[i];
+            const auto factor=level.downsample;
+            require(!level.reserved && level.width && level.height && factor>previous && factor<=INT32_MAX,
+                    "Invalid OME-Zarr pyramid level");
+            const auto matches=[&](std::uint64_t size,std::uint64_t full) {
+                return size>=full/factor && size<=full/factor+(full%factor!=0);
+            };
+            require(matches(level.width,base.width) && matches(level.height,base.height),
+                    "OME-Zarr pyramid dimensions differ from its lattice");
+            previous=factor;
+        }
+        encode_members(&request->directory.image,[&](std::size_t){return Directory{request->directory};},pyramid);
         return QPX_READER_OK;
     });
 }
@@ -307,9 +357,9 @@ qpx_reader_status_v1 QPX_FORMAT_CALL describe(qpx_format_info_v1* out,qpx_reader
 }
 }
 
-#if QPX_ZARR_WRITER_ABI == 6
-#define QPX_ZARR_ENTRY qpx_image_timed_directory_entry_v6
-using ZarrWriterApi=qpx_image_timed_directory_api_v6;
+#if QPX_ZARR_WRITER_ABI == 7
+#define QPX_ZARR_ENTRY qpx_image_pyramid_entry_v7
+using ZarrWriterApi=qpx_image_pyramid_api_v7;
 #elif QPX_ZARR_WRITER_ABI == 2
 #define QPX_ZARR_ENTRY qpx_image_directory_entry_v2
 using ZarrWriterApi=qpx_image_directory_api_v2;

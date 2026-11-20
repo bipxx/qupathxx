@@ -68,7 +68,7 @@ int raw_region_cli(int argc, char** argv, const std::string& reader,
                 project?"Usage: qupathxx_region --raw-project INPUT_PROJECT IMAGE_ID OUTPUT.npy|OUTPUT.zip [raw region options]":
                 "Usage: qupathxx_region --raw IMAGE OUTPUT.npy|OUTPUT.zip [--series N --z N --time N "
                 "--z-count N --time-count N --channel N --channels N --x N --y N --level N --width N --height N "
-                "--decode-bytes N --cache-bytes N --with-validity --level-coordinates --bundle --writer ID --writer-max-bytes N]");
+                "--decode-bytes N --cache-bytes N --with-validity --level-coordinates --bundle --writer ID --writer-max-bytes N --pyramid-levels N]");
         std::uint64_t image=0;
         if(project) {
             const std::string_view value=argv[3];
@@ -114,6 +114,8 @@ int raw_region_cli(int argc, char** argv, const std::string& reader,
                 if(export_options.writer_max_bytes || bytes<=0)
                     throw std::invalid_argument("--writer-max-bytes requires one positive byte count");
                 export_options.writer_max_bytes=std::uint64_t(bytes);
+            } else if (flag == "--pyramid-levels") {
+                export_options.pyramid_levels=index(value);
             } else if (flag == "--series") {
                 options.view.series = index(value);
                 tiff_option = true;

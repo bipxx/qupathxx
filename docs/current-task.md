@@ -11,6 +11,28 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - preserve stored levels in OME-Zarr pyramid exports
+
+Stack writer 1.3.0 copies an aligned level-zero crop across selected stored
+integer-scale levels from TIFF or NGFF 0.5. ABI7 retains one native raw plane
+at a time and the optional writer owns dataset geometry and publication.
+
+All 30 Windows replay checks passed. Separately authored UInt16 samples at
+three scales matched for an interior crop and for an odd-sized whole image.
+Independent metadata checks verified XY pitch and pixel-center translations.
+Native NGFF reopen and re-export matched every array. An unaligned crop, an
+aggregate budget one byte too small and an older writer refused cleanly.
+The local region CTest, 23 OME-TIFF timing checks and 22 rebuilt archive and
+directory encoder checks passed.
+The writer was relinked after removing a local variable shadowing warning.
+
+[Pyramid replay](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/replay-02.json) ·
+[TIFF regression](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/tiff-regression.json) ·
+[Archive and directory replay](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/encoders.json)
+
+Next, trace corresponding OME-TIFF SubIFD export and its directory mapping
+against the same lossless source fixture.
+
 ## Verified locally - preserve irregular OME-Zarr time coordinates
 
 Stack writer 1.2.0 publishes a unitless NGFF time index and a documented
@@ -29,9 +51,6 @@ used local modules and a Python-disabled native host.
 
 [Timed replay](../build/gui-aggregation/catalogue-closure/ome-zarr-explicit-time/replay-01.json) ·
 [Retained writer replay](../build/gui-aggregation/catalogue-closure/ome-zarr-explicit-time/legacy.json)
-
-Next, trace supported source pyramid levels and select a lossless calibrated
-export contract with no implicit resampling.
 
 ## Verified locally - round-trip irregular OME-TIFF timestamps
 

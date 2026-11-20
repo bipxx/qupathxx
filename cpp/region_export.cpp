@@ -308,10 +308,42 @@ void RawRegionExportOptions::validate() const {
     if(writer_max_bytes && (image_writer.empty() || !*writer_max_bytes ||
        *writer_max_bytes>8ull*1024*1024*1024 || *writer_max_bytes>std::numeric_limits<std::size_t>::max()))
         throw std::invalid_argument("Writer byte budget requires an explicit image writer and a limit within 8 GiB and host address space");
+    if(!pyramid_levels || pyramid_levels>32 || (pyramid_levels>1 && image_writer.empty()))
+        throw std::invalid_argument("Pyramid export requires an explicit image writer and 1..32 levels");
 }
 namespace {
 constexpr std::size_t default_writer_bytes=512u*1024*1024;
-using PlaneReader=std::function<RawPixelBuffer(std::uint32_t,std::uint32_t)>;
+using PlaneReader=std::function<RawPixelBuffer(std::uint32_t,std::uint32_t,std::uint32_t)>;
+using PyramidLevels=std::vector<qpx_image_pyramid_level_v7>;
+
+PyramidLevels export_pyramid_levels(const RawImageMetadata& metadata,const RawRegionRequest& request,
+                                   std::uint32_t count,const std::string& reader) {
+    const auto& crop=request.region;
+    PyramidLevels result{{std::uint64_t(crop.width),std::uint64_t(crop.height),1,0}};
+    if(count==1)return result;
+    if(reader!="tiff" && reader!="org.qupathxx.ngff05")
+        throw std::invalid_argument("Pyramid export requires an identified TIFF or NGFF 0.5 pixel-center lattice");
+    if(count>metadata.levels.size())throw std::invalid_argument("Requested pyramid levels exceed the source");
+    if(crop.x<0 || crop.y<0 || crop.width>metadata.width-crop.x || crop.height>metadata.height-crop.y)
+        throw std::invalid_argument("Pyramid crop exceeds the source lattice");
+    for(std::uint32_t index=1;index<count;++index) {
+        const auto& source=metadata.levels[index];
+        const auto scale=source.downsample;
+        if(!(scale>result.back().downsample && scale<=INT32_MAX && scale==std::floor(scale)))
+            throw std::invalid_argument("Pyramid requires increasing integer source scales");
+        const auto factor=std::int64_t(scale);
+        const auto extent=[&](std::int64_t origin,std::int64_t length,std::int64_t base,std::int64_t available) {
+            if(origin%factor || (length%factor && origin+length!=base))
+                throw std::invalid_argument("Pyramid crop must align to every selected source lattice or end at the image edge");
+            const auto size=std::min(available-origin/factor,length/factor+(length%factor!=0));
+            if(size<=0 || size<length/factor)throw std::invalid_argument("Pyramid crop exceeds the stored level");
+            return std::uint64_t(size);
+        };
+        result.push_back({extent(crop.x,crop.width,metadata.width,source.width),
+                          extent(crop.y,crop.height,metadata.height,source.height),std::uint32_t(factor),0});
+    }
+    return result;
+}
 
 
 struct StackAxes {
@@ -357,16 +389,17 @@ struct ImageWriterOutput {
     detail::AtomicExportDirectory* directory;
     const std::atomic<bool>* cancelled;
     const PlaneReader& read_plane;
+    const PyramidLevels& levels;
     const std::uint32_t z_count,time_count;
     const std::thread::id owner=std::this_thread::get_id();
     std::atomic<bool> wrong_thread{false};
     std::exception_ptr error;
     std::uint64_t next=0;
     std::uint64_t loaded_plane=0;
+    std::uint32_t loaded_level=0;
     const std::int64_t width=raw->width(),height=raw->height();
     const std::uint32_t channels=raw->channels();
     const SampleType type=raw->sample_type();
-    const std::uint64_t pixels=std::uint64_t(width)*std::uint64_t(height);
 
     template<class Operation> qpx_reader_status_v1 call(Operation operation) noexcept {
         if(std::this_thread::get_id()!=owner) {
@@ -384,23 +417,34 @@ struct ImageWriterOutput {
     }
     static qpx_reader_status_v1 QPX_FORMAT_CALL stack_samples(void* context,std::uint32_t time,
         std::uint32_t z,std::uint32_t channel,std::uint64_t first,std::uint64_t count,char* bytes) noexcept {
+        return pyramid_samples(context,0,time,z,channel,first,count,bytes);
+    }
+    static qpx_reader_status_v1 QPX_FORMAT_CALL pyramid_samples(void* context,std::uint32_t level,
+        std::uint32_t time,std::uint32_t z,std::uint32_t channel,std::uint64_t first,std::uint64_t count,char* bytes) noexcept {
         auto& self=*static_cast<ImageWriterOutput*>(context);
         return self.call([&] {
+            if(level>=self.levels.size())throw std::invalid_argument("Invalid image writer pyramid level");
+            const auto& grid=self.levels[level];
+            const auto pixels=grid.width*grid.height;
             if(!bytes || !count || count>8192 || time>=self.time_count || z>=self.z_count ||
-               channel>=self.channels || first>=self.pixels || count>self.pixels-first)
+               channel>=self.channels || first>=pixels || count>pixels-first)
                 throw std::invalid_argument("Invalid image writer sample page request");
             const auto plane=std::uint64_t(time)*self.z_count+z;
-            if((plane*self.channels+channel)*self.pixels+first!=self.next)
+            std::uint64_t previous_pixels=0;
+            for(std::uint32_t i=0;i<level;++i)previous_pixels+=self.levels[i].width*self.levels[i].height;
+            const auto prefix=previous_pixels*self.time_count*self.z_count*self.channels;
+            if(prefix+(plane*self.channels+channel)*pixels+first!=self.next)
                 throw std::invalid_argument("Image writer requested samples out of order");
-            if(plane!=self.loaded_plane) {
+            if(plane!=self.loaded_plane || level!=self.loaded_level) {
                 self.raw.reset();
-                self.raw.emplace(self.read_plane(time,z));
-                if(self.raw->width()!=self.width || self.raw->height()!=self.height ||
+                self.raw.emplace(self.read_plane(level,time,z));
+                if(std::uint64_t(self.raw->width())!=grid.width || std::uint64_t(self.raw->height())!=grid.height ||
                    self.raw->channels()!=self.channels || self.raw->sample_type()!=self.type)
                     throw std::invalid_argument("Image writer stack plane layout differs");
                 if(std::any_of(self.raw->valid().begin(),self.raw->valid().end(),[](auto valid){return valid!=1;}))
                     throw std::invalid_argument("Image writer requires a complete valid crop at every plane");
                 self.loaded_plane=plane;
+                self.loaded_level=level;
             }
             std::visit([&](const auto& source) {
                 using T=typename std::decay_t<decltype(source)>::value_type;
@@ -452,7 +496,8 @@ std::uint32_t image_writer_sample_type(SampleType type) {
 
 void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuffer raw,
     RawRegionExportReport& report,detail::AtomicExportFile* file,detail::AtomicExportDirectory* directory,
-    std::size_t max_output_bytes,const std::atomic<bool>* cancelled,const PlaneReader& read_plane,const StackAxes& axes) {
+    std::size_t max_output_bytes,const std::atomic<bool>* cancelled,const PlaneReader& read_plane,const StackAxes& axes,
+    const PyramidLevels& levels) {
     const auto& meta=*report.metadata;
     const auto& req=report.request;
     const auto pitch_x=report.project && report.project->xy ? report.project->xy->base_pixel_width_um : meta.pixel_width_um;
@@ -467,6 +512,7 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
         provenance["project"]=project_source_json(*report.project);
         if(report.project->axes)provenance["project_axes"]=project_axes_json(*report.project->axes);
     }
+    if(levels.size()>1)provenance["source_pyramid_levels"]=levels.size();
     const bool stack=detail::image_writer_stack_abi(writer.info.abi);
     if(stack) {
         provenance["source_z_count"]=report.z_count;
@@ -483,7 +529,7 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
             names[i]={name.data(),name.size()};
         }
     }
-    ImageWriterOutput output{std::move(raw),file,directory,cancelled,read_plane,report.z_count,report.time_count};
+    ImageWriterOutput output{std::move(raw),file,directory,cancelled,read_plane,levels,report.z_count,report.time_count};
     const qpx_image_writer_request_v1 request{sizeof(request),image_writer_sample_type(output.type),output.channels,0,
         std::uint64_t(output.width),std::uint64_t(output.height),max_output_bytes,pitch_x.value_or(0),pitch_y.value_or(0),
         names.data(),{text.data(),text.size()},{ImageWriterOutput::cancel,&output},&output,
@@ -499,8 +545,13 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
                 const qpx_image_directory_request_v2 store{sizeof(store),0,request,ImageWriterOutput::member};
                 if(stack) {
                     const qpx_image_stack_request_v3 stack_request{sizeof(stack_request),0,report.z_count,report.time_count,
-                        axes.pitch_z,axes.time_interval,store,ImageWriterOutput::stack_samples};
-                    if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V6) {
+                        axes.pitch_z,axes.time_interval,store,writer.info.abi==QPX_IMAGE_WRITER_ABI_V7?nullptr:ImageWriterOutput::stack_samples};
+                    if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V7) {
+                        const qpx_image_timed_directory_request_v6 timed{sizeof(timed),0,stack_request,axes.timepoints_seconds};
+                        const qpx_image_pyramid_request_v7 pyramid{sizeof(pyramid),std::uint32_t(levels.size()),timed,
+                            levels.data(),ImageWriterOutput::pyramid_samples};
+                        status=writer.image_pyramid.encode(&pyramid,&error);
+                    } else if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V6) {
                         const qpx_image_timed_directory_request_v6 timed{sizeof(timed),0,stack_request,axes.timepoints_seconds};
                         status=writer.image_timed_directory.encode(&timed,&error);
                     } else status=writer.image_stack.encode(&stack_request,&error);
@@ -527,7 +578,7 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
         throw std::runtime_error("Image writer refused output: "+reason);
     }
     const auto bytes=directory?directory->bytes():file->bytes();
-    if(!bytes || output.next!=output.pixels*output.channels*report.z_count*report.time_count)
+    if(!bytes || output.next!=report.valid_pixels*output.channels)
         throw std::runtime_error("Image writer did not consume the complete crop");
     report.image_writer=writer.info.provider_id;
     report.writer_implementation_sha256=writer.info.implementation_sha256;
@@ -625,10 +676,14 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
     std::shared_ptr<detail::AdmittedFormatPlugin> writer;
     const auto writer_bytes=std::size_t(options.writer_max_bytes.value_or(default_writer_bytes));
     StackAxes axes;
-    const PlaneReader read_plane=[&](std::uint32_t time,std::uint32_t z) {
+    PyramidLevels levels;
+    const PlaneReader read_plane=[&](std::uint32_t index,std::uint32_t time,std::uint32_t z) {
         auto plane=request;
         plane.t+=time;
         plane.z+=z;
+        plane.region.level=std::int32_t(index);
+        plane.region.width=std::int64_t(levels[index].width);
+        plane.region.height=std::int64_t(levels[index].height);
         return server->read_raw(plane,cancelled);
     };
     if(!options.image_writer.empty()) {
@@ -638,6 +693,9 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         });
         if(found==providers.end())throw std::invalid_argument("Image writer provider is not admitted: "+options.image_writer);
         writer=*found;
+        if(options.pyramid_levels>1 && writer->info.abi!=QPX_IMAGE_WRITER_ABI_V7)
+            throw std::invalid_argument("Selected image writer does not support pyramid export");
+        levels=export_pyramid_levels(*metadata,request,options.pyramid_levels,server->reader_id());
         const bool stack=detail::image_writer_stack_abi(writer->info.abi);
         if(!stack && (options.z_count>1 || options.time_count>1))
             throw std::invalid_argument("Selected image writer supports one Z/time plane");
@@ -650,10 +708,19 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
                 throw WorkflowCaptureLimit("Stack source byte total exceeds address space");
             report.raw_bytes*=planes;
             report.valid_pixels*=planes;
+            report.pyramid_levels=options.pyramid_levels;
+            const auto bytes_per_pixel=sample_bytes(raw.sample_type())*raw.channels()+1;
+            for(std::size_t i=1;i<levels.size();++i) {
+                const auto pixels=levels[i].width*levels[i].height*planes;
+                if(pixels>(std::numeric_limits<std::size_t>::max()-report.raw_bytes)/bytes_per_pixel)
+                    throw WorkflowCaptureLimit("Pyramid source byte total exceeds address space");
+                report.raw_bytes+=std::size_t(pixels)*bytes_per_pixel;
+                report.valid_pixels+=pixels;
+            }
         }
         if(detail::image_writer_directory_abi(writer->info.abi)) {
             detail::AtomicExportDirectory directory(destination,writer_bytes,cancelled);
-            encode_image_region(*writer,std::move(raw),report,nullptr,&directory,writer_bytes,cancelled,read_plane,axes);
+            encode_image_region(*writer,std::move(raw),report,nullptr,&directory,writer_bytes,cancelled,read_plane,axes,levels);
             verify_output();
             directory.commit();
             return report;
@@ -669,7 +736,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
             detail::write_raw_numpy(output,raw);
     };
     if(writer) {
-        encode_image_region(*writer,std::move(raw),report,&file,nullptr,writer_bytes,cancelled,read_plane,axes);
+        encode_image_region(*writer,std::move(raw),report,&file,nullptr,writer_bytes,cancelled,read_plane,axes,levels);
     } else if(options.bundle) {
         Sha256 array_digest;
         const auto array=detail::stored_zip::write_member(file,"raw.npy",cancelled,write_raw,&array_digest);
@@ -791,6 +858,7 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
         result["image_writer"]=r.image_writer;
         result["writer_implementation_sha256"]=r.writer_implementation_sha256;
         result["output_bytes"]=r.output_bytes;
+        if(r.pyramid_levels>1)result["pyramid_levels"]=r.pyramid_levels;
         if(r.z_count>1 || r.time_count>1) {
             result["z_count"]=r.z_count;
             result["time_count"]=r.time_count;

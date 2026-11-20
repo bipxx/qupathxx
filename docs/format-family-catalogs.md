@@ -128,6 +128,8 @@ value means the provider accepts one plane per request. To discover all image
 writers, enumerate the rows rather than filtering on `export_file` alone.
 `export_explicit_time` identifies stack providers that can keep a complete
 nonuniform timestamp selection.
+`export_pyramid` identifies providers that can copy multiple stored source
+levels into one output.
 
 The family tables and request variants remain private C++ implementation details.
 Existing public factories, SDK contracts and optional Python controls continue to

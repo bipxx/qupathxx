@@ -17,7 +17,7 @@ endif()
 if(NOT PROVIDER_VERSION MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
   message(FATAL_ERROR "Invalid typed provider version")
 endif()
-if(NOT ABI MATCHES "^[123456]$" OR (DOMAIN STREQUAL "matrix" AND ABI GREATER 5) OR
+if(NOT ABI MATCHES "^[1234567]$" OR (ABI STREQUAL "7" AND NOT DOMAIN STREQUAL "image-write") OR (DOMAIN STREQUAL "matrix" AND ABI GREATER 5) OR
    (DOMAIN STREQUAL "annotation-write" AND ABI GREATER 2) OR
    (DOMAIN MATCHES "^(matrix-write|label-write)$" AND NOT ABI STREQUAL "1"))
   message(FATAL_ERROR "Unsupported typed provider ABI")

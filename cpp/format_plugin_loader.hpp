@@ -36,15 +36,16 @@ struct AdmittedFormatPlugin {
     qpx_matrix_spatial_api_v1 matrix_spatial{};
     qpx_image_timed_stack_api_v5 image_timed_stack{};
     qpx_image_timed_directory_api_v6 image_timed_directory{};
+    qpx_image_pyramid_api_v7 image_pyramid{};
 };
 inline bool matrix_directory_abi(std::uint32_t abi) noexcept {
     return abi==QPX_MATRIX_ABI_V3 || abi==QPX_MATRIX_ABI_V4;
 }
 inline bool image_writer_directory_abi(std::uint32_t abi) noexcept {
-    return abi==QPX_IMAGE_WRITER_ABI_V2 || abi==QPX_IMAGE_WRITER_ABI_V3 || abi==QPX_IMAGE_WRITER_ABI_V6;
+    return abi==QPX_IMAGE_WRITER_ABI_V2 || abi==QPX_IMAGE_WRITER_ABI_V3 || abi==QPX_IMAGE_WRITER_ABI_V6 || abi==QPX_IMAGE_WRITER_ABI_V7;
 }
 inline bool image_writer_explicit_time_abi(std::uint32_t abi) noexcept {
-    return abi==QPX_IMAGE_WRITER_ABI_V5 || abi==QPX_IMAGE_WRITER_ABI_V6;
+    return abi==QPX_IMAGE_WRITER_ABI_V5 || abi==QPX_IMAGE_WRITER_ABI_V6 || abi==QPX_IMAGE_WRITER_ABI_V7;
 }
 inline bool image_writer_stack_abi(std::uint32_t abi) noexcept {
     return abi==QPX_IMAGE_WRITER_ABI_V3 || abi==QPX_IMAGE_WRITER_ABI_V4 || image_writer_explicit_time_abi(abi);

@@ -23,6 +23,7 @@ struct RawRegionExportOptions {
     std::uint32_t z_count=1,time_count=1;
     // Explicit atomic image-writer budget. Omission retains 512 MiB.
     std::optional<std::uint64_t> writer_max_bytes;
+    std::uint32_t pyramid_levels=1;
     void validate() const;
 };
 struct RawRegionExportGrid {
@@ -68,6 +69,7 @@ struct RawRegionExportReport {
     std::string image_writer, writer_implementation_sha256;
     std::size_t output_bytes = 0;
     std::uint32_t z_count=1,time_count=1;
+    std::uint32_t pyramid_levels=1;
 };
 // New-only atomic NumPy array or ZIP bundle export through the native readers.
 // Observed primary/companion files or an identified native directory store

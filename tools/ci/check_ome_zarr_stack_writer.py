@@ -24,6 +24,7 @@ def main():
                         help="Reuse the 1,025-plane compact OME-BigTIFF verifier input")
     parser.add_argument("--timed-source", type=lambda path: Path(path).resolve(),
                         help="Reuse the irregular classic OME-TIFF verifier output")
+    parser.add_argument("--pyramid", action="store_true", help="Verify separately authored ranks of a source pyramid")
     for name in ("bin", "writer_manifest", "reader_manifest", "directory_manifest", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
     args = parser.parse_args()
@@ -46,7 +47,7 @@ def main():
 
     catalog = run("catalogue", project_cli, *manifest, "catalog")
     provider, = catalog["providers"]
-    assert not catalog["diagnostics"] and provider["provider_id"] == WRITER and provider["abi"] in (3, 6)
+    assert not catalog["diagnostics"] and provider["provider_id"] == WRITER and provider["abi"] in (3, 6, 7)
 
     source = root / "source.ome.tif"
     names = ["Unused", "DNA μ", "Antibody β"]
@@ -106,7 +107,7 @@ def main():
     assert {path: sha(path) for path in members} == members and {path: sha(path) for path in original} == original
     if args.timed_source:
         row, = run("timing-capability", *write, "--formats")["image_writers"]
-        assert provider["abi"] == 6 and row["export_directory"] and row["export_stack"] and row["export_explicit_time"]
+        assert provider["abi"] in (6, 7) and row["export_directory"] and row["export_stack"] and row["export_explicit_time"]
         times = [-1.125, 1. / 3., 2.345678901234]
         timed = root / "timed.ome.zarr"
         run("timed-export", *write, "--raw", args.timed_source, timed, "--time-count", 3,
@@ -145,9 +146,67 @@ def main():
         run("timed-conflicting-unit", project_cli, *read, "project-create", malformed, root / "refused-time.qpx",
             "--reader", READER, expected="explicit time coordinates require an uncalibrated time index")
         assert not (root / "refused-time.qpx").exists()
+    if args.pyramid:
+        row, = run("pyramid-capability", *write, "--formats")["image_writers"]
+        assert provider["abi"] == 7 and row["export_pyramid"]
+        pyramid_source = root / "source-pyramid.ome.tif"
+        source_levels = [
+            (np.arange(8*h*w, dtype="<u2").reshape(2, 2, 2, h, w) + i * 15000)
+            for i, (h, w) in enumerate(((33, 41), (17, 21), (9, 11)))
+        ]
+        with tifffile.TiffWriter(pyramid_source, ome=True) as doc:
+            doc.write(source_levels[0], subifds=2, photometric="minisblack", metadata={
+                "axes": "TZCYX", "PhysicalSizeX": .25, "PhysicalSizeY": .5,
+                "PhysicalSizeZ": 3., "TimeIncrement": 2.,
+            })
+            for level in source_levels[1:]:
+                doc.write(level, subfiletype=1, photometric="minisblack")
+        source_project = root / "source-pyramid.qpx"
+        run("pyramid-project", project_cli, "project-create", pyramid_source, source_project, "--reader", "tiff")
+        pyramid = root / "pyramid.ome.zarr"
+        selection = ("--time-count", 2, "--z-count", 2, "--channels", 2, "--pyramid-levels", 3, "--writer", WRITER)
+        crop = ("--x", 4, "--y", 8, "--width", 24, "--height", 16)
+        report = run("pyramid-crop", *write, "--raw-project", source_project, 1, pyramid, *selection, *crop)
+        assert report["pyramid_levels"] == 3 and report["valid_pixels"] == 4 * (24*16 + 12*8 + 6*4)
+        group = zarr.open_group(pyramid, mode="r")
+        datasets, = group.attrs["ome"]["multiscales"]
+        coordinates = datasets["datasets"]
+        assert [item["path"] for item in coordinates] == ["0", "1", "2"]
+        for i, factor in enumerate((1, 2, 4)):
+            expected = source_levels[i][:, :, :, 8//factor:24//factor, 4//factor:28//factor].transpose(0, 2, 1, 3, 4)
+            np.testing.assert_array_equal(group[str(i)][:], expected)
+            transforms = [{"type": "scale", "scale": [2, 1, 3, .5*factor, .25*factor]}]
+            if i:
+                transforms.append({"type": "translation", "translation": [0, 0, 0, .25*(factor-1), .125*(factor-1)]})
+            assert coordinates[i]["coordinateTransformations"] == transforms
+        linked = root / "pyramid-reopen.qpx"
+        run("pyramid-link", project_cli, *read, "project-create", pyramid, linked, "--reader", READER)
+        native = root / "native-pyramid.npy"
+        run("pyramid-native-level", cli, *read, "--raw-project", linked, 1, native, "--level", 2,
+            "--time", 1, "--z", 1, "--channels", 2)
+        np.testing.assert_array_equal(np.load(native), np.moveaxis(source_levels[2][1, 1, :, 2:6, 1:7], 0, -1))
+        replayed = root / "replayed-pyramid.ome.zarr"
+        run("pyramid-reexport", cli, *read, *manifest, "--raw-project", linked, 1, replayed, *selection)
+        replayed_group = zarr.open_group(replayed, mode="r")
+        assert replayed_group.attrs["ome"]["multiscales"][0]["datasets"] == coordinates
+        for i in range(3):
+            np.testing.assert_array_equal(replayed_group[str(i)][:], group[str(i)][:])
+        whole = root / "whole-pyramid.ome.zarr"
+        run("pyramid-image-edge", *write, "--raw", pyramid_source, whole, *selection)
+        whole_group = zarr.open_group(whole, mode="r")
+        for i, level in enumerate(source_levels):
+            np.testing.assert_array_equal(whole_group[str(i)][:], level.transpose(0, 2, 1, 3, 4))
+        run("pyramid-unaligned", *write, "--raw", pyramid_source, refused, *selection, *crop[2:], "--x", 1,
+            expected="Pyramid crop must align")
+        run("pyramid-budget", *write, "--raw-project", source_project, 1, refused, *selection, *crop,
+            "--writer-max-bytes", report["output_bytes"]-1, expected="exceed the output byte limit")
+        run("pyramid-legacy", cli, "--format-plugins", args.directory_manifest, "--raw", pyramid_source, refused,
+            "--pyramid-levels", 2, "--writer", "org.qupathxx.ome-zarr-directory-writer",
+            expected="does not support pyramid export")
+        assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
     wide_result = {}
     if args.wide_source:
-        assert provider["version"] in ("1.1.0", "1.2.0")
+        assert provider["version"] in ("1.1.0", "1.2.0", "1.3.0")
         count, height, width = 1025, 2048, 1024
         budget = ("--writer-max-bytes", 5 * 2**30)
         wide = root / "wide.ome.zarr"
