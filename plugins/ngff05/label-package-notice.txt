@@ -1,0 +1,18 @@
+qupathxx first-party CLI, provider adapters and rebuild recipes are
+AGPL-3.0-only. See licenses/qupathxx/LICENSE and the matching source trees.
+The required FP04 SDK and its corresponding first-party and upstream
+sources are separately retained at the exact identities recorded in
+FROZEN-SOURCE-AVAILABILITY.json.
+
+nlohmann-json is MIT and SQLite is public domain. Zstandard and Snappy
+are BSD-3-Clause. The retained Zlib notice covers the prefixed zlib source
+and headers. See licenses/blosc/THIRD_PARTY_NOTICES.txt for the C-Blosc
+and bundled LZ4 terms. See licenses/geos and licenses/openslide-sdk
+for the copied LGPL runtimes and individual bundled notices. Preserve
+each component's actual source, notice and replacement or relinking
+obligations when redistributing this package. The optional module
+boundary does not change that obligation.
+
+The package contains no producer Python runtime, upstream image data,
+model weights or Microsoft redistributable. The local host and modules
+use the recorded Windows x64 Release dynamic CRT profile.

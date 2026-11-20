@@ -43,6 +43,12 @@ saved-project replay and refusal after a store change or when the label
 provider was absent. [Native integration log](../../../build/gui-aggregation/catalogue-closure/ngff05/labels-validate-v05.log) ·
 [CLI receipt](../../../build/gui-aggregation/catalogue-closure/ngff05/labels-cli-v05/results.json)
 
+The [local Windows x64 package](../../../build/gui-aggregation/catalogue-closure/ngff05/labels-handoff/qupathxx-ngff05-labels-1.0.0-windows-x64.zip)
+includes the label module, image module, matching host and corresponding
+source kits. The relocated CLI reproduced the same record and CSV/QPLM1
+bytes. Offline rebuilds passed the same workflow with their own reader
+identity. [Relocated package receipt](../../../build/gui-aggregation/catalogue-closure/ngff05/labels-handoff/relocated-replay/results.json)
+
 ## Image producer baseline
 
 The selected workflow is to open a local multiscale image from the direct

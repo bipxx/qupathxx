@@ -8,6 +8,27 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - stage the NGFF 0.5 label mask Windows package
+
+The Windows x64 ZIP contains 522 admitted files, including the label and
+image modules, matching label CLI overlay, source and notices. SHA-256 is
+`99ca72ed6dcd151e8d13e64c1281cd82a39fb6cd42d4c4545b360940b70a9f2a`.
+The first CLI invocation supplied two manifest flags to the retained
+single-manifest entry point. A combined manifest with both exact entries
+passed with the same host binary. The relocated ZIP reproduced the label
+record and byte-identical CSV/QPLM1. Selective removal deleted 519 package
+files and preserved the three shared DLLs and three research outputs.
+
+The host overlay and label module rebuilt from the extracted source
+using the retained SDK and local codec archives. That pair passed import,
+replay and export with its own reader identity and refused the original
+reader's saved record. Next, select the next eligible workflow from
+the active catalogue. This package is available locally.
+[Archive admission](../build/gui-aggregation/catalogue-closure/ngff05/labels-handoff/stage.log) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ngff05/labels-handoff/relocated-replay/results.json) ·
+[Offline replay](../build/gui-aggregation/catalogue-closure/ngff05/labels-handoff/offline-replay/results.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ngff05/labels-handoff/removal/receipt.json)
+
 ## Verified locally - import NGFF 0.5 integral label masks
 
 The official writer produced a synthetic two-level reference and two UInt16
@@ -26,8 +47,7 @@ checks. The fresh-process CLI also passed CSV export and missing-provider
 refusal. The NGFF 0.4 native integration suite passed against both the frozen
 module and a build of the shared source. Two affected CTests passed. The
 producer integration harness only required a targeted relink after the core
-build. Next, stage the optional label module with its matching source and
-notices and verify it with a matching host.
+build. The optional Windows package has its own receipt above.
 [Producer contract and evidence](benchmarks/ngff05/README.md#ngff-05-label-mask-producer-baseline) ·
 [Native integration](../build/gui-aggregation/catalogue-closure/ngff05/labels-validate-v05.log) ·
 [CLI evidence](../build/gui-aggregation/catalogue-closure/ngff05/labels-cli-v05/results.json) ·
