@@ -11,6 +11,20 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - find the SpatialData shapes descriptor from its Parquet path
+
+The native CLI now resolves the sibling `zarr.json` when the metadata option
+is omitted and uses the same source guards through project publication. The
+39 Windows shape checks and 18 string-project commands passed. Automatic and
+explicit selection produced identical receipts, preview identities and saved
+geometry. A missing descriptor and a descriptor hard-linked to the input
+failed without a saved project. The cached Python-disabled CLI target rebuilt
+its provenance stamp and command translation unit. Both modules were reused.
+Local CLI SHA-256 `7d5b6047041c7c88aa8e7375a162668efd981ec431313186ecfa12ba7bde7009`.
+
+[Baseline refusal](../build/geo-shapes-producer/automatic-companion-baseline.log) ·
+[Automatic metadata replay](../build/geo-shapes-producer/automatic-companion-shape-replay/automatic-companion.log)
+
 ## Verified locally - resolve materialized SpatialData shape indices
 
 Shapes reader 1.2.0 refused the pinned producer's Parquet input when `id` was

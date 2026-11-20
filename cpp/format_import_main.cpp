@@ -703,7 +703,8 @@ void help(){
         "         both QuPath commands accept --source-reader ENTRY_ID PROVIDER_ID and --source-reader-options ENTRY_ID JSON\n"
         "Annotation ABI3/4 planes: --unpositioned-z N --unpositioned-time N --legacy-position-axis channel|z|time.\n"
         "Repeat --format-plugins or --reader-plugins to configure up to 32 manifests per catalog.\n"
-        "Provider interpretation options: --plugin-options-json JSON. Annotation import can also use --plugin-metadata-json SIBLING_FILE.\n"
+        "Provider interpretation options: --plugin-options-json JSON. Annotation import can use --plugin-metadata-json SIBLING_FILE.\n"
+        "SpatialData shapes default to the sibling zarr.json when the companion is omitted.\n"
         "SpatialData shapes registration: --spatialdata-image-metadata IMAGE_ZARR_JSON.\n"
         "Matrix positions use observation_id/x_px/y_px and native image level-zero pixel coordinates.\n"
         "Use --frame-channel N --frame-z N --frame-time N to set the matrix plane (default -1/0/0).\n"
@@ -1056,7 +1057,6 @@ int execute(std::vector<std::string> args){
                 } else throw std::invalid_argument("Unknown annotation import option: "+flag);
             }
             if(stored_ome_tiff && (plugin_options || metadata_path))throw std::invalid_argument("Stored-coordinate OME-TIFF import selects ROIs from the saved image series");
-            if(spatialdata && !metadata_path)throw std::invalid_argument("SpatialData shapes require --plugin-metadata-json for the shapes element");
             options.validate();
             const auto output=qpx::detail::export_path(args[5]);if(std::filesystem::exists(std::filesystem::u8path(output)))throw qpx::WorkflowOutputExists("Project output already exists");
             qpx::detail::WorkflowInput primary(args[2],1024ull*1024*1024,true,&cancelled),points(args[4],options.file_bytes,false,&cancelled);
@@ -1065,10 +1065,14 @@ int execute(std::vector<std::string> args){
             const auto project=qpx::Project::open_without_journal_recovery(primary.path());
             const auto id=image_id(args[3]);
             const auto document=project->document(id);
-            if(metadata_path) {
-                metadata_input.emplace(*metadata_path);
+            if(metadata_path || spatialdata) {
+                const auto annotation_file=std::filesystem::u8path(points.path());
+                const auto sibling=annotation_file.parent_path()/"zarr.json";
+                metadata_input.emplace(metadata_path?*metadata_path:sibling.u8string());
                 const auto metadata_file=std::filesystem::u8path(metadata_input->input.path());
-                if(metadata_file.parent_path()!=std::filesystem::u8path(points.path()).parent_path())
+                if(!metadata_path && metadata_file!=sibling)
+                    throw std::invalid_argument("SpatialData shapes require an ordinary sibling zarr.json descriptor");
+                if(metadata_file.parent_path()!=annotation_file.parent_path())
                     throw std::invalid_argument("Annotation metadata must be a sibling of the annotation data file");
                 if(metadata_input->guard.version()->identity==point_file.version()->identity)
                     throw std::invalid_argument("Annotation metadata and data must be separate files");

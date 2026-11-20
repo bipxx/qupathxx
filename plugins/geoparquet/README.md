@@ -67,8 +67,9 @@ GeoPandas and Shapely are development fixture producers.
 
 The separate `org.qupathxx.spatialdata-shapes` provider imports one selected
 SpatialData Zarr 3 shapes element with WKB Polygon or MultiPolygon rows.
-Supply the element's sibling `shapes.parquet` and `zarr.json`, its geometry
-column, and a named output coordinate system. When `id` is omitted, version
+Supply the element's `shapes.parquet`, its geometry column and a named output
+coordinate system. The CLI uses the sibling `zarr.json` unless
+`--plugin-metadata-json` supplies it explicitly. When `id` is omitted, version
 1.3 reads the single index declared in the pandas footer, including materialized
 UTF-8 and integer columns. A declared RangeIndex retains the signed 64-bit
 bounds, nonzero step and exact row count checks. Supply `id` to explicitly
@@ -83,7 +84,7 @@ the inverse image affine to the mapped shapes and the native importer checks
 their bounds on the saved image. [SpatialData Shapes 0.3 producer](https://github.com/scverse/spatialdata/blob/v0.8.0/src/spatialdata/_io/io_shapes.py)
 
 ```powershell
-qupathxx_format_import --format-plugins ABS_MANIFEST annotations-import org.qupathxx.spatialdata-shapes study.qpx 1 study.zarr/shapes/regions/shapes.parquet new.qpx --plugin-options-json '{"geometry":"geometry","id":"region_id","coordinate_system":"image"}' --plugin-metadata-json study.zarr/shapes/regions/zarr.json
+qupathxx_format_import --format-plugins ABS_MANIFEST annotations-import org.qupathxx.spatialdata-shapes study.qpx 1 study.zarr/shapes/regions/shapes.parquet new.qpx --plugin-options-json '{"geometry":"geometry","coordinate_system":"image"}'
 ```
 
 The CLI guards both files through project publication. The receipt stores the

@@ -6,6 +6,7 @@ from contextlib import closing
 from hashlib import file_digest
 from importlib.metadata import version
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -108,6 +109,26 @@ def main():
             assert all(known[metadata].encode("ascii") in row[0] for row in db.execute("SELECT payload FROM object_properties"))
 
     refused = root / "refused.qpx"
+    output = root / "automatic-companion.qpx"
+    detected = run("automatic-companion", *command("image", metadata, output)[:-2])
+    explicit = json.loads((root / "import-image.log").read_bytes())
+    assert detected["receipt"] == explicit["receipt"]
+    assert detected["preview_sha256"] == explicit["preview_sha256"]
+    assert detected["objects"] == explicit["objects"]
+    with closing(sqlite3.connect(output.as_uri()+"?mode=ro", uri=True)) as db:
+        assert [row[0] for row in db.execute("SELECT geometry FROM objects ORDER BY CAST(id AS INTEGER)")] == expected
+
+    companion = root / "companion-guard"
+    companion.mkdir()
+    paired_source, paired_metadata = companion / "shapes.parquet", companion / "zarr.json"
+    shutil.copyfile(parquet, paired_source)
+    automatic = command("image", paired_metadata, refused, paired_source)[:-2]
+    run("automatic-companion-missing", *automatic, refusal="zarr.json")
+    assert not refused.exists()
+    os.link(paired_source, paired_metadata)
+    run("automatic-companion-data-alias", *automatic, refusal="metadata and data must be separate files")
+    assert not refused.exists()
+
     run("absent-system", *command("unregistered", metadata, refused), refusal="coordinate system is absent")
     run("nonsibling", *command("image", store / "zarr.json", refused), refusal="must be a sibling")
     altered = root / "altered"

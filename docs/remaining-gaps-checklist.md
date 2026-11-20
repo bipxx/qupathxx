@@ -26,6 +26,8 @@ distinguishes named elements with identical shape files.
 SpatialData Shapes reader 1.3.0 reads a single declared Parquet index when
 `id` is omitted, including materialized string and integer columns. The reader
 registers polygons from guarded raster descriptors and checks saved image dimensions.
+The CLI can discover the sibling shapes descriptor directly from the Parquet path.
+[Descriptor replay](current-task.md#verified-locally---find-the-spatialdata-shapes-descriptor-from-its-parquet-path) ·
 [Index replay](current-task.md#verified-locally---resolve-materialized-spatialdata-shape-indices) ·
 [Raster replay](current-task.md#verified-locally---register-shapes-from-the-paired-spatialdata-raster-metadata)
 
