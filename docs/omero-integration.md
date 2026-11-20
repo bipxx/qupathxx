@@ -175,10 +175,14 @@ raster and its geometry; raster geometry edits require a separate explicit raste
 editing workflow. The default aggregate mask budget is16M pixels/64MiB transfers,
 including stability checks, so select a Z/T plane for larger collections.
 
-IDR returned HTTP403 for mask rendering during this checkpoint. That live route
-remains unavailable; it was not bypassed or replaced by bounding boxes. Authored
-native PNG/plane/hole/raster round-trips pass, and public point ROI exchange is
-verified separately. See the [source-scoped evidence](benchmarks/omero/README.md).
+IDR lists raster mask ROIs for images `4496763` and `6001239`. Both tested
+public mask renders returned HTTP 403. Authored native PNG, plane, hole and
+raster round-trips pass, and public point ROI exchange is verified separately.
+A live reference needs reusable data terms and anonymous access to the ROI
+metadata and the exact-size PNG at `/webgateway/render_shape_mask/<shape-id>/`.
+Server operators control public route access through the OMERO.web URL filter.
+[Source-scoped evidence](benchmarks/omero/README.md) ·
+[OMERO.web public publishing documentation](https://omero.readthedocs.io/en/stable/sysadmins/public.html)
 
 ## Open-source and public-reference evidence
 

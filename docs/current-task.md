@@ -37,6 +37,16 @@ the server. Live acceptance still needs a public image with served masks
 and reusable data terms.
 [Native recheck](../build/gui-aggregation/gap-closure/omero-raw-checks/public-4496763-mask-native-recheck.log)
 
+The second public IDR reference, image 6001239 from the OME workshop, lists
+154 ROIs. The JSON response contains the dimensions and fill of Mask 1660288
+but no raster bytes, and the documented render URL returns HTTP 403. The
+Clermont Auvergne example lists 2,212 ROIs for image 327158. All shapes on the
+first sampled page are polygons. These checks required neither a build nor
+a data download. Reuse the existing native CLI for the next reference that
+exposes both raster metadata and the render.
+[OME workshop reference](https://downloads.openmicroscopy.org/presentations/2022/I2K/I2K_2022_FAIR_vision_IDR_NGFF_workshop.pdf) ·
+[Clermont dataset reference](https://www.bio-protocol.org/en/bpdetail?id=5878&pos=b&type=0)
+
 ## Verified locally - report exact times on selected raw crop channels
 
 Raw TIFF and OME-Zarr crop reports bind complete selected acquisition times
