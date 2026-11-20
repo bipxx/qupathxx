@@ -8,7 +8,31 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
-## In progress - deliver saved expression matrices as Loom 3
+## Verified locally - stage the native Loom 3 writer and host
+
+The Windows x64 ZIP contains 148 admitted files, including the writer,
+matching CLI, exact host source delta and static build inputs. SHA-256 is
+`1bd68878a96f82b9cf197928b80278c70757f3b5452cfe6deb6d73b41bb2b77c`.
+The relocated ZIP and the SDK-free rebuild each passed all 19 saved-project
+checks. A same-project comparison verified identical HDF5 attributes and
+dataset bits across both writer builds. The initial byte comparison exposed
+HDF5-generated object timestamps, so the receipt records the distinct file
+bytes and exact decoded content. Selective removal deleted 145 package
+files and preserved all 15 protected files, including shared DLLs, projects,
+owned QMX files and Loom exports.
+
+The host binary and source overlay are identical to the prior H5AD handoff,
+so its offline host configuration receipt applies. No host rebuild was
+needed. Select the next eligible workflow from the catalogue.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/loom-writer/handoff/qupathxx-loom-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/loom-writer/handoff/relocated/replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/loom-writer/handoff/rebuilt-replay.json) ·
+[Same-project comparison](../build/gui-aggregation/catalogue-closure/loom-writer/handoff/same-project.json) ·
+[Host reuse](../build/gui-aggregation/catalogue-closure/loom-writer/handoff/host-reuse.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/loom-writer/handoff/removal/receipt.json)
+
+## Verified locally - export saved expression matrices as Loom 3
 
 The X03 Loom writer closes the reverse path for the existing M05 reader.
 Reuse the saved-project matrix-writer ABI, native validation and atomic
@@ -29,8 +53,7 @@ The first compile warned about the fill type in the UInt8 layer. Giving the
 fill its exact type reused the writer cache. The repository venv had no pip
 module and the system pip launcher failed. The isolated oracle installation
 used uv and replayed the exact retained Loom validator source. No host rebuild
-was needed. Next, stage the optional Windows writer package with exact source,
-notices, isolated rebuild and selective removal.
+was needed. The matching Windows package has its own receipt above.
 [Writer and round-trip receipt](../build/gui-aggregation/catalogue-closure/loom-writer/check-01.json)
 
 ## Verified locally - stage the native AnnData H5AD writer and host
