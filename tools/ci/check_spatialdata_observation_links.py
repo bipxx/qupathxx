@@ -9,6 +9,7 @@ import subprocess
 
 from anndata.io import write_elem
 import numpy as np
+import pandas as pd
 import zarr
 
 
@@ -47,6 +48,19 @@ def main():
         write_elem(group["obs"], "instance", np.array(ids, dtype=dtype))
         assert run(label, table) == [dict(row, instance=str(instance))
                                      for row, instance in zip(expected, ids, strict=True)]
+        table, group = clone(f"categorical-{label}")
+        write_elem(group["obs"], "instance", pd.Categorical(np.array(ids, dtype=dtype), ordered=True))
+        assert run(f"categorical-{label}", table) == [dict(row, instance=str(instance))
+                                                    for row, instance in zip(expected, ids, strict=True)]
+
+    codes = group["obs/instance/codes"]
+    first_code = int(codes[0])
+    for label, code, reason in (("missing-instance-code", -1, "missing or negative"),
+                                ("negative-instance-code", -2, "missing or negative"),
+                                ("outside-instance-code", 3, "outside its categories")):
+        codes[0] = code
+        run(label, table, refusal=reason)
+    codes[0] = first_code
 
     table, group = clone("single-region")
     group.attrs["region"] = "outer"
@@ -76,7 +90,7 @@ def main():
     table, group = clone("fractional-instance")
     write_elem(group["obs"], "instance", np.array([1.5, 2., 3.]))
     run("fractional-instance", table, refusal="require one-dimensional integer arrays")
-    print("11 native SpatialData link checks passed")
+    print("16 native SpatialData link checks passed")
 
 
 if __name__ == "__main__":

@@ -52,7 +52,7 @@ arbitrary object decoders remain outside this profile.
 ## Optional Zarr 3 build
 
 Supply `QUPATHXX_ANNDATA_ZARR_ZSTD_ARCHIVE` with the source-locked Zstandard
-1.5.7 archive to build provider 1.7.0 with contract `anndata-zarr-typed/2`.
+1.5.7 archive to build provider 1.8.0 with contract `anndata-zarr-typed/2`.
 Pass `zarr.json` as the primary key and select the physical table directory.
 The same matrix and axis options apply. The old `.zattrs` route remains
 available. Building without the archive keeps the Zarr 2-only product.
@@ -103,7 +103,8 @@ positions-based matrix import uses the AnnData indices.
 
 With `"spatialdata_links": true`, the optional ABI4 link callback reads
 SpatialData table 0.2 categorical region names and signed or unsigned integer
-instance IDs in observation order. It checks both metadata representations,
+instance IDs in observation order. Instance IDs can use a plain integer array
+or a categorical integer dictionary. It checks both metadata representations,
 encoded column membership, shape and category codes. The native host keeps
 region and instance separate from the original AnnData observation ID.
 

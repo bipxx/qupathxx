@@ -26,6 +26,7 @@ def main():
     for name in ("cli", "manifest", "output"):
         parser.add_argument(name, type=lambda value: Path(value).resolve())
     parser.add_argument("--identical-shapes", action="store_true")
+    parser.add_argument("--categorical-instances", action="store_true")
     parser.add_argument("--verify-region-provenance", action="store_true")
     args = parser.parse_args()
     root = args.output
@@ -59,6 +60,8 @@ def main():
     instance_ids = [adjacent_id, shared_id, shared_id]
     obs = pd.DataFrame({"region": pd.Categorical(region_names, categories=["inner", "outer"]),
                         "instance": np.array(instance_ids, dtype="uint64")}, index=row_ids)
+    if args.categorical_instances:
+        obs["instance"] = pd.Categorical(obs["instance"], categories=np.array([shared_id, adjacent_id], dtype="uint64"), ordered=True)
     counts = np.array([[1, 0], [3, 5], [7, 2**53 + 3]], dtype="uint64")
     var = pd.DataFrame(index=pd.Index(["gene-1", "gene-2"], dtype=object))
     table = TableModel.parse(AnnData(counts, obs=obs, var=var), region=["outer", "inner"],
@@ -74,7 +77,13 @@ def main():
     assert actual.obs_names.tolist() == row_ids.tolist()
     assert actual.obs["region"].tolist() == region_names
     assert actual.obs["region"].cat.categories.tolist() == ["inner", "outer"]
-    assert actual.obs["instance"].tolist() == instance_ids and actual.obs["instance"].dtype == np.dtype("uint64")
+    assert actual.obs["instance"].tolist() == instance_ids
+    if args.categorical_instances:
+        assert actual.obs["instance"].cat.categories.dtype == np.dtype("uint64")
+        physical = json.loads((store / "tables/expr/obs/instance/zarr.json").read_bytes())
+        assert physical["attributes"]["encoding-type"] == "categorical"
+    else:
+        assert actual.obs["instance"].dtype == np.dtype("uint64")
     assert actual.var_names.tolist() == var.index.tolist()
     assert actual.X.dtype == counts.dtype
     np.testing.assert_array_equal(actual.X, counts)

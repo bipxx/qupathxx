@@ -369,6 +369,23 @@ Only the optional module relinked. Its local SHA-256 is
 [Zarr 2 categorical replay](../build/geo-shapes-producer/categorical-ann-replay-02/categorical-labels-v2.log) ·
 [Zarr 3 categorical replay](../build/geo-shapes-producer/categorical-ann-replay-02/categorical-labels-v3.log)
 
+## Verified locally - join SpatialData categorical integer instance IDs
+
+SpatialData 0.8.0 rejected pandas nullable UInt64 instances during model
+validation. Its categorical UInt64 table passed producer validation and the
+frozen 1.7.0 provider refused it. Version 1.8.0 looks up exact signed or
+unsigned dictionary values and passes them through the existing link ABI.
+Missing, negative and out-of-range codes refuse before publication.
+
+All 16 link checks, 18 resaved-project checks and 35 matrix regressions
+passed on the Python-disabled Windows host. The link probe recovered both
+64-bit integer extremes. The saved project reopened with exact counts and
+distinct polygon IDs even though the two named shape elements were byte-identical.
+The only rebuilt binary was the optional module. Its local SHA-256 is
+`501da70b7928f4d724a33caf495cec8b2963e56f9a429b4cc8fd6922c16370f5`.
+[Frozen provider refusal](../build/geo-shapes-producer/categorical-instance-frozen-refusal.log) ·
+[Offline project replay](../build/geo-shapes-producer/categorical-instance-project-replay/offline-page-0.log)
+
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 
 Stack writer 1.3.0 copies an aligned level-zero crop across selected stored

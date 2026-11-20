@@ -93,9 +93,17 @@ def main():
     clone = root / "invalid.zarr"
     shutil.copytree(store, clone)
     link = zarr.open_group(clone / "tables/expr", mode="r+")["obs/instance"]
-    link[0] = int(expected[2]["instance"])
-    attach("duplicate", paired=clone, refusal="Duplicate SpatialData region and instance link")
-    link[0] = 12345
+    if isinstance(link, zarr.Group):
+        codes = link["codes"]
+        first_category = int(codes[0])
+        codes[0] = codes[2]
+        attach("duplicate", paired=clone, refusal="Duplicate SpatialData region and instance link")
+        codes[0] = first_category
+        link["categories"][first_category] = 12345
+    else:
+        link[0] = int(expected[2]["instance"])
+        attach("duplicate", paired=clone, refusal="Duplicate SpatialData region and instance link")
+        link[0] = 12345
     attach("wrong-instance", paired=clone, refusal="no saved polygon in region")
 
     outer = store / "shapes/outer"

@@ -200,7 +200,20 @@ struct StringColumn {
 constexpr std::size_t max_regions = 4096;
 struct LinkColumns {
   std::vector<std::string> regions;
-  std::unique_ptr<zarr::Array> codes, instances;
+  std::unique_ptr<zarr::Array> codes, instances, instance_codes;
+  zarr::Array &instance_axis() const { return instance_codes ? *instance_codes : *instances; }
+  void clear_cache() {
+    codes->clear_cache(); instances->clear_cache();
+    if (instance_codes) instance_codes->clear_cache();
+  }
+  zarr::Number instance(std::uint64_t index, qpx_reader_cancel_v1 cancel) {
+    if (!instance_codes) return instances->number(index, cancel);
+    const auto code = instance_codes->number(index, cancel);
+    valid(code.kind == zarr::Kind::Unsigned || code.i >= 0, "SpatialData categorical instance code is missing or negative");
+    const auto ordinal = zarr::index(code);
+    valid(ordinal < instances->shape[0], "SpatialData categorical instance code is outside its categories");
+    return instances->number(ordinal, cancel);
+  }
 };
 #endif
 struct Data {
@@ -232,7 +245,7 @@ struct Data {
           "AnnData matrix exceeds selected axis limits");
 #ifdef QPX_ANNDATA_ZARR3
     if (links)
-      valid(links->codes->shape[0] == observation_count && links->instances->shape[0] == observation_count,
+      valid(links->codes->shape[0] == observation_count && links->instance_axis().shape[0] == observation_count,
             "SpatialData linked column lengths differ from the observation axis");
 #endif
     if (!selected.names.empty()) {
@@ -423,13 +436,29 @@ struct Data {
     group(store, region, cancel);
     encoding(store, region, "categorical", "0.2.0", cancel);
     encoding(store, region + "/codes", "array", "0.2.0", cancel);
-    encoding(store, instance, "array", "0.2.0", cancel);
+    const auto categorical = store.attributes(instance, cancel, [&](const json::Tree &tree, const json::Node &root) {
+      const auto type = json::string(tree.get(root, "encoding-type"));
+      valid(json::string(tree.get(root, "encoding-version")) == "0.2.0" &&
+                (type == "array" || type == "categorical"), "Unsupported SpatialData instance encoding");
+      if (type == "categorical")
+        valid(tree.get(root, "ordered").kind == json::Kind::Boolean, "SpatialData categorical instances require a boolean ordered field");
+      return type == "categorical";
+    });
     links = std::make_unique<LinkColumns>();
     links->codes = std::make_unique<zarr::Array>(store, region + "/codes", cancel);
-    links->instances = std::make_unique<zarr::Array>(store, instance, cancel);
-    for (const auto* row : {links->codes.get(), links->instances.get()})
-      valid(row->rank == 1 && (row->kind == zarr::Kind::Signed || row->kind == zarr::Kind::Unsigned),
-            "SpatialData link columns require one-dimensional integer arrays");
+    if (categorical) {
+      group(store, instance, cancel);
+      encoding(store, instance + "/codes", "array", "0.2.0", cancel);
+      encoding(store, instance + "/categories", "array", "0.2.0", cancel);
+      links->instance_codes = std::make_unique<zarr::Array>(store, instance + "/codes", cancel);
+    }
+    links->instances = std::make_unique<zarr::Array>(store, categorical ? instance + "/categories" : instance, cancel);
+    if (categorical)
+      valid(links->instances->shape[0] <= maximum_axis, "SpatialData categorical instance dictionary exceeds axis limits");
+    for (const auto* row : {links->codes.get(), links->instances.get(), links->instance_codes.get()})
+      if (row)
+        valid(row->rank == 1 && (row->kind == zarr::Kind::Signed || row->kind == zarr::Kind::Unsigned),
+              "SpatialData link columns require one-dimensional integer arrays");
     auto categories = string_array(region + "/categories", cancel);
     valid(categories->size() && categories->size() <= declared.size(), "SpatialData region category count exceeds declarations");
     links->regions.reserve(std::size_t(categories->size()));
@@ -653,7 +682,7 @@ qpx_reader_status_v1 QPX_FORMAT_CALL link_page(void *value, const qpx_matrix_val
     auto &links = *data.links;
     struct Clear {
       LinkColumns &links;
-      ~Clear() { links.codes->clear_cache(); links.instances->clear_cache(); }
+      ~Clear() { links.clear_cache(); }
     } clear{links};
     std::array<qpx_matrix_link_v1, QPX_MATRIX_LINK_PAGE_V1> rows{};
     std::array<std::string_view, QPX_MATRIX_LINK_PAGE_V1> names{};
@@ -663,7 +692,7 @@ qpx_reader_status_v1 QPX_FORMAT_CALL link_page(void *value, const qpx_matrix_val
       const auto index = request->first + i;
       const auto code = zarr::index(links.codes->number(index, cancel));
       valid(code < links.regions.size(), "SpatialData categorical region code is outside its categories");
-      const auto instance = links.instances->number(index, cancel);
+      const auto instance = links.instance(index, cancel);
       const auto type = instance.kind == zarr::Kind::Unsigned ? QPX_MATRIX_LINK_UNSIGNED_V1 : QPX_MATRIX_LINK_SIGNED_V1;
       const auto bits = instance.kind == zarr::Kind::Unsigned ? instance.u : std::uint64_t(instance.i);
       names[i] = links.regions[std::size_t(code)];
