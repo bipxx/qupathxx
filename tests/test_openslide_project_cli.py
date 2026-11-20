@@ -1,4 +1,4 @@
-"""Opt-in native project CLI regressions using pinned OpenSlide fixtures."""
+"""Opt-in native whole-slide project CLI regressions."""
 
 import hashlib
 import json
@@ -260,3 +260,60 @@ def test_vmu_project_ngr_companions(tmp_path):
     check_crop(recovered, slide_crop, 0, "slide-after.pam")
     check_crop(recovered, map_crop, 2048, "map-after.pam")
     assert verified.read_bytes() == original
+
+
+def test_configured_dicom_provider_is_used_automatically(tmp_path):
+    fixture = os.environ.get("QUPATHXX_TEST_DICOM_WSI_SERIES")
+    manifest = os.environ.get("QUPATHXX_TEST_DICOM_WSI_MANIFEST")
+    importer = os.environ.get("QUPATHXX_TEST_FORMAT_IMPORT")
+    region = os.environ.get("QUPATHXX_TEST_TIFF_REGION")
+    if not (fixture and manifest and importer and region):
+        pytest.skip("DICOM WSI source, provider manifest and both native CLI paths are required")
+
+    source = tmp_path / "series"
+    source.mkdir()
+    for member in ("a_part2.dcm", "other_series.dcm", "z_part1.dcm"):
+        shutil.copyfile(Path(fixture) / member, source / member)
+    primary = source / "z_part1.dcm"
+    plugin = ("--reader-plugins", manifest)
+    provider = "org.qupathxx.dicom-wsi"
+    fallback = tmp_path / "without-plugin.qpx"
+    assert report(importer, "project-create", primary, fallback)["reader"] == "openslide"
+    explicit = tmp_path / "explicit-openslide.qpx"
+    assert report(importer, *plugin, "project-create", primary, explicit, "--reader", "openslide")["reader"] == "openslide"
+
+    project = tmp_path / "automatic.qpx"
+    created = report(importer, *plugin, "project-create", primary, project)
+    assert created["reader"] == provider
+    image_id = created["image_id"]
+    verified = report(importer, *plugin, "project-review-source", project, image_id, primary)
+    assert verified["scope"] == "compound_files"
+    assert [Path(member["path"]).name for member in verified["companions"]] == ["a_part2.dcm"]
+
+    crop = (13, 4, 0, 12, 6)
+    automatic, direct, old = (tmp_path / name for name in ("automatic.pam", "direct.pam", "old.pam"))
+    saved_receipt = report(region, *plugin, "--project-region", project, image_id, *crop, automatic, "--receipt")
+    result = run(region, *plugin, primary, *crop, direct)
+    assert result.returncode == 0, result.stderr
+    old_receipt = report(region, *plugin, "--project-region", fallback, 1, *crop, old, "--receipt")
+    assert (saved_receipt["reader"], old_receipt["reader"]) == (provider, "openslide")
+    assert automatic.read_bytes() == direct.read_bytes() == old.read_bytes()
+
+    original = project.read_bytes()
+    companion = source / "a_part2.dcm"
+    moved = companion.rename(tmp_path / "old-companion.dcm")
+    shutil.copyfile(moved, companion)
+    refused = tmp_path / "refused.pam"
+    result = run(region, *plugin, "--project-region", project, image_id, *crop, refused, "--receipt")
+    assert result.returncode == 1 and "source files changed" in result.stderr, result.stderr
+    assert not refused.exists()
+    changed = report(importer, *plugin, "project-review-source", project, image_id, primary)
+    assert changed["primary_sha256"] == verified["primary_sha256"]
+    assert changed["comparison"] == "changed_dependencies" and changed["requires_acceptance"]
+    adopted = tmp_path / "adopted.qpx"
+    report(importer, *plugin, "project-adopt-source", project, image_id, primary,
+           changed["review_sha256"], adopted, "--accept-changed")
+    recovered = tmp_path / "recovered.pam"
+    report(region, *plugin, "--project-region", adopted, image_id, *crop, recovered, "--receipt")
+    assert recovered.read_bytes() == automatic.read_bytes()
+    assert project.read_bytes() == original

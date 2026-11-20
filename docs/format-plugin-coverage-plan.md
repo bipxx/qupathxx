@@ -361,6 +361,10 @@ same-directory companions. The [authored Hamamatsu VMU RGB profile](current-task
 verifies exact 8-bit display at both NGR levels and refuses a replaced map until
 source adoption. Other layouts need their own qualification evidence.
 
+For W02, [automatic `.dcm` project and region selection](current-task.md#verified-locally---use-the-configured-dicom-provider-for-automatic-project-links)
+now uses the admitted optional provider when configured. Existing saved links
+retain their recorded reader.
+
 Candidate discovery must use current primary sources: QuPath's
 [format guide](https://qupath.readthedocs.io/en/stable/docs/intro/formats.html)
 describes a useful reference, not our acceptance target. An older claim that no

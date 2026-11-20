@@ -2,7 +2,9 @@
 
 `org.qupathxx.dicom-wsi` uses the Windows x64 OpenSlide 4.0.1.2 SDK for
 pyramid display and the existing ABI1 file-set extension for source tracking.
-Select it explicitly for DICOM WSI projects that should guard their companions.
+Current hosts select it automatically for `.dcm` project and region opens when
+its manifest is configured and the provider is admitted. Use the explicit
+reader ID for earlier hosts and other filename suffixes.
 The provider reports straight RGBA8 display and physical XY calibration.
 Raw samples are unavailable.
 

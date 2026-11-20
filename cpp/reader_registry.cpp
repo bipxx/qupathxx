@@ -122,6 +122,9 @@ ReaderSelection select_reader(const std::string& path,const std::string& request
             id=ext==".zarr"?"ome-zarr":ext==".ppm"?"ppm":tiff_path?"tiff":"openslide";
         } else if(policy==ReaderPolicy::QuPathImport) {
             id=tiff_path?"tiff":ext==".ppm"?"ppm":"openslide";
+        } else if(ext==".dcm" && (policy==ReaderPolicy::Project || policy==ReaderPolicy::RegionCli) &&
+                  valid_reader_request("org.qupathxx.dicom-wsi")) {
+            id="org.qupathxx.dicom-wsi";
         } else {
             id=policy==ReaderPolicy::Project && ext==".zarr"?"ome-zarr":ext==".ppm"?"ppm":
                 features.tiff && ome_tiff?"tiff":"openslide";

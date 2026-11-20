@@ -8,6 +8,24 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - use the configured DICOM provider for automatic project links
+
+Automatic `.dcm` project creation previously selected primary-only OpenSlide
+with the admitted DICOM WSI plugin configured. Automatic project and region
+routes now use that provider when loaded. The two-instance fixture records the
+actual companion, excludes the unrelated series and reproduces the exact
+12 × 6 crop. Replacing the companion with a byte-identical copy blocks the
+saved project before export. Explicit review and adoption restore replay.
+Explicit OpenSlide requests and previously saved OpenSlide links still open
+with their original selection, as does automatic opening without the provider.
+
+One cached build passed all five WSI CLI checks and the native registry suite
+without retries. The test used the previously admitted plugin and OpenSlide
+DLL hashes. Carry the automatic selection check into the next Windows handoff.
+[Baseline](../build/dicom-default-project/baseline-review.log) ·
+[CLI cases](../build/dicom-default-project/replay-01.log) ·
+[Native registry](../build/dicom-default-project/registry.log)
+
 ## Verified locally - bind Hamamatsu VMU NGR companions to project verification
 
 The native reader opened an authored two-level Hamamatsu VMU slide but
