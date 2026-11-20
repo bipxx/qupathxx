@@ -33,10 +33,12 @@ only regular timestamp selections.
 
 Stack writer 1.3.0 uses ABI7 to copy stored levels from native TIFF and
 OME-Zarr images. The host accepts NGFF 0.5 and NGFF 0.4 pyramids whose stored
-levels match the pixel-center lattice. NGFF 0.4 can have a nonzero XY origin
-with zero origins on the other axes. The `source_grid` entry in crop provenance
-records the OME-Zarr 0.4 source array indices, axis units and effective scale
-and translation. `--pyramid-levels N` selects a prefix starting at level zero.
+levels match the pixel-center lattice. The `source_grid` entry in crop provenance
+records the OME-Zarr 0.4 source array indices, axis units, effective scale and
+translation. Calibrated Z origin is recorded in the provenance, and a translated
+calibrated time axis is written as explicit timestamps when the writer supports
+them. Saved project axis overrides take precedence. `--pyramid-levels N`
+selects a prefix starting at level zero.
 The default is one level. Crop coordinates and dimensions refer to level zero.
 Each crop origin and interior extent must align with every selected integer
 scale. At an image edge the writer copies the partial final cell when the

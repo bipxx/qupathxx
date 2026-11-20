@@ -2,10 +2,13 @@
 """Check exact TCZYX crop order, calibration and saved-project reopen."""
 
 import argparse
+from contextlib import closing
 from hashlib import sha256
 import json
 from pathlib import Path
 import shutil
+import sqlite3
+import struct
 import subprocess
 
 from check_ome_zarr_writer import sha
@@ -249,11 +252,58 @@ def main():
         assert (source_grid["level_x"], source_grid["level_y"]) == (4, 8)
         time_shifted = root / "time-shifted-ngff04.zarr"
         shutil.copytree(bad, time_shifted)
-        for dataset in source_attrs["multiscales"][0]["datasets"]:
-            dataset["coordinateTransformations"][1]["translation"][0] = 1
+        scene = source_attrs["multiscales"][0]
+        scene["axes"][0]["unit"] = "millisecond"
+        scene["axes"][2]["unit"] = "nanometer"
+        for dataset in scene["datasets"]:
+            transforms = dataset["coordinateTransformations"]
+            transforms[0]["scale"][0] = 2000
+            transforms[0]["scale"][2] = 3000
+            transforms[1]["translation"][0] = 1250
+            transforms[1]["translation"][2] = -2500
         (time_shifted / ".zattrs").write_text(json.dumps(source_attrs), encoding="utf8")
-        run("pyramid-ngff04-time-origin", *write, "--reader", "ome-zarr", "--raw", time_shifted, refused, *selection, *crop,
-            expected="zero non-XY origins")
+        nonspatial = root / "translated-time-crop.ome.zarr"
+        run("pyramid-ngff04-time-origin", *write, "--reader", "ome-zarr", "--raw", time_shifted,
+            nonspatial, *selection, *crop)
+        nonspatial_group = zarr.open_group(nonspatial, mode="r")
+        times = [1.25, 3.25]
+        assert nonspatial_group.attrs["qpx_time_coordinates"]["seconds"] == times
+        provenance = json.loads(nonspatial_group.attrs["qpx_raw_region"])
+        assert provenance["source_z_origin_um"] == -2.5 and provenance["source_time_origin_seconds"] == 1.25
+        assert provenance["source_grid"]["translation"] == [1250, 0, -2500, 12.5, -3.25]
+        for i in range(3):
+            np.testing.assert_array_equal(nonspatial_group[str(i)][:], group[str(i)][:])
+        time_reopen = root / "translated-time.qpx"
+        run("pyramid-ngff04-time-link", project_cli, *read, "project-create", nonspatial, time_reopen, "--reader", READER)
+        for index, time in enumerate(times):
+            observed = run(f"pyramid-ngff04-time-{index}", cli, *read, "--raw-project", time_reopen, 1,
+                           root / f"time-{index}.npy", "--time", index, "--width", 1, "--height", 1)
+            assert observed["acquisition_timepoint_seconds"] == time
+
+        override = root / "translated-time-override.qpx"
+        run("pyramid-ngff04-time-override-link", project_cli, "project-create", time_shifted, override,
+            "--reader", "ome-zarr")
+        payload = b"QAC\x01\x01" + struct.pack("<dQ2d", 4., 2, 7., 9.)
+        with closing(sqlite3.connect(override)) as db:
+            image, = db.execute("SELECT id FROM images").fetchone()
+            db.execute("INSERT INTO image_axis_calibration VALUES (?,?)",
+                       (image, payload + sha256(payload).hexdigest().encode("ascii")))
+            db.commit()
+        overridden = root / "overridden-time-crop.ome.zarr"
+        run("pyramid-ngff04-time-override", *write, "--raw-project", override, 1, overridden, *selection, *crop)
+        overridden_group = zarr.open_group(overridden, mode="r")
+        assert overridden_group.attrs["qpx_time_coordinates"]["seconds"] == [7., 9.]
+        overridden_provenance = json.loads(overridden_group.attrs["qpx_raw_region"])
+        assert overridden_provenance["source_z_origin_um"] == 0 and overridden_provenance["source_time_origin_seconds"] == 7
+        assert overridden_provenance["source_grid"] == provenance["source_grid"]
+
+        collapsed = root / "collapsed-time-ngff04.zarr"
+        shutil.copytree(time_shifted, collapsed)
+        for dataset in scene["datasets"]:
+            dataset["coordinateTransformations"][1]["translation"][0] = 1e20
+        (collapsed / ".zattrs").write_text(json.dumps(source_attrs), encoding="utf8")
+        run("pyramid-ngff04-collapsed-time", *write, "--reader", "ome-zarr", "--raw", collapsed,
+            refused, *selection, *crop, expected="translated timestamps cannot be represented")
         run("pyramid-unaligned", *write, "--raw", pyramid_source, refused, *selection, *crop[2:], "--x", 1,
             expected="Pyramid crop must align")
         run("pyramid-budget", *write, "--raw-project", source_project, 1, refused, *selection, *crop,

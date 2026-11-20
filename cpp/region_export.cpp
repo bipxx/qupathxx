@@ -326,13 +326,6 @@ PyramidLevels export_pyramid_levels(const RawImageMetadata& metadata,const RawRe
     if(count>metadata.levels.size())throw std::invalid_argument("Requested pyramid levels exceed the source");
     if(crop.x<0 || crop.y<0 || crop.width>metadata.width-crop.x || crop.height>metadata.height-crop.y)
         throw std::invalid_argument("Pyramid crop exceeds the source lattice");
-    if(native_zarr) {
-        const auto& origin=native_zarr->levels().front().translation;
-        const auto& axes=native_zarr->axes();
-        for(std::size_t axis=0;axis<axes.size();++axis)
-            if(axes[axis]!="x" && axes[axis]!="y" && origin[axis]!=0)
-                throw std::invalid_argument("OME-Zarr 0.4 pyramid export requires zero non-XY origins");
-    }
     for(std::uint32_t index=1;index<count;++index) {
         const auto& source=metadata.levels[index];
         const auto scale=source.downsample;
@@ -377,24 +370,52 @@ Json source_grid_json(const RawRegionExportGrid& grid) {
 struct StackAxes {
     double pitch_z=0,time_interval=0;
     std::optional<double> origin_z,origin_time;
-    const double* timepoints_seconds=nullptr;
+    std::vector<double> timepoints_seconds;
+    const double* timestamps() const {return timepoints_seconds.empty()?nullptr:timepoints_seconds.data();}
 };
 
+double source_axis_offset(const std::optional<RawRegionExportGrid>& grid,const char* axis) {
+    if(!grid)return 0;
+    const auto found=std::find(grid->axes.begin(),grid->axes.end(),axis);
+    if(found==grid->axes.end())return 0;
+    const auto index=std::size_t(found-grid->axes.begin());
+    const auto translation=grid->translation[index];
+    if(translation==0 || grid->units[index].empty())return 0;
+    const auto result=translation*detail::ome_zarr_axis_unit_factor(grid->units[index],axis[0]=='t');
+    if(!std::isfinite(result) || result==0)throw std::invalid_argument("OME-Zarr physical axis translation is outside binary64 range");
+    return result;
+}
+
 StackAxes stack_axes(const RawImageMetadata& meta,const RawRegionRequest& request,std::uint32_t time_count,
-                     const ImageAxisCalibration* calibration,bool explicit_time) {
+                     const ImageAxisCalibration* calibration,const std::optional<RawRegionExportGrid>& grid,
+                     bool explicit_time,const std::atomic<bool>* cancelled) {
     const auto z=calibration?calibration->z_spacing_um():meta.z_spacing_um;
     StackAxes result;
     result.pitch_z=z.value_or(0);
-    if(z)result.origin_z=*z*request.z;
+    if(z)result.origin_z=*z*request.z+(calibration?0:source_axis_offset(grid,"z"));
     const auto& times=calibration?calibration->timepoints_seconds():meta.timepoints_seconds;
     if(!calibration && times.empty()) {
         result.time_interval=meta.time_interval_seconds.value_or(0);
-        if(meta.time_interval_seconds)result.origin_time=*meta.time_interval_seconds*request.t;
+        if(meta.time_interval_seconds) {
+            const auto offset=source_axis_offset(grid,"t");
+            result.origin_time=result.time_interval*request.t+offset;
+            if(offset!=0 && explicit_time) {
+                result.timepoints_seconds.reserve(time_count);
+                for(std::uint32_t at=0;at<time_count;++at) {
+                    if((at&4095)==0)workflow_checkpoint(cancelled);
+                    const auto time=result.time_interval*(request.t+at)+offset;
+                    if(!std::isfinite(time) || (at && time<=result.timepoints_seconds.back()))
+                        throw std::invalid_argument("OME-Zarr translated timestamps cannot be represented in source order");
+                    result.timepoints_seconds.push_back(time);
+                }
+                result.time_interval=0;
+            }
+        }
     } else if(!times.empty()) {
         if(request.t>=times.size() || time_count>times.size()-request.t)
             throw std::invalid_argument("Stack time selection requires complete saved timestamps");
         result.origin_time=times[request.t];
-        if(explicit_time)result.timepoints_seconds=times.data()+request.t;
+        if(explicit_time)result.timepoints_seconds.assign(times.begin()+request.t,times.begin()+request.t+time_count);
         else if(time_count>1) {
             result.time_interval=times[request.t+1]-*result.origin_time;
             if(!std::isfinite(result.time_interval) || result.time_interval<=0)
@@ -587,12 +608,12 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
                     const qpx_image_stack_request_v3 stack_request{sizeof(stack_request),0,report.z_count,report.time_count,
                         axes.pitch_z,axes.time_interval,store,writer.info.abi==QPX_IMAGE_WRITER_ABI_V7?nullptr:ImageWriterOutput::stack_samples};
                     if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V7) {
-                        const qpx_image_timed_directory_request_v6 timed{sizeof(timed),0,stack_request,axes.timepoints_seconds};
+                        const qpx_image_timed_directory_request_v6 timed{sizeof(timed),0,stack_request,axes.timestamps()};
                         const qpx_image_pyramid_request_v7 pyramid{sizeof(pyramid),std::uint32_t(levels.size()),timed,
                             levels.data(),ImageWriterOutput::pyramid_samples};
                         status=writer.image_pyramid.encode(&pyramid,&error);
                     } else if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V6) {
-                        const qpx_image_timed_directory_request_v6 timed{sizeof(timed),0,stack_request,axes.timepoints_seconds};
+                        const qpx_image_timed_directory_request_v6 timed{sizeof(timed),0,stack_request,axes.timestamps()};
                         status=writer.image_timed_directory.encode(&timed,&error);
                     } else status=writer.image_stack.encode(&stack_request,&error);
                 } else status=writer.image_directory.encode(&store,&error);
@@ -600,12 +621,12 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
                 const qpx_image_file_stack_request_v4 stack_request{sizeof(stack_request),0,report.z_count,report.time_count,
                     axes.pitch_z,axes.time_interval,request,writer.info.abi==QPX_IMAGE_WRITER_ABI_V8?nullptr:ImageWriterOutput::stack_samples};
                 if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V8) {
-                    const qpx_image_timed_stack_request_v5 timed{sizeof(timed),0,stack_request,axes.timepoints_seconds};
+                    const qpx_image_timed_stack_request_v5 timed{sizeof(timed),0,stack_request,axes.timestamps()};
                     const qpx_image_file_pyramid_request_v8 pyramid{sizeof(pyramid),std::uint32_t(levels.size()),timed,
                         levels.data(),ImageWriterOutput::pyramid_samples};
                     status=writer.image_file_pyramid.encode(&pyramid,&error);
                 } else if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V5) {
-                    const qpx_image_timed_stack_request_v5 timed{sizeof(timed),0,stack_request,axes.timepoints_seconds};
+                    const qpx_image_timed_stack_request_v5 timed{sizeof(timed),0,stack_request,axes.timestamps()};
                     status=writer.image_timed_stack.encode(&timed,&error);
                 } else status=writer.image_file_stack.encode(&stack_request,&error);
             } else if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V9) {
@@ -763,7 +784,8 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         if(!stack && (options.z_count>1 || options.time_count>1))
             throw std::invalid_argument("Selected image writer supports one Z/time plane");
         if(stack) {
-            axes=stack_axes(*metadata,request,options.time_count,calibration,detail::image_writer_explicit_time_abi(writer->info.abi));
+            axes=stack_axes(*metadata,request,options.time_count,calibration,report.output_grid,
+                            detail::image_writer_explicit_time_abi(writer->info.abi),cancelled);
             report.z_count=options.z_count;
             report.time_count=options.time_count;
             const auto planes=std::size_t(report.z_count)*report.time_count;

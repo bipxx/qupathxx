@@ -56,8 +56,9 @@ The optional OME-Zarr stack writer copies aligned crops
 across stored source pyramid levels. Exact samples and calibrated geometry
 passed independent and native readback. [Pyramid replay](current-task.md#verified-locally---preserve-stored-levels-in-ome-zarr-pyramid-exports)
 The shared host also accepts aligned OME-Zarr 0.4 pyramids for OME-Zarr,
-OME-TIFF and OME-BigTIFF and records the original XY origin in the crop
-provenance. [0.4 replay](current-task.md#verified-locally---preserve-calibrated-ome-zarr-crop-placement)
+OME-TIFF and OME-BigTIFF. The provenance records the original grid and
+calibrated Z origin. Current writers preserve translated time as explicit
+timestamps. [0.4 replay](current-task.md#verified-locally---preserve-translated-ome-zarr-z-and-time-coordinates)
 
 The optional OME-Zarr stack writer preserves complete
 irregular timestamps in the documented QuPathxx attribute. NGFF 0.5 readers

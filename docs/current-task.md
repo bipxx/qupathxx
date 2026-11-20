@@ -11,6 +11,25 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - preserve translated OME-Zarr Z and time coordinates
+
+OME-Zarr 0.4 crop exports retain calibrated acquisition Z origin in provenance
+and write translated time as explicit timestamps with capable writers. Saved
+project calibration takes precedence, while the source grid retains its
+original units and transform. The previous host refused non-XY origins.
+
+All 42 Windows replay checks and the native region-export CTest passed with
+Python disabled. Millisecond and nanometer controls replayed `1.25` and `3.25`
+seconds and recorded a Z origin of `-2.5` µm. Saved overrides, timestamp collapse
+refusal and exact samples at three levels passed. Classic TIFF and BigTIFF
+passed independent per-plane OME-XML checks and native timestamp readback.
+The changed region targets built from the existing cache and reused the
+admitted plugins. Local region CLI SHA-256
+`73f5c5e8ecb279bd93ec9d50a8a4d8505327f32a3f439c4b3642a512ea85dc97`.
+
+[Zarr replay](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/ngff04-zt-origin-final.json) ·
+[TIFF readback](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/ngff04-zt-origin-tiff/ome-tiff-stack-writer-t1.log)
+
 ## Verified locally - preserve calibrated OME-Zarr crop placement
 
 The host now admits nonzero XY origins on OME-Zarr 0.4 pyramids with exact

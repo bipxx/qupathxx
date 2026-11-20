@@ -19,6 +19,22 @@ using ZarrJson=nlohmann::json;
 std::shared_ptr<const OmeZarrSource> capture_native_ome_zarr_source(const ImageServer&);
 RawPixelBuffer read_native_ome_zarr_level(const ImageServer&,const RawRegionRequest&,const std::atomic<bool>*);
 void zarr_require(bool,const std::string&);
+inline double ome_zarr_axis_unit_factor(const std::string& unit,bool time) {
+    if(time) {
+        if(unit=="second")return 1;
+        if(unit=="millisecond")return .001;
+        if(unit=="microsecond")return .000001;
+        if(unit=="minute")return 60;
+        if(unit=="hour")return 3600;
+    } else {
+        if(unit=="micrometer")return 1;
+        if(unit=="nanometer")return .001;
+        if(unit=="millimeter")return 1000;
+        if(unit=="centimeter")return 10000;
+        if(unit=="meter")return 1000000;
+    }
+    throw std::invalid_argument("OME-Zarr: unsupported declared axis unit: "+unit);
+}
 bool ngff05_path(const std::string&);
 enum class NgffLayout { v04, v05 };
 class ZarrStore {

@@ -152,11 +152,6 @@ void transforms(const J& j,std::vector<double>& scale,std::vector<double>& offse
         for(std::size_t a=0;a<scale.size();++a){zarr_require(values[a].is_number(),"nonnumeric transform");const auto v=values[a].get<double>();zarr_require(std::isfinite(v) && (type!="scale" || v>0),"invalid transform value");if(type=="scale"){scale[a]*=v;offset[a]*=v;}else offset[a]+=v;zarr_require(std::isfinite(scale[a]) && std::isfinite(offset[a]),"transform overflow");}
     }zarr_require(!mandatory || scaled,"dataset scale is required");
 }
-double unit(const std::string& value,bool time){
-    if(time){if(value=="second")return 1;if(value=="millisecond")return .001;if(value=="microsecond")return .000001;if(value=="minute")return 60;if(value=="hour")return 3600;}
-    else{if(value=="micrometer")return 1;if(value=="nanometer")return .001;if(value=="millimeter")return 1000;if(value=="centimeter")return 10000;if(value=="meter")return 1000000;}
-    throw std::invalid_argument("OME-Zarr: unsupported declared axis unit: "+value);
-}
 SampleType dtype(const std::string& value){
     static const std::map<std::string,SampleType> types{{"u1",SampleType::UInt8},{"u2",SampleType::UInt16},{"u4",SampleType::UInt32},{"u8",SampleType::UInt64},{"i1",SampleType::Int8},{"i2",SampleType::Int16},{"i4",SampleType::Int32},{"i8",SampleType::Int64},{"f4",SampleType::Float32},{"f8",SampleType::Float64}};
     zarr_require(value.size()==3 && (value[0]=='<' || value[0]=='>' || value[0]=='|'),"unsupported scalar dtype");const auto found=types.find(value.substr(1));zarr_require(found!=types.end(),"unsupported scalar dtype");zarr_require(value[0]!='|' || sample_bytes(found->second)==1,"multibyte dtype requires byte order");return found->second;
@@ -480,7 +475,7 @@ ZarrMetadata zarr_metadata(const ZarrStore& store,const std::atomic<bool>* cance
     const auto& axes=m.at("axes");zarr_require(axes.is_array() && axes.size()>=2 && axes.size()<=5,"requires2..5 axes");std::set<std::string> unique;
     for(std::size_t a=0;a<axes.size();++a){const auto& axis=axes[a];const auto name=axis.at("name").get<std::string>(),type=axis.at("type").get<std::string>(),u=axis.value("unit",std::string{});zarr_require(unique.insert(name).second,"duplicate axis");
         int* index=nullptr;if(name=="x")index=&result.x;else if(name=="y")index=&result.y;else if(name=="z")index=&result.z;else if(name=="c")index=&result.c;else if(name=="t")index=&result.t;zarr_require(index,"unsupported axis name");*index=int(a);
-        zarr_require(type==(name=="t"?"time":name=="c"?"channel":"space"),"axis type/name differ");if(!u.empty())unit(u,name=="t");zarr_require(name!="c" || u.empty(),"channel units unsupported");result.axes.push_back(name);result.units.push_back(u);result.raw.dimension_order+=char(std::toupper(name[0]));
+        zarr_require(type==(name=="t"?"time":name=="c"?"channel":"space"),"axis type/name differ");if(!u.empty())ome_zarr_axis_unit_factor(u,name=="t");zarr_require(name!="c" || u.empty(),"channel units unsupported");result.axes.push_back(name);result.units.push_back(u);result.raw.dimension_order+=char(std::toupper(name[0]));
     }
     zarr_require(result.x==int(axes.size())-1 && result.y==result.x-1 && (result.z<0 || result.z==result.y-1) && (result.c<0 || result.c<result.y) && (result.t<0 || result.t==0) && (result.c<0 || result.z<0 || result.c<result.z),"unsupported NGFF axis order");
     const auto& datasets=m.at("datasets");zarr_require(datasets.is_array() && !datasets.empty() && datasets.size()<=32,"requires1..32 pyramid levels");std::set<std::string> paths;
@@ -510,7 +505,7 @@ ZarrMetadata zarr_metadata(const ZarrStore& store,const std::atomic<bool>* cance
             result.raw.width=std::int64_t(l.shape[result.x]);result.raw.height=std::int64_t(l.shape[result.y]);result.raw.sample_type=a.type;
             const auto count=[&](int i){const auto n=i<0?1:l.shape[i];zarr_require(n<=65536,"C/Z/T axis exceeds65536");return std::uint32_t(n);};result.raw.channels=count(result.c);result.raw.z_planes=count(result.z);result.raw.timepoints=count(result.t);
             result.raw.levels.push_back({result.raw.width,result.raw.height,1});
-            const auto calibrated=[&](int i)->std::optional<double>{if(i<0 || result.units[i].empty())return {};const auto v=l.scale[i]*unit(result.units[i],i==result.t);zarr_require(std::isfinite(v) && v>0,"calibration overflow");return v;};
+            const auto calibrated=[&](int i)->std::optional<double>{if(i<0 || result.units[i].empty())return {};const auto v=l.scale[i]*ome_zarr_axis_unit_factor(result.units[i],i==result.t);zarr_require(std::isfinite(v) && v>0,"calibration overflow");return v;};
             result.raw.pixel_width_um=calibrated(result.x);result.raw.pixel_height_um=calibrated(result.y);result.raw.z_spacing_um=calibrated(result.z);result.raw.time_interval_seconds=calibrated(result.t);
         }
         result.levels.push_back(l);result.arrays.push_back(std::move(a));
