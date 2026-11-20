@@ -30,6 +30,15 @@ Hosted validation and publication remain pending for this handoff.
 [Staged archives](../build/native-format-closeout/validation-packet/current-native-tiff-project-install/windows-native-handoff/SHA256SUMS.txt) ·
 [Local install, replay and removal receipt](../build/qpx-host-tiff-report/handoff.json)
 
+The staged CLI also identified entry 2 for a truncated saved-data file and
+for malformed calibration in both assisted exchange schemas. All three
+imports refused with no destination and byte-identical inputs. The comparison
+used native trees matched member by member to the candidate 10 and new
+archives. The GitHub workflow's download patterns select all eight archives
+and the pinned receipt. No rebuild was needed. Candidate 11 can proceed to
+draft staging and hosted dispatch after authorization.
+[Packaged migration and dispatch preflight](../build/candidate11-migration-rswkr2nb/receipt.json)
+
 ## Verified locally - Windows handoff check for TIFF mask and calibration
 
 The handoff verifier has a receipt-gated route for QuPath project import,
