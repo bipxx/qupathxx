@@ -12,6 +12,7 @@ class AtomicExportDirectory {
     std::set<std::filesystem::path> directories_;
     std::vector<std::filesystem::path> files_;
     const std::atomic<bool>* cancelled_;
+    std::size_t limit_;
     std::size_t bytes_=0;
     bool committed_=false;
 
@@ -44,9 +45,8 @@ class AtomicExportDirectory {
     }
 
 public:
-    static constexpr std::size_t byte_limit=512u*1024*1024;
-    AtomicExportDirectory(const std::string& destination,const std::atomic<bool>* cancelled)
-        :destination_(std::filesystem::u8path(export_path(destination))),cancelled_(cancelled) {
+    AtomicExportDirectory(const std::string& destination,std::size_t limit,const std::atomic<bool>* cancelled)
+        :destination_(std::filesystem::u8path(export_path(destination))),cancelled_(cancelled),limit_(limit) {
         export_checkpoint(cancelled_);
         const auto name=destination_.filename().u8string();
         if(name.empty() || name.back()=='.' || name.back()==' ')
@@ -71,7 +71,7 @@ public:
     std::size_t bytes() const noexcept {return bytes_;}
     void member(std::string_view key,const char* data,std::size_t size) {
         export_checkpoint(cancelled_);
-        if(!size || size>1024u*1024 || size>byte_limit-bytes_ || files_.size()>=65534)
+        if(!size || size>1024u*1024 || size>limit_-bytes_ || files_.size()>=65534)
             throw std::length_error("Image directory member exceeds publication limits");
         const auto path=key_path(key);
         const auto output=temporary_/path;

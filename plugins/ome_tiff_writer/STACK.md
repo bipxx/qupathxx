@@ -37,8 +37,8 @@ $writer = (Resolve-Path ./bin/ome-bigtiff-stack-writer-plugins.json).Path
 ```
 
 Native callers set `RawRegionExportOptions::writer_max_bytes` for the same
-file budget. Directory writers use their existing quota. For classic TIFF,
-select the classic provider and its 512 MiB format limit.
+budget. For classic TIFF, select the classic provider and its 512 MiB format
+limit.
 
 ## Corresponding source
 

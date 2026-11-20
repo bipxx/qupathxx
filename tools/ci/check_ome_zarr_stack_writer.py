@@ -2,8 +2,10 @@
 """Check exact TCZYX crop order, calibration and saved-project reopen."""
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
+import shutil
 import subprocess
 
 from check_ome_zarr_writer import sha
@@ -18,6 +20,8 @@ READER = "org.qupathxx.ngff05"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--wide-source", type=lambda path: Path(path).resolve(),
+                        help="Reuse the 1,025-plane compact OME-BigTIFF verifier input")
     for name in ("bin", "writer_manifest", "reader_manifest", "directory_manifest", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
     args = parser.parse_args()
@@ -29,8 +33,8 @@ def main():
     write = (cli, *manifest)
     checks = {}
 
-    def run(label, *command, expected=None):
-        proc = subprocess.run(list(map(str, command)), capture_output=True, encoding="utf8", timeout=60)
+    def run(label, *command, expected=None, timeout=60):
+        proc = subprocess.run(list(map(str, command)), capture_output=True, encoding="utf8", timeout=timeout)
         (root / (label + ".log")).write_text(proc.stdout + proc.stderr, encoding="utf8")
         assert proc.returncode == (2 if expected else 0), (label, proc.returncode, proc.stderr)
         if expected:
@@ -98,9 +102,53 @@ def main():
     run("existing", *write, *saved, out, *crop, "--writer", WRITER, expected="nothing was replaced")
     assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
     assert {path: sha(path) for path in members} == members and {path: sha(path) for path in original} == original
+    wide_result = {}
+    if args.wide_source:
+        assert provider["version"] == "1.1.0"
+        count, height, width = 1025, 2048, 1024
+        budget = ("--writer-max-bytes", 5 * 2**30)
+        wide = root / "wide.ome.zarr"
+        run("default-budget", *write, "--raw", args.wide_source, wide, "--z-count", 129, "--writer", WRITER,
+            expected="exceed the output byte limit")
+        assert not wide.exists() and not list(root.glob("*.qpx-tmp-*"))
+
+        edge = root / "wide-edge.ome.zarr"
+        run("wide-edge", *write, "--raw", args.wide_source, edge, "--z-count", 2,
+            "--width", width, "--height", 513, "--writer", WRITER, *budget)
+        row = np.arange(width, dtype="<u2")
+        edge_array = zarr.open_group(edge, mode="r")["0"]
+        assert edge_array.chunks == (1, 1, 1, 512, width)
+        np.testing.assert_array_equal(edge_array[0, 0, 1], np.broadcast_to(row + 1, (513, width)))
+        last_chunk = np.fromfile(edge / "0/c/0/0/1/1/0", dtype="<u2").reshape(512, width)
+        np.testing.assert_array_equal(last_chunk[0], row + 1)
+        assert not last_chunk[1:].any()
+
+        wide_export = run("wide-export", *write, "--raw", args.wide_source, wide, "--z-count", count,
+                          "--writer", WRITER, *budget, timeout=480)
+        files = [path for path in wide.rglob("*") if path.is_file()]
+        size = sum(path.stat().st_size for path in files)
+        assert size == wide_export["output_bytes"] > 2**32
+        assert len(files) == count * 4 + 2
+        wide_array = zarr.open_group(wide, mode="r")["0"]
+        assert wide_array.shape == (1, 1, count, height, width) and wide_array.chunks == (1, 1, 1, 512, width)
+        digest = sha256()
+        for index in range(count):
+            plane = wide_array[0, 0, index]
+            np.testing.assert_array_equal(plane, np.broadcast_to(row + index, (height, width)))
+            digest.update(plane.tobytes())
+        linked_wide = root / "linked-wide.qpx"
+        run("wide-link", project_cli, *read, "project-create", wide, linked_wide, "--reader", READER, timeout=240)
+        native = root / "native-last.npy"
+        run("wide-native-last", cli, *read, "--raw-project", linked_wide, 1, native, "--z", count - 1,
+            "--x", 7, "--y", 511, "--width", 8, "--height", 3, timeout=240)
+        np.testing.assert_array_equal(np.load(native), np.broadcast_to(row[7:15] + count - 1, (3, 8))[..., None])
+        wide_result = {"bytes": size, "files": len(files), "planes": count, "decoded_sha256": digest.hexdigest(),
+                       "metadata_sha256": [sha(wide / "zarr.json"), sha(wide / "0/zarr.json")]}
+        assert wide.resolve().parent == root.resolve() and not wide.is_symlink()
+        shutil.rmtree(wide)
     entry, = json.loads(args.writer_manifest.read_bytes())["plugins"]
     assert sha(args.writer_manifest.parent / entry["module"]["path"]) == entry["module"]["sha256"]
-    print(json.dumps({"passed": True, "checks": checks, "region_sha256": sha(cli),
+    print(json.dumps({"passed": True, "checks": checks, "wide": wide_result, "region_sha256": sha(cli),
                       "catalog_host_sha256": sha(project_cli), "module_sha256": entry["module"]["sha256"],
                       "reader_manifest_sha256": sha(args.reader_manifest), "zarr_version": zarr.__version__}))
 

@@ -9,7 +9,8 @@ namespace {
 using namespace qpx_binary;
 namespace zip = qpx::detail::stored_zip;
 using Request = qpx_image_writer_request_v1;
-constexpr std::uint64_t maximum_bytes = 512ull * 1024 * 1024;
+constexpr std::uint64_t default_bytes = 512ull * 1024 * 1024;
+constexpr std::uint64_t stack_maximum_bytes = 8ull * 1024 * 1024 * 1024;
 constexpr std::uint64_t page_samples = 8192;
 constexpr std::uint64_t maximum_members = 65534;
 
@@ -178,11 +179,14 @@ void encode_members(const Request* request,MakeOutput make_output,const qpx_imag
             (stack?request->samples==nullptr:request->samples!=nullptr) && request->channel_names &&
             request->channels && request->channels<=64 && request->width && request->width<=UINT32_MAX &&
             request->height && request->height<=UINT32_MAX && request->max_output_bytes &&
-            request->max_output_bytes<=maximum_bytes,"Invalid OME-Zarr writer request");
+            request->max_output_bytes<=(stack?stack_maximum_bytes:default_bytes),"Invalid OME-Zarr writer request");
     poll(request->cancel);
     const auto type=pixel_type(request->sample_type);
-    const auto columns=std::min(request->width,page_samples);
-    const auto rows=std::min(request->height,page_samples/columns);
+    constexpr std::uint64_t member_bytes=1024u*1024;
+    const auto chunk_samples=stack && request->max_output_bytes>default_bytes?member_bytes/type.bytes:page_samples;
+    const auto columns=std::min(request->width,chunk_samples);
+    // Keep each chunk contiguous in the writer callback's row-major order.
+    const auto rows=std::min(request->height,chunk_samples/columns);
     const auto column_chunks=(request->width+columns-1)/columns;
     const auto row_chunks=(request->height+rows-1)/rows;
     const auto times=stack?stack->time_count:1u, depth=stack?stack->z_count:1u;
@@ -191,11 +195,15 @@ void encode_members(const Request* request,MakeOutput make_output,const qpx_imag
             "OME-Zarr output exceeds its member limit");
     const auto chunks=column_chunks*row_chunks*request->channels*planes;
     const auto chunk_bytes=std::size_t(rows*columns)*type.bytes;
-    require(chunks<=request->max_output_bytes/chunk_bytes,"OME-Zarr chunks exceed the output byte limit");
+    const auto group=group_metadata(*request,stack);
+    const auto array=array_metadata(*request,type,rows,columns,stack);
+    const auto metadata_bytes=group.size()+array.size();
+    require(metadata_bytes<=request->max_output_bytes && chunks<=(request->max_output_bytes-metadata_bytes)/chunk_bytes,
+            "OME-Zarr chunks and metadata exceed the output byte limit");
     auto output=make_output(std::size_t(chunks+2));
-    output.add("zarr.json",group_metadata(*request,stack));
-    output.add("0/zarr.json",array_metadata(*request,type,rows,columns,stack));
-    std::array<char,page_samples*8> page{};
+    output.add("zarr.json",group);
+    output.add("0/zarr.json",array);
+    std::vector<char> chunk(chunk_bytes);
     for(std::uint32_t t=0;t<times;++t)
         for(std::uint32_t z=0;z<depth;++z)
             for(std::uint32_t c=0;c<request->channels;++c) {
@@ -208,11 +216,16 @@ void encode_members(const Request* request,MakeOutput make_output,const qpx_imag
                         const auto actual=std::min(rows,request->height-first_row)*
                                           std::min(columns,request->width-first_col);
                         const auto first=first_row*request->width+first_col;
-                        const auto status=stack?stack->samples(request->context,t,z,c,first,actual,page.data()):
-                            request->samples(request->context,c,first,actual,page.data());
-                        if(status!=QPX_READER_OK)fail("OME-Zarr sample source refused",status);
-                        std::fill(page.data()+actual*type.bytes,page.data()+chunk_bytes,char{0});
-                        output.add(prefix+std::to_string(y)+'/'+std::to_string(x),{page.data(),chunk_bytes});
+                        for(std::uint64_t read=0;read<actual;) {
+                            const auto count=std::min(page_samples,actual-read);
+                            auto* bytes=chunk.data()+read*type.bytes;
+                            const auto status=stack?stack->samples(request->context,t,z,c,first+read,count,bytes):
+                                request->samples(request->context,c,first+read,count,bytes);
+                            if(status!=QPX_READER_OK)fail("OME-Zarr sample source refused",status);
+                            read+=count;
+                        }
+                        std::fill(chunk.data()+actual*type.bytes,chunk.data()+chunk_bytes,char{0});
+                        output.add(prefix+std::to_string(y)+'/'+std::to_string(x),{chunk.data(),chunk.size()});
                     }
             }
     output.finish();
@@ -269,7 +282,7 @@ qpx_reader_status_v1 QPX_FORMAT_CALL describe(qpx_format_info_v1* out,qpx_reader
         bool fit=text(out->provider_id,QPX_ZARR_PROVIDER);
         fit=text(out->format_id,QPX_ZARR_FORMAT) && fit;
         fit=text(out->display_name,QPX_ZARR_DISPLAY_NAME) && fit;
-        fit=text(out->version,"1.0.0") && fit;
+        fit=text(out->version,QPX_ZARR_VERSION) && fit;
         fit=text(out->contract,QPX_ZARR_CONTRACT) && fit;
         fit=text(out->profile,"windows-x64-msvc1944-release-md") && fit;
         return fit ? QPX_READER_OK : QPX_READER_BUFFER_TOO_SMALL;

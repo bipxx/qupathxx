@@ -11,6 +11,32 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - export large OME-Zarr directory stacks
+
+Stack writer 1.1.0 accepts the same explicit byte budget as the BigTIFF file
+writer. Above the 512 MiB default, it assembles chunks up to 1 MiB from the
+existing 8,192-sample callbacks. The writer accounts for metadata and chunk
+padding before writing. Host staging enforces the aggregate budget and retains
+the existing member size, member count and new-destination rules.
+
+All 16 checks passed for the locally linked Windows host and ABI3 module.
+The reused compressed TIFF input produced a 4,299,162,876-byte OME-Zarr store
+with 4,102 files and 1,025 UInt16 planes. Zarr-Python matched every sample.
+The native saved-project route read across a chunk boundary on the final
+plane. The edge test verified zero padding, and the default-budget refusal
+left no output. The frozen ABI3 module passed 11 checks, the rebuilt ABI1/2
+encoders passed 22 checks, BigTIFF passed 15 checks and the native region
+export CTest passed. The validation removed the generated wide store and
+retained the exact decoded digest and metadata hashes. No further build was
+needed to reuse the earlier compact input.
+
+[Wide replay](../build/gui-aggregation/catalogue-closure/ome-zarr-large-stack/replay-01.json) ·
+[Frozen stack replay](../build/gui-aggregation/catalogue-closure/ome-zarr-large-stack/frozen-stack.json) ·
+[Rebuilt ABI1/2 replay](../build/gui-aggregation/catalogue-closure/ome-zarr-large-stack/legacy-encoders.json)
+
+Next, trace whether the native OME-TIFF route can preserve irregular saved
+timestamps through export and reopen.
+
 ## Verified locally - export calibrated OME-BigTIFF stacks above 4 GiB
 
 The optional OME-BigTIFF provider uses the existing native plane stream and
@@ -33,8 +59,6 @@ Pyramid and irregular time contracts remain in X02.
 [BigTIFF replay](../build/gui-aggregation/catalogue-closure/ome-bigtiff-stack-writer/replay-01.json) ·
 [Classic compatibility](../build/gui-aggregation/catalogue-closure/ome-bigtiff-stack-writer/classic.json) ·
 [Rebuilt classic replay](../build/gui-aggregation/catalogue-closure/ome-bigtiff-stack-writer/classic-rebuilt.json)
-
-Next, trace the OME-Zarr directory quota for the same large-stack workflow.
 
 ## Verified locally - replay Loom observation labels through a saved project
 

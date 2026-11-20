@@ -125,7 +125,7 @@ def main():
         run("too-small-budget", *saved, refused, *crop, "--writer", writer, "--writer-max-bytes", output.stat().st_size - 1,
             expected="exceeds its output byte limit")
         run("no-writer-budget", *saved, refused, "--writer-max-bytes", 1024,
-            expected="requires an explicit file writer")
+            expected="requires an explicit image writer")
         run("oversized-budget", *saved, refused, "--writer", writer, "--writer-max-bytes", 8 * 2**30 + 1,
             expected="within 8 GiB")
     assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))

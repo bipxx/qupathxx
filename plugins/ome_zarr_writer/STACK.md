@@ -20,9 +20,17 @@ applies to a multi-time selection.
 
 The host reads one complete raw plane at a time and stages output under a
 sibling directory. Use a new destination in an existing parent. At most 64
-channels, 512 MiB of output and 65,534 file members can be published in one
-store. Native readback uses the optional NGFF 0.5 reader. Place its manifest
-and module alongside the matching host dependencies in `bin`.
+channels and 65,534 file members can be published in one store. The default
+budget is 512 MiB. Stack writer 1.1.0 and a matching host accept an explicit
+`--writer-max-bytes` value up to 8 GiB. Larger budgets use chunks up to 1 MiB
+and include chunk padding and metadata in the byte limit. Native C++ callers
+can set `RawRegionExportOptions::writer_max_bytes` for the same behavior.
+Native readback uses the optional NGFF 0.5 reader. Place its manifest and
+module alongside the matching host dependencies in `bin`.
+
+```powershell
+./bin/qupathxx_region.exe --format-plugins $writer --raw-project study.qpx 1 stack.ome.zarr --z-count 1025 --writer org.qupathxx.ome-zarr-stack-writer --writer-max-bytes 5368709120
+```
 
 ## Corresponding source
 

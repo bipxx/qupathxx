@@ -15,12 +15,14 @@ option(QUPATHXX_ZARR_WRITE_STACK "Build the OME-Zarr directory stack writer" OFF
 if(QUPATHXX_ZARR_WRITE_DIRECTORY AND QUPATHXX_ZARR_WRITE_STACK)
   message(FATAL_ERROR "Select one OME-Zarr writer profile")
 endif()
+set(version 1.0.0)
 if(QUPATHXX_ZARR_WRITE_STACK)
   set(target qpx_ome_zarr_stack_writer)
   set(format ome-zarr-stack)
   set(layout stack)
   set(container tczyx)
   set(abi 3)
+  set(version 1.1.0)
 elseif(QUPATHXX_ZARR_WRITE_DIRECTORY)
   set(target qpx_ome_zarr_directory_writer)
   set(format ome-zarr-directory)
@@ -42,13 +44,13 @@ set_target_properties(${target} PROPERTIES PREFIX "" MSVC_RUNTIME_LIBRARY MultiT
 target_compile_features(${target} PRIVATE cxx_std_17)
 target_compile_definitions(${target} PRIVATE QPX_FORMAT_PLUGIN_EXPORTS _CRT_SECURE_NO_WARNINGS
   "QPX_ZARR_WRITER_ABI=${abi}" "QPX_ZARR_PROVIDER=\"${provider}\"" "QPX_ZARR_FORMAT=\"${format}\""
-  "QPX_ZARR_DISPLAY_NAME=\"${display_name}\"" "QPX_ZARR_CONTRACT=\"${contract}\"")
+  "QPX_ZARR_DISPLAY_NAME=\"${display_name}\"" "QPX_ZARR_CONTRACT=\"${contract}\"" "QPX_ZARR_VERSION=\"${version}\"")
 target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive-)
 target_include_directories(${target} PRIVATE ../../cpp/include)
 add_custom_command(TARGET ${target} POST_BUILD COMMAND "${CMAKE_COMMAND}"
   "-DMODULE_FILE=$<TARGET_FILE:${target}>" "-DMODULE_NAME=${target}.dll"
   "-DPROVIDER_ID=${provider}" "-DFORMAT_ID=${format}"
   "-DDOMAIN=image-write" "-DDISPLAY_NAME=${display_name}"
-  "-DCONTRACT=${contract}" "-DABI=${abi}" "-DPROFILE=windows-x64-msvc1944-release-md"
+  "-DCONTRACT=${contract}" "-DABI=${abi}" "-DPROVIDER_VERSION=${version}" "-DPROFILE=windows-x64-msvc1944-release-md"
   "-DOUTPUT=$<TARGET_FILE_DIR:${target}>/${format}-writer-plugins.json"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/../format-common/write_manifest.cmake" VERBATIM)

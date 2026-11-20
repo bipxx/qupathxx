@@ -307,7 +307,7 @@ void RawRegionExportOptions::validate() const {
         throw std::invalid_argument("Z and time counts require an image stack writer and a bounded positive plane count");
     if(writer_max_bytes && (image_writer.empty() || !*writer_max_bytes ||
        *writer_max_bytes>8ull*1024*1024*1024 || *writer_max_bytes>std::numeric_limits<std::size_t>::max()))
-        throw std::invalid_argument("Writer byte budget requires an explicit file writer and a limit within 8 GiB and host address space");
+        throw std::invalid_argument("Writer byte budget requires an explicit image writer and a limit within 8 GiB and host address space");
 }
 namespace {
 constexpr std::size_t default_writer_bytes=512u*1024*1024;
@@ -614,6 +614,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         if(protect_project)protect_project();
     };
     std::shared_ptr<detail::AdmittedFormatPlugin> writer;
+    const auto writer_bytes=std::size_t(options.writer_max_bytes.value_or(default_writer_bytes));
     StackAxes axes;
     const PlaneReader read_plane=[&](std::uint32_t time,std::uint32_t z) {
         auto plane=request;
@@ -642,16 +643,14 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
             report.valid_pixels*=planes;
         }
         if(detail::image_writer_directory_abi(writer->info.abi)) {
-            if(options.writer_max_bytes)throw std::invalid_argument("Writer byte budget requires a file writer destination");
-            detail::AtomicExportDirectory directory(destination,cancelled);
-            encode_image_region(*writer,std::move(raw),report,nullptr,&directory,default_writer_bytes,cancelled,read_plane,axes);
+            detail::AtomicExportDirectory directory(destination,writer_bytes,cancelled);
+            encode_image_region(*writer,std::move(raw),report,nullptr,&directory,writer_bytes,cancelled,read_plane,axes);
             verify_output();
             directory.commit();
             return report;
         }
     }
     const auto receipt_limit=options.bundle?bundle_receipt_limit:0;
-    const auto writer_bytes=std::size_t(options.writer_max_bytes.value_or(default_writer_bytes));
     detail::AtomicExportFile file(destination, options.image_writer.empty()?
         raw.payload_bytes()+receipt_limit+bundle_framing_limit:writer_bytes, cancelled);
     const auto write_raw=[&](auto& output) {
