@@ -93,6 +93,7 @@ struct ZarrMetadata {
 };
 ZarrMetadata zarr_metadata(const ZarrStore&,const std::atomic<bool>*);
 #ifdef QUPATHXX_HAS_NGFF05
+ZarrJson parse_ngff05_metadata(const std::vector<std::uint8_t>&);
 struct Ngff05SourceFactory {
     static std::shared_ptr<const OmeZarrSource> open(const std::string&,OmeZarrOptions,const std::atomic<bool>*);
     static const Ngff05Display* display(const OmeZarrSource&);

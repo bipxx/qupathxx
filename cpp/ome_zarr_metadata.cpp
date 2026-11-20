@@ -459,6 +459,11 @@ std::optional<Ngff05Display> ngff05_display(const J& omero,const J& channels){
 }
 #endif
 }
+#ifdef QUPATHXX_HAS_NGFF05
+ZarrJson parse_ngff05_metadata(const std::vector<std::uint8_t>& bytes) {
+    return ngff05_json(bytes);
+}
+#endif
 ZarrMetadata zarr_metadata(const ZarrStore& store,const std::atomic<bool>* cancelled){
     ZarrMetadata result;
     const auto modern=store.layout()==NgffLayout::v05;

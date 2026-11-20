@@ -1,5 +1,24 @@
 # I23 OME-Zarr 0.5 producer audit
 
+## NGFF 0.5 screening plate fields
+
+The selected workflow opens a named well and field from the plate root.
+The separate provider reads plate and well membership, checks row and
+column indices and acquisition references, and hands the selected image
+to the native OME-Zarr decoder. The project retains the exact provider
+and options, and the host guards the whole input store. [OME-Zarr plate specification](https://ngff.openmicroscopy.org/0.5/#plate-md) ·
+[Well specification](https://ngff.openmicroscopy.org/0.5/#well-md)
+
+The [synthetic producer](../../../tools/ci/make_ngff05_plate_fixture.py)
+uses the pinned BSD-2-Clause OME writer and Zarr as development references.
+It generates two wells and three calibrated fields with distinct UInt16
+samples and two declared acquisitions. The retained image module opened a
+field directory and refused the plate root because it had no multiscales
+record. The separate screening module passed all 14 cases, including
+exact field export, XY calibration, project replay and whole-store
+change checks. [Producer receipt](../../../build/gui-aggregation/catalogue-closure/ngff05/plate-producer-01/producer.json) ·
+[Validation receipt](../../../build/gui-aggregation/catalogue-closure/ngff05/plate-receipt.json)
+
 ## NGFF 0.5 label mask producer baseline
 
 The [synthetic generator](../../../tools/ci/make_ngff05_labels_fixture.py)

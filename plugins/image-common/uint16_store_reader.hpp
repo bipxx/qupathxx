@@ -10,9 +10,9 @@
 
 namespace qpx_image_plugin {
 
-// Bridge a native typed ImageServer using the empty-options store ABI.
-// A provider supplies its descriptor, primary key and native open operation.
-template <class Source, qpx::SampleType... ExtraTypes> class TypedStoreReader {
+// Bridge a native typed ImageServer using the store ABI. An explicit
+// options profile supplies its own bounded parser and open operation.
+template <class Source, bool HasOptions, qpx::SampleType... ExtraTypes> class TypedStoreReaderImpl {
     static constexpr auto capabilities = QPX_READER_CAP_RGBA | QPX_READER_CAP_RAW |
                                          QPX_READER_CAP_SOURCE_STORE;
     static constexpr std::size_t bridge_bytes = 1024 * 1024 + 65536;
@@ -90,7 +90,11 @@ template <class Source, qpx::SampleType... ExtraTypes> class TypedStoreReader {
     static std::string store_path(const qpx_reader_open_v1* request) {
         require(request && request->struct_size >= sizeof(*request) && !request->reserved,
                 "Invalid store reader request");
-        require(!request->options.size, "Store reader options must be empty");
+        if constexpr (HasOptions)
+            require(request->options.data && request->options.size && request->options.size <= 4096,
+                    "Store reader requires bounded selection options");
+        else
+            require(!request->options.size, "Store reader options must be empty");
         const auto path = request->path;
         require(path.data && path.size && path.size <= 4096, "Invalid store reader path length");
         std::string result(path.data, std::size_t(path.size));
@@ -134,7 +138,11 @@ template <class Source, qpx::SampleType... ExtraTypes> class TypedStoreReader {
                     "Invalid store reader private work allowance");
             const auto work = std::size_t(request->work_bytes) - bridge_bytes;
             auto result = native(request->cancel, [&](const std::atomic<bool>* stop) {
-                return Source::open(path, work, stop);
+                if constexpr (HasOptions)
+                    return Source::open(path, std::string_view(request->options.data,
+                                        std::size_t(request->options.size)), work, stop);
+                else
+                    return Source::open(path, work, stop);
             });
             valid(bool(result), "Store decoder returned an empty image");
             auto handle = std::make_unique<Handle>();
@@ -325,6 +333,12 @@ public:
         });
     }
 };
+template <class Source, qpx::SampleType... ExtraTypes>
+using TypedStoreReader = TypedStoreReaderImpl<Source, false, ExtraTypes...>;
+
+template <class Source, qpx::SampleType... ExtraTypes>
+using SelectedStoreReader = TypedStoreReaderImpl<Source, true, ExtraTypes...>;
+
 template <class Source>
 using UInt16StoreReader = TypedStoreReader<Source>;
 } // namespace qpx_image_plugin

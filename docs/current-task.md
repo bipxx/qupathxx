@@ -8,6 +8,26 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - open a named NGFF 0.5 high-content screening field
+
+Select a declared well and field from the plate root in the native region and
+project import commands. The current image plugin can open a field directory
+but cannot validate plate and well membership or bind the surrounding metadata
+to the saved reader. Use the OME producer's synthetic multi-well store to
+qualify a separate provider that shares the existing image decoder and store
+guards. Verify exact raw samples, calibration, saved selection, and refusal
+after membership or source changes before staging any package.
+The pinned producer wrote three independently checked fields in two wells.
+The 1.0.0 screening module passed all 14 cases using the retained native
+region and project-import executables. Direct exports matched the UInt16
+samples and XY calibration. Reopen preserved the selected field. Refusals
+covered invalid or undeclared selections, invalid row or acquisition
+metadata, and changes to the plate, selected well or sibling well after
+capture. Requiring a declared field also refused a viable but unlisted
+image directory. The new module built once against the admitted SDK and
+local codec archives. Next, stage its corresponding source and notices.
+[Producer and validation](benchmarks/ngff05/README.md#ngff-05-screening-plate-fields)
+
 ## Verified locally - stage the NGFF 0.5 label mask Windows package
 
 The Windows x64 ZIP contains 522 admitted files, including the label and

@@ -119,3 +119,20 @@ selects an explicit label and reference group. It preserves integral samples,
 original property text and colors, and checks the source link, pixel lattice,
 selected plane and exact decoder identity before using the result.
 [Workflow and evidence](../../docs/benchmarks/ngff05/README.md#ngff-05-label-mask-producer-baseline)
+
+## Optional NGFF 0.5 screening field provider
+
+In a separate build directory, configure the same SDK and codec paths with
+`-DQUPATHXX_NGFF05_HCS=ON` and build `qpx_ngff05_hcs_plugin` in Release.
+Version 1.0.0 emits `ngff05-hcs-reader-plugins.json` for
+`org.qupathxx.ngff05-hcs` and contract `ngff05-zarr3-hcs-field/1`.
+
+Open the plate root with explicit options such as
+`{"well":"A/01","field":"1"}`. Well and field names match the OME metadata
+exactly, including case and leading zeroes. The region and project-create
+commands accept these options with an explicit reader ID. Saved projects
+bind the selection to the plate root and verify its full store identity.
+Each open presents the selected field as one native image with its own
+axes, calibration and pyramid. Plate browsing, aggregate plate images and
+other collection layouts are outside this provider's contract.
+[Screening validation](../../docs/benchmarks/ngff05/README.md#ngff-05-screening-plate-fields)
