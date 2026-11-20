@@ -114,10 +114,10 @@ struct Projection {
 
     std::vector<InterchangeIssue> issues() const {
         std::vector<InterchangeIssue> result;
-        if(hierarchy) result.push_back({"hierarchy_flattened","OME ROI omits native parent relationships",hierarchy});
-        if(classes) result.push_back({"classes_omitted","OME ROI omits native classes",classes});
-        if(kinds) result.push_back({"object_kinds_omitted","OME ROI represents objects as shapes",kinds});
-        if(facts) result.push_back({"object_facts_omitted","OME ROI omits native metadata, measurements and compartments",facts});
+        if(hierarchy) result.push_back({"hierarchy_flattened","The writer omits native parent relationships",hierarchy});
+        if(classes) result.push_back({"classes_omitted","The writer omits native classes",classes});
+        if(kinds) result.push_back({"object_kinds_omitted","The writer represents objects as shapes",kinds});
+        if(facts) result.push_back({"object_facts_omitted","The writer omits native metadata, measurements and compartments",facts});
         return result;
     }
 };

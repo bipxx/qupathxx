@@ -8,6 +8,35 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## In progress - export saved annotations as ImageJ ROI ZIP
+
+Select X03's ImageJ exchange path. The optional writer reuses the native
+annotation writer ABI and protected publication. It exports the supported
+vector shapes with exact binary32 coordinates, C/Z/T, Unicode names and
+opaque stroke color. ZIP member names retain the selected native IDs. Refuse
+geometry, coordinates and lock state the ImageJ profile cannot represent.
+Use the existing host loss admission for native hierarchy and object facts.
+
+Build the optional module and relink only the format CLI for the shared
+loss-message correction. The decisive checks are independent ROI decoding
+and native reimport from the same saved project, including exact named
+geometry, planes, style and refusal without a new output.
+
+The optional writer passes 12 CLI checks. Roifile 2025.12.12 decoded the
+ordered six-shape ZIP with exact coordinates, UTF-16BE names, opaque color
+and explicit C/Z/T. The native importer retained the same geometry and
+names. Protected output, required loss admission, and cleanup after
+inexact-coordinate or lock refusal passed. All 10 existing OME ROI writer
+checks passed on the updated host.
+
+The first fixture run referenced the wrong retained manifest. The next
+fixture checks exposed an XML declaration spelling and an RGBA/ARGB
+expectation mismatch. Corrections reused the same writer and host.
+Next, stage the matching Windows package and verify offline rebuild and
+selective removal.
+[ImageJ project checks](../build/gui-aggregation/catalogue-closure/imagej-roi-writer/check-04.json) ·
+[OME ROI regression](../build/gui-aggregation/catalogue-closure/imagej-roi-writer/ome-regression.log)
+
 ## Verified locally - stage the native TIFF label writer and host
 
 The Windows x64 ZIP contains 87 admitted files, including the writer, three
