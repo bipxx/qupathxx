@@ -8,6 +8,21 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - stage the NGFF 0.5 series collection module
+
+The Windows x64 ZIP contains 140 admitted files, including the module,
+exact source and notices. SHA-256 is
+`e9d58d5fa57accc799695c07ca31e72a073b7ea097889822471142ed7c08de5e`.
+The relocated ZIP and offline rebuild each passed all 17 series checks.
+The rebuilt reader refused a saved project bound to the shipped reader.
+Selective removal deleted 139 files and preserved all seven protected
+host and research files. The shared stager and existing host avoided a
+host rebuild. Next, select the next eligible workflow from the catalogue.
+[Archive admission](../build/gui-aggregation/catalogue-closure/ngff05/collection-handoff/qupathxx-ngff05-collection-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ngff05/collection-handoff/relocated-replay.log) ·
+[Offline replay](../build/gui-aggregation/catalogue-closure/ngff05/collection-handoff/offline-replay.log) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ngff05/collection-handoff/removal/receipt.json)
+
 ## Verified locally - open a selected image from an NGFF 0.5 series collection
 
 The retained image plugin refused a layout 3 collection root because it
@@ -24,7 +39,7 @@ build counted an unrelated numeric array. The added regression reproduced
 that failure, then passed after relinking only the collection adapter.
 Current source also passed all 14 screening tests through the shared
 metadata reader. The exact screening package retains its separate identity.
-Next, stage the collection provider with its matching source and notices.
+The collection Windows package has its own receipt above.
 [Series collection evidence](benchmarks/ngff05/README.md#ngff-05-series-collections)
 
 ## Verified locally - stage the NGFF 0.5 screening field module

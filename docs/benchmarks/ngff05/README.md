@@ -22,6 +22,11 @@ registries, absent ordinals, gaps and plate inputs, plus acceptance of an
 unrelated numeric root array. The shared metadata code also passed the
 14 screening checks. [Collection validation receipt](../../../build/gui-aggregation/catalogue-closure/ngff05/collection-receipt.json)
 
+The [local Windows collection ZIP](../../../build/gui-aggregation/catalogue-closure/ngff05/collection-handoff/qupathxx-ngff05-collection-1.0.0-windows-x64.zip)
+includes the module, source kit and license notices. Its `SOURCE.json`
+identifies the retained host. The relocated and rebuilt modules each
+passed all 17 cases. [Replay and removal evidence](../../current-task.md#verified-locally---stage-the-ngff-05-series-collection-module)
+
 ## NGFF 0.5 screening plate fields
 
 The selected workflow opens a named well and field from the plate root.
