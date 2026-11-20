@@ -2,6 +2,7 @@
 #include "format_family_catalog.hpp"
 #include "qupathxx/reader_plugins.hpp"
 #include "reader_plugin_link.hpp"
+#include "reader_plugin_cli.hpp"
 #include "qupathxx/core.hpp"
 #include "qupathxx/thumbnail.hpp"
 #include "qupathxx/resampling.hpp"
@@ -30,16 +31,12 @@ static int launch(int argc, char** argv) {
     if(argc>1 && std::string_view(argv[1])=="--extract-raw-bundle")
         return raw_region_bundle_cli(argc,argv,true);
     std::vector<char*> plugin_arguments;
-    if(argc>1 && std::string(argv[1])=="--reader-plugins") {
-        std::vector<std::string> manifests;
-        int first=1;
-        while(first+2<argc && std::string_view(argv[first])=="--reader-plugins") {
-            manifests.emplace_back(argv[first+1]);
-            first+=2;
-        }
-        if(std::string_view(argv[first])=="--reader-plugins"){std::cerr<<"Usage: qupathxx_region [--reader-plugins ABS_MANIFEST]... [--readers | display region arguments]\n";return 2;}
-        try {qpx::configure_reader_plugin_manifests(manifests);}
+    if(argc>1 && (std::string_view(argv[1])=="--reader-plugins" || std::string_view(argv[1])=="--format-plugins")) {
+        std::vector<std::string> arguments(argv,argv+argc);
+        try {qpx::detail::consume_workflow_plugin_prefix(arguments);}
         catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 2;}
+        const auto first=argc+1-static_cast<int>(arguments.size());
+        if(first>=argc) {std::cerr<<"Expected a region command after plugin manifests\n";return 2;}
         plugin_arguments.push_back(argv[0]);
         plugin_arguments.insert(plugin_arguments.end(),argv+first,argv+argc);
         plugin_arguments.push_back(nullptr);argc-=first-1;argv=plugin_arguments.data();

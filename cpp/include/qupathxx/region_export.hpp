@@ -18,6 +18,8 @@ struct RawRegionExportOptions {
     bool level_coordinates = false;
     // Publish raw.npy and receipt.json in one atomic stored ZIP.
     bool bundle = false;
+    // An explicitly selected optional image writer. Empty keeps NumPy/ZIP.
+    std::string image_writer;
     void validate() const;
 };
 struct RawRegionExportGrid {
@@ -60,6 +62,8 @@ struct RawRegionExportReport {
     bool with_validity = false;
     std::optional<RawRegionExportGrid> output_grid;
     std::optional<RawRegionProjectSource> project;
+    std::string image_writer, writer_implementation_sha256;
+    std::size_t output_bytes = 0;
 };
 // New-only atomic NumPy array or ZIP bundle export through the native readers.
 // Observed primary/companion files or an identified native directory store

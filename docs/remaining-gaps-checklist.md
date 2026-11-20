@@ -6,6 +6,44 @@ This checklist owns the five acceptance targets; linked receipts own detailed
 checks. Completion does not mean100% QuPath parity or universal biological,
 hardware, format or platform qualification.
 
+## Current open gaps (2026-11-20)
+
+This list covers the qualified format and application catalogue. The linked
+roadmaps retain individual profiles and acceptance criteria. G01–G05 below
+and all 22 selected fluorescence and spatial-omics contracts are complete.
+[Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
+
+**Latest delivery.** The calibrated OME-TIFF crop writer has a locally
+verified Windows x64 package, including relocated replay, offline rebuild
+and selective removal. [Delivery receipt](current-task.md#verified-locally---stage-the-calibrated-raw-ome-tiff-writer-and-host)
+
+### Format and integration candidates
+
+Promote an additional profile when a named workflow needs it and the format,
+implementation, dependencies and fixtures meet the admission rules.
+
+| Area | Remaining work |
+| --- | --- |
+| Image export | OME-Zarr output and broader OME-TIFF output, including multiple Z/T positions, pyramids and larger files. Qualify additional PNG/JPEG/TIFF export profiles where a workflow needs a specific precision, color, alpha or metadata contract. [X02](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |
+| Scientific image readers | Review HEIF/HEIC codec obligations, a defined raw-binary sidecar, CellH5 and other published HDF5 image schemas, and additional TIFF acquisition metadata and image collections. Named extensions to existing readers include general BDV affine/tile/angle mapping, further NGFF codecs/layouts, and volume geometry or encodings outside the supported subsets. [I01–I26](format-plugin-coverage-plan.md#image-and-scientific-array-candidates) |
+| Whole-slide and medical imaging | More scanner-specific OpenSlide layouts, companion sets and calibration evidence. Philips iSyntax and further vendor microscopy variants require admission review. General medical DICOM and DICOM SEG/SR require separate coordinate, identity and data contracts. [W01–W06](format-plugin-coverage-plan.md#whole-slide-and-vendor-format-coverage) · [A10](format-plugin-coverage-plan.md#matrix-spatial-data-and-annotation-candidates) |
+| Matrix, annotation and project exchange | Additional AnnData/Loom encodings, NGFF tables/shapes, additional ROI/XML and label profiles, and named QuPath project or saved-data cases. WKT/WKB and SVG expansion needs an explicit geometry or rendering contract. The 10x feature-barcode HDF5 row is deferred on schema terms. Vendor spatial bundles can use admitted generic exports. [M/A rows](format-plugin-coverage-plan.md#matrix-spatial-data-and-annotation-candidates) · [X01/X03](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |
+| Remote integration | Live OMERO masks on a server that returns the source mask data, authenticated private OMERO, and write-back. DICOMweb, IIIF and HTTP/object-store/S3 providers each need a concrete workflow and their own contract. Public OMERO raw and point exchange are already verified. [X04](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) · [OMERO evidence](omero-integration.md#original-coordinate-roi-and-result-exchange) |
+| Long-tail intake | Camera RAW/DNG, video, PDF/EPS/full SVG, spreadsheets and R/Seurat exchange remain unreviewed candidates. [X05](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |
+
+### Application and qualification candidates
+
+| Area | Remaining work |
+| --- | --- |
+| Editing, migration and display | Named failures in overlap/hierarchy editing or saved project migration. ICC and advanced fluorescence display, DPI/resize, text and dense navigation belong to the display and UI work. [R3–R5](api-delivery-plan.md#execution-order-for-finishing-the-remaining-work) · [UI backlog](ui-feature-coverage.md#comparison-with-vs-code-remaining-usability-priorities) |
+| Analysis and interoperability | New specimen/domain checks for cells and tissue; named stain estimation or model registry needs; additional classifier features, resampling or independent labelled comparisons; tiled spatial aggregation; difficult TMA dearraying and per-case pooling. Model runtime integration, including Cellpose/StarDist, requires a named workflow and eligible inputs. [R6–R10/R15](api-delivery-plan.md#execution-order-for-finishing-the-remaining-work) |
+| Scale and automation | Full-versus-tiled seam and resume evidence for the next large workload, longer process/GPU and export bounds, and cold/warm latency. Extend native job dependencies, retry or portable/distributed execution only for a demonstrated need. [R11/R12/R16](api-delivery-plan.md#execution-order-for-finishing-the-remaining-work) |
+| Distribution and scientific claims | Matching packages for newly selected work, deliberate Linux/macOS support cells, and fresh-machine or stable-release qualification where selected. Broader biological accuracy requires independently labelled specimens and agreed tolerances; broader speed claims require a named workload and hardware. [R1/R13/R14](api-delivery-plan.md#execution-order-for-finishing-the-remaining-work) |
+
+Java/Groovy and QuPath Java extensions are outside scope. Noncommercial,
+restricted and unknown-license materials are ineligible for implementation
+or release inputs. [Reader license policy](reader-license-policy.md)
+
 ## Accepted scope and evidence
 
 The owner's close-all request selected finite targets before execution in
@@ -44,9 +82,9 @@ reused byte-for-byte; no Python product/domain logic was introduced.
 
 ## Support boundaries and optional expansion
 
-Owner planning update2026-11-08: the [eight-gap expansion checklist](feature-expansion-plan.md)
-now owns22 pending tasks selected after the real fluorescence/omics demonstration.
-This does not reopen G01-G05. The older optional categories below remain a
+The [eight-gap expansion checklist](feature-expansion-plan.md) records the 22
+completed contracts selected after the real fluorescence/omics demonstration.
+The older optional categories below remain a
 reference: ICC/cosmetic parity, external model ecosystems and distributed execution
 are not automatically selected by the eight-gap plan. Proprietary and NC records
 remain [separate from the open implementation](licensing/restricted-materials.md).

@@ -8,6 +8,47 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - stage the calibrated raw OME-TIFF writer and host
+
+X02's native raw crop service currently publishes NPY or a ZIP with
+provenance. Add an optional OME-TIFF writer for a selected level-zero
+C block at one Z/T plane. Preserve exact integer or floating sample bits,
+ordered channel names and available effective XY calibration. Defer RGB
+appearance transforms and multi-Z/T acquisition export. OME PixelType has
+no Int64/UInt64 encoding. Invalid or unsupported samples must refuse at
+the appropriate native boundary. Preserve crop, source selection and
+project provenance as an OME structured annotation.
+
+The optional writer builds independently. The host projection now maps
+the existing guarded raw crop into channel pages and publishes through
+the native atomic writer. Build only the changed region and format CLI
+targets. Verify exact samples, channel order, calibration, bounded
+streaming, OME schema acceptance and refusal without partial output.
+
+The matching Windows x64 ZIP has 90 admitted members and SHA-256
+`b0ac73e7fb7ec770cb36be6c534ba76aff0c74d50881bac818c61b792d852b63`.
+The relocated package and standalone offline writer rebuild each passed all
+13 checks. A same-project crop matched byte for byte apart from the writer
+implementation and per-open reader identity hashes. The reconstructed host
+sources matched the original compiler input manifest and configured offline
+with Python disabled. Selective removal deleted 87 members and preserved
+all 11 protected shared-runtime and research files.
+
+The first fixture inspected a lazy TIFF frame after series resolution.
+Moving the assertion reused the same binaries. The first offline host
+check selected a differing source archive pair. The exact pair came
+from the retained whole-slide handoff. The byte comparison now accounts for
+the independently generated reader snapshot as well as the rebuilt module.
+Keep the existing [remaining-gaps checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
+for selecting the next named workflow.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/ome-tiff-writer/handoff/qupathxx-ome-tiff-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ome-tiff-writer/handoff/relocated-replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/ome-tiff-writer/handoff/rebuilt-replay.json) ·
+[Same-project comparison](../build/gui-aggregation/catalogue-closure/ome-tiff-writer/handoff/same-project.json) ·
+[Offline host configuration](../build/gui-aggregation/catalogue-closure/ome-tiff-writer/handoff/offline-host.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ome-tiff-writer/handoff/removal/receipt.json)
+
 ## Verified locally - stage the native ImageJ ROI ZIP writer and host
 
 The Windows x64 ZIP contains 90 admitted files, including the writer,

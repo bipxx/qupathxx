@@ -3,6 +3,7 @@
 #include "qupathxx/project.hpp"
 #include "export_output.hpp"
 #include "format_import_internal.hpp"
+#include "format_plugin_loader.hpp"
 #include "qupathxx/directory_store.hpp"
 #include "raw_numpy_write.hpp"
 #include "ome_zarr_internal.hpp"
@@ -15,12 +16,15 @@
 #include "stored_zip_read.hpp"
 #include "strict_json.hpp"
 #include "workflow_input.hpp"
+#include "utf8_text.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <locale>
 #include <sstream>
+#include <cstring>
+#include <thread>
 
 namespace qpx {
 namespace {
@@ -294,8 +298,133 @@ void RawRegionExportOptions::validate() const {
     if (!request.channels || request.channels > 65536 || request.region.level < 0 ||
         (!full_width && request.region.width <= 0) || (!full_height && request.region.height <= 0))
         throw std::invalid_argument("Raw export dimensions/channels/level are invalid");
+    if (!image_writer.empty() && (with_validity || bundle || level_coordinates || request.region.level ||
+        request.channels > 64))
+        throw std::invalid_argument("Image writer requires a level-zero crop with at most 64 channels and no bundle or validity wrapper");
 }
 namespace {
+struct ImageWriterOutput {
+    const RawPixelBuffer& raw;
+    detail::AtomicExportFile& file;
+    const std::atomic<bool>* cancelled;
+    const std::thread::id owner=std::this_thread::get_id();
+    std::atomic<bool> wrong_thread{false};
+    std::exception_ptr error;
+    std::uint64_t next=0;
+    const std::uint64_t pixels=std::uint64_t(raw.width())*std::uint64_t(raw.height());
+
+    template<class Operation> qpx_reader_status_v1 call(Operation operation) noexcept {
+        if(std::this_thread::get_id()!=owner) {
+            wrong_thread.store(true,std::memory_order_relaxed);
+            return QPX_READER_INVALID_REQUEST;
+        }
+        if(error)return QPX_READER_INVALID_REQUEST;
+        try {workflow_checkpoint(cancelled);operation();return QPX_READER_OK;}
+        catch(const WorkflowCancelled&) {error=std::current_exception();return QPX_READER_CANCELLED;}
+        catch(...) {error=std::current_exception();return QPX_READER_INVALID_REQUEST;}
+    }
+    static qpx_reader_status_v1 QPX_FORMAT_CALL samples(void* context,std::uint32_t channel,
+        std::uint64_t first,std::uint64_t count,char* bytes) noexcept {
+        auto& self=*static_cast<ImageWriterOutput*>(context);
+        return self.call([&] {
+            if(!bytes || !count || count>8192 || channel>=self.raw.channels() || first>=self.pixels ||
+               count>self.pixels-first || channel*self.pixels+first!=self.next)
+                throw std::invalid_argument("Invalid image writer sample page request");
+            std::visit([&](const auto& source) {
+                using T=typename std::decay_t<decltype(source)>::value_type;
+                // The admitted Windows x64 profile is little-endian. Copy even
+                // floating values as bytes so every NaN and signed zero survives.
+                for(std::size_t i=0;i<count;++i)
+                    std::memcpy(bytes+i*sizeof(T),&source[(first+i)*self.raw.channels()+channel],sizeof(T));
+            },self.raw.storage());
+            self.next+=count;
+        });
+    }
+    static qpx_reader_status_v1 QPX_FORMAT_CALL sink(void* context,const char* bytes,std::uint64_t count) noexcept {
+        auto& self=*static_cast<ImageWriterOutput*>(context);
+        return self.call([&] {
+            if(!bytes || !count || count>1024u*1024)throw std::invalid_argument("Invalid image writer output span");
+            self.file.write(bytes,std::size_t(count));
+        });
+    }
+    static std::int32_t QPX_FORMAT_CALL cancel(void* context) noexcept {
+        const auto* flag=static_cast<ImageWriterOutput*>(context)->cancelled;
+        return flag && flag->load(std::memory_order_relaxed);
+    }
+};
+
+std::uint32_t image_writer_sample_type(SampleType type) {
+    switch(type) {
+    case SampleType::UInt8: return QPX_READER_UINT8;
+    case SampleType::UInt16: return QPX_READER_UINT16;
+    case SampleType::Int8: return QPX_READER_INT8;
+    case SampleType::Int16: return QPX_READER_INT16;
+    case SampleType::UInt32: return QPX_READER_UINT32;
+    case SampleType::Int32: return QPX_READER_INT32;
+    case SampleType::UInt64: return QPX_READER_UINT64;
+    case SampleType::Int64: return QPX_READER_INT64;
+    case SampleType::Float32: return QPX_READER_FLOAT32;
+    case SampleType::Float64: return QPX_READER_FLOAT64;
+    }
+    throw std::invalid_argument("Unknown raw image sample type");
+}
+
+void encode_image_region(const detail::AdmittedFormatPlugin& writer,const RawPixelBuffer& raw,
+    RawRegionExportReport& report,detail::AtomicExportFile& file,const std::atomic<bool>* cancelled) {
+    const auto& meta=*report.metadata;
+    const auto& req=report.request;
+    const auto pitch_x=report.project && report.project->xy ? report.project->xy->base_pixel_width_um : meta.pixel_width_um;
+    const auto pitch_y=report.project && report.project->xy ? report.project->xy->base_pixel_height_um : meta.pixel_height_um;
+    Json provenance{{"schema","qpx.raw-image-export/1"},{"reader",report.reader},
+        {"source_sha256",sha256(reader_source_json(*report.source))},
+        {"reader_snapshot_sha256",report.reader_snapshot_json.empty()?Json(nullptr):Json(sha256(report.reader_snapshot_json))},
+        {"series",meta.series},{"source_z",req.z},{"source_time",req.t},{"first_channel",req.first_channel},
+        {"crop",{{"x",req.region.x},{"y",req.region.y},{"width",raw.width()},{"height",raw.height()}}},
+        {"writer_id",writer.info.provider_id},{"writer_sha256",writer.info.implementation_sha256}};
+    if(report.project) {
+        provenance["project"]=project_source_json(*report.project);
+        if(report.project->axes)provenance["project_axes"]=project_axes_json(*report.project->axes);
+    }
+    const auto text=provenance.dump();
+    std::vector<qpx_reader_string_v1> names(raw.channels());
+    for(std::size_t i=0;i<names.size();++i) {
+        const auto channel=req.first_channel+i;
+        if(channel<meta.channel_names.size()) {
+            const auto& name=meta.channel_names[channel];
+            names[i]={name.data(),name.size()};
+        }
+    }
+    ImageWriterOutput output{raw,file,cancelled};
+    const qpx_image_writer_request_v1 request{sizeof(request),image_writer_sample_type(raw.sample_type()),raw.channels(),0,
+        std::uint64_t(raw.width()),std::uint64_t(raw.height()),512ull*1024*1024,pitch_x.value_or(0),pitch_y.value_or(0),
+        names.data(),{text.data(),text.size()},{ImageWriterOutput::cancel,&output},&output,
+        ImageWriterOutput::samples,ImageWriterOutput::sink};
+    std::array<char,4096> buffer{};
+    qpx_reader_text_v1 error{buffer.data(),buffer.size(),0};
+    qpx_reader_status_v1 status;
+    {
+        std::lock_guard<std::mutex> lock(writer.calls);
+        workflow_checkpoint(cancelled);
+        try {status=writer.image_writer.encode(&request,&error);}
+        catch(...) {throw std::runtime_error("Image writer threw across its C ABI");}
+    }
+    workflow_checkpoint(cancelled);
+    if(output.wrong_thread.load(std::memory_order_relaxed) || error.data!=buffer.data() ||
+       error.capacity!=buffer.size() || error.size>buffer.size())
+        throw std::runtime_error("Image writer violated the output ABI");
+    if(output.error)std::rethrow_exception(output.error);
+    if(status!=QPX_READER_OK) {
+        const std::string reason(buffer.data(),std::size_t(error.size));
+        detail::bounded_utf8(reason,buffer.size());
+        throw std::runtime_error("Image writer refused output: "+reason);
+    }
+    if(!file.bytes() || output.next!=output.pixels*raw.channels())
+        throw std::runtime_error("Image writer did not consume the complete crop");
+    report.image_writer=writer.info.provider_id;
+    report.writer_implementation_sha256=writer.info.implementation_sha256;
+    report.output_bytes=file.bytes();
+}
+
 RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& server,
                                            const std::string& destination,
                                            const RawRegionExportOptions& options,
@@ -341,6 +470,8 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
     capture.verify(cancelled);
     const auto valid =
         std::uint64_t(std::count(raw.valid().begin(), raw.valid().end(), std::uint8_t(1)));
+    if (!options.image_writer.empty() && valid != std::uint64_t(raw.width())*std::uint64_t(raw.height()))
+        throw std::invalid_argument("Image writer requires a complete valid crop");
     if (!options.with_validity && options.reader != "tiff" &&
         valid != std::uint64_t(raw.width()) * std::uint64_t(raw.height())) {
         if (options.reader == "ome-zarr")
@@ -374,14 +505,22 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
     if(options.bundle && raw.payload_bytes()>bundle_array_limit)
         throw std::length_error("Raw array exceeds its bundle size limit");
     const auto receipt_limit=options.bundle?bundle_receipt_limit:0;
-    detail::AtomicExportFile file(destination, raw.payload_bytes()+receipt_limit+bundle_framing_limit, cancelled);
+    detail::AtomicExportFile file(destination, options.image_writer.empty()?
+        raw.payload_bytes()+receipt_limit+bundle_framing_limit:512ull*1024*1024, cancelled);
     const auto write_raw=[&](auto& output) {
         if(options.with_validity)
             detail::write_raw_numpy_with_validity(output,raw);
         else
             detail::write_raw_numpy(output,raw);
     };
-    if(options.bundle) {
+    if(!options.image_writer.empty()) {
+        const auto& providers=detail::format_plugin_catalog().providers;
+        const auto found=std::find_if(providers.begin(),providers.end(),[&](const auto& entry) {
+            return entry->info.provider_id==options.image_writer && entry->info.domain==FormatPluginDomain::ImageWriter;
+        });
+        if(found==providers.end())throw std::invalid_argument("Image writer provider is not admitted: "+options.image_writer);
+        encode_image_region(**found,raw,report,file,cancelled);
+    } else if(options.bundle) {
         Sha256 array_digest;
         const auto array=detail::stored_zip::write_member(file,"raw.npy",cancelled,write_raw,&array_digest);
         auto receipt=bundle_receipt(report);
@@ -457,7 +596,7 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
         throw std::invalid_argument("Raw export report is incomplete");
     const auto& p = r.request;
     // Preserve legacy TIFF output and schema exactly; new plugins are additive.
-    if (r.reader == "tiff" && !r.with_validity) {
+    if (r.reader == "tiff" && !r.with_validity && r.image_writer.empty()) {
         std::ostringstream out;
         out.imbue(std::locale::classic());
         out << "{\"schema\":\"qpx.raw-region/1\",\"dtype\":\""
@@ -494,6 +633,11 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
                 {"raw_bytes", r.raw_bytes}};
     if (r.with_validity)
         result["array_layout"] = "values-valid";
+    if(!r.image_writer.empty()) {
+        result["image_writer"]=r.image_writer;
+        result["writer_implementation_sha256"]=r.writer_implementation_sha256;
+        result["output_bytes"]=r.output_bytes;
+    }
     if(r.project) {
         result["project"]=project_source_json(*r.project);
         if(r.project->axes)
@@ -519,7 +663,7 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
             result["z_spacing_um"] = *r.metadata->z_spacing_um;
         if (r.metadata->time_interval_seconds)
             result["time_interval_seconds"] = *r.metadata->time_interval_seconds;
-    } else if (!r.with_validity || !r.reader_snapshot_json.empty())
+    } else if (!r.reader_snapshot_json.empty() || (r.image_writer.empty() && !r.with_validity))
         result["reader_snapshot"] = Json::parse(r.reader_snapshot_json);
     return result.dump() + '\n';
 }

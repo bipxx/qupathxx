@@ -1,0 +1,45 @@
+#ifndef QUPATHXX_IMAGE_WRITER_PLUGIN_H
+#define QUPATHXX_IMAGE_WRITER_PLUGIN_H
+#include <qupathxx/format_plugin.h>
+
+#define QPX_IMAGE_WRITER_ABI_V1 1u
+#define QPX_FORMAT_IMAGE_WRITER 6u
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct qpx_image_writer_request_v1 {
+    uint32_t struct_size,sample_type,channels,reserved;
+    uint64_t width,height,max_output_bytes;
+    /* Per-axis micrometres per pixel, or zero for an unknown axis. */
+    double pitch_x,pitch_y;
+    /* One UTF-8 descriptor per ordered channel. Bytes are caller-owned. */
+    const qpx_reader_string_v1* channel_names;
+    qpx_reader_string_v1 provenance_json;
+    qpx_reader_cancel_v1 cancel;
+    void* context;
+    /* Request 1..8192 channel samples per call, starting at zero for each
+     * channel and covering the complete region in row-major order. Fill
+     * count packed little-endian samples with the exact source bits.
+     * Caller admits only complete, valid regions before supplying pages. */
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *samples)(void*,uint32_t channel,
+        uint64_t first,uint64_t count,char* bytes);
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *sink)(void*,const char*,uint64_t count);
+    /* Call synchronously on the encode thread. Do not retain buffers or
+     * callbacks. Caller owns staging and publishes only after success. */
+} qpx_image_writer_request_v1;
+
+typedef struct qpx_image_writer_api_v1 {
+    uint32_t struct_size,abi_version;
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *describe)(qpx_format_info_v1*,qpx_reader_text_v1*);
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_image_writer_request_v1*,qpx_reader_text_v1*);
+} qpx_image_writer_api_v1;
+
+QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_image_writer_entry_v1(uint32_t requested_abi,qpx_image_writer_api_v1*,qpx_reader_text_v1*);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
