@@ -9,6 +9,7 @@
 #include "format_plugin_runtime.hpp"
 #include "format_plugin_loader.hpp"
 #include "format_import_internal.hpp"
+#include "directory_inventory.hpp"
 #include "project_database_output.hpp"
 #include "project_export_guard.hpp"
 #include "project_source_internal.hpp"
@@ -594,7 +595,6 @@ std::string polygon_object_identity(std::string_view row,std::string_view region
 class SpatialDataRegions {
     using Key=std::tuple<std::string_view,std::string_view,std::string_view>;
     struct Polygon {std::uint64_t object_id;std::string_view source,region;};
-    struct SourceUse {std::string_view first_region;bool multiple=false,legacy=false;};
     struct Source {
         detail::WorkflowInput shape,descriptor;
         detail::ReaderFileGuard shape_guard,descriptor_guard;
@@ -614,14 +614,60 @@ class SpatialDataRegions {
     std::filesystem::path root_;
     std::multimap<Key,Polygon> polygons_;
     std::map<std::string,std::unique_ptr<Source>> sources_;
-    std::map<std::pair<std::string_view,std::string_view>,SourceUse> source_uses_;
+    detail::DirectoryInventory legacy_inventory_;
+    std::map<std::string_view,std::string> legacy_digests_;
+    std::set<std::string_view> checked_legacy_regions_;
     std::set<std::uint64_t> used_;
     std::size_t work_=0,limit_;
-    std::uint64_t max_file_bytes_;
+    detail::DirectoryInventoryLimits inventory_limits_;
+    std::uint64_t max_file_bytes_,legacy_bytes_=0,legacy_byte_limit_;
+
+    const std::string& legacy_digest(const FileVersion& file,const std::atomic<bool>* c){
+        const auto existing=legacy_digests_.find(file.path);
+        if(existing!=legacy_digests_.end())return existing->second;
+        if(file.bytes>legacy_byte_limit_-legacy_bytes_)
+            throw WorkflowCaptureLimit("SpatialData legacy shape comparisons exceed the store byte allowance");
+        charge(work_,256,limit_);
+        detail::ReaderFileGuard guard(file.path);
+        detail::require_directory_file_version(file,*guard.version());
+        FileFingerprintOptions options;options.byte_limit=file.bytes;options.buffer_bytes=65536;
+        auto digest=fingerprint_file(file.path,options,c)->sha256;
+        guard.verify();
+        legacy_bytes_+=file.bytes;
+        return legacy_digests_.emplace(file.path,std::move(digest)).first->second;
+    }
+    void require_unique_legacy_region(const std::string& region,const Source& source,const std::atomic<bool>* c){
+        if(checked_legacy_regions_.count(region))return;
+        if(legacy_inventory_.empty()){
+            // Keep one inventory and reserve a second for publication-time currentness checks.
+            charge(work_,inventory_limits_.inventory_bytes,limit_);
+            legacy_inventory_=detail::observe_directory_inventory(root_/"shapes",inventory_limits_,c);
+            charge(work_,detail::directory_inventory_payload(legacy_inventory_),limit_);
+        }
+        const auto selected_shape=legacy_inventory_.find(region+"/shapes.parquet");
+        const auto selected_descriptor=legacy_inventory_.find(region+"/zarr.json");
+        if(selected_shape==legacy_inventory_.end() || selected_descriptor==legacy_inventory_.end())
+            throw WorkflowInputChanged("Selected SpatialData region disappeared during legacy provenance verification");
+        detail::require_directory_file_version(selected_shape->second,*source.shape_guard.version());
+        detail::require_directory_file_version(selected_descriptor->second,*source.descriptor_guard.version());
+        for(const auto& [key,shape]:legacy_inventory_){
+            workflow_checkpoint(c);
+            const auto slash=key.find('/');
+            if(slash==std::string::npos || std::string_view(key).substr(slash+1)!="shapes.parquet" ||
+               std::string_view(key).substr(0,slash)==region || shape.bytes!=source.shape.bytes())continue;
+            const auto descriptor=legacy_inventory_.find(key.substr(0,slash+1)+"zarr.json");
+            if(descriptor==legacy_inventory_.end() || descriptor->second.bytes!=source.descriptor.bytes())continue;
+            if(legacy_digest(descriptor->second,c)==source.descriptor.sha256() && legacy_digest(shape,c)==source.shape.sha256())
+                throw std::invalid_argument("SpatialData legacy shape provenance also matches a sibling region. Reimport the intended shapes with their region names.");
+        }
+        checked_legacy_regions_.insert(region);
+    }
 public:
     SpatialDataRegions(const std::filesystem::path& root,const Document& doc,const std::string& frame,
-                      std::size_t work,std::uint64_t file_bytes,const std::atomic<bool>* cancelled)
-        :root_(root),limit_(work),max_file_bytes_(file_bytes){
+                      std::size_t work,const MatrixStorePluginImportOptions& options,const std::atomic<bool>* cancelled)
+        :root_(root),limit_(work),inventory_limits_{options.inventory.inventory_bytes,options.inventory.max_files,
+            options.inventory.max_depth,options.inventory.absolute_path_bytes},max_file_bytes_(options.matrix.limits.file_bytes),
+            legacy_byte_limit_(options.content.total_bytes){
         for(const auto& [id,object]:doc.objects()){
             workflow_checkpoint(cancelled);
             if(!spatialdata_polygon(object) || polygon_fact(object,polygon_frame)!=frame)continue;
@@ -670,11 +716,7 @@ public:
                 if(multiple_legacy || (named && legacy))throw std::invalid_argument("SpatialData instance matches multiple saved polygons without region provenance");
                 const auto* object=named?named:other_region?nullptr:legacy;
                 if(!object)throw std::invalid_argument("SpatialData instance has no saved polygon in region: "+region+" / "+row.instance);
-                auto& use=source_uses_[{source.shape.sha256(),source.descriptor.sha256()}];
-                if(use.first_region.empty())use.first_region=found->first;
-                use.multiple|=use.first_region!=region;
-                use.legacy|=object->region.empty();
-                if(use.multiple && use.legacy)throw std::invalid_argument("SpatialData regions have ambiguous legacy shape provenance");
+                if(object->region.empty())require_unique_legacy_region(found->first,source,cancelled);
                 if(!used_.insert(object->object_id).second)throw std::invalid_argument("Duplicate SpatialData region and instance link");
                 target.rows.push_back({object->object_id,{},std::move(row.region),std::move(row.instance),
                     source.shape.sha256(),source.descriptor.sha256(),polygon_object_identity(object->source,object->region)});
@@ -684,6 +726,8 @@ public:
     }
     void verify(const std::atomic<bool>* c) const{
         for(const auto& [name,source]:sources_){workflow_checkpoint(c);source->verify(c);}
+        if(!legacy_inventory_.empty())detail::require_directory_inventory_current(legacy_inventory_,
+            detail::observe_directory_inventory(root_/"shapes",inventory_limits_,c));
     }
 };
 }
@@ -736,7 +780,7 @@ SpatialDataExpressionAttachment attach_spatialdata_expression(const std::string&
     if(session->retained_work_bytes()>budget)throw WorkflowCaptureLimit("Linked matrix session exceeds host work allowance");
     budget-=std::size_t(session->retained_work_bytes());
     PolygonMatrixTarget polygons;polygons.frame_sha256=options.matrix.frame.sha256();
-    SpatialDataRegions regions(store,*document,polygons.frame_sha256,budget,options.matrix.limits.file_bytes,cancelled);
+    SpatialDataRegions regions(store,*document,polygons.frame_sha256,budget,options,cancelled);
     regions.capture(polygons,*session,options.matrix.limits.max_observations,cancelled);
     const auto verify_sources=[&]{regions.verify(cancelled);session->verify_source(cancelled);};
     const auto verify=[&]{verify_project(true);verify_sources();};

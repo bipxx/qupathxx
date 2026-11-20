@@ -81,8 +81,9 @@ native workflow selects the table inside `study.zarr/tables` and resolves each
 pair against the matching shape element under `study.zarr/shapes`. Polygon
 provenance must agree with the saved image and the exact Parquet and descriptor
 digests. Named provenance distinguishes regions even when those files are
-byte-identical. Older saved imports use their stored digests and require an
-unambiguous match. Duplicate or missing matches refuse before indexing.
+byte-identical. Older saved imports use their stored digests and require one
+matching shape element across the supplied store, including siblings absent
+from the table. Duplicate or missing matches refuse before indexing.
 [SpatialData Shapes importer](../geoparquet/README.md#spatialdata-shapes-03)
 
 ```text

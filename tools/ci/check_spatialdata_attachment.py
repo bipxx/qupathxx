@@ -11,9 +11,12 @@ import shutil
 import sqlite3
 import subprocess
 
+from anndata import AnnData
 from anndata.io import write_elem
 import numpy as np
+import pandas as pd
 from scipy import sparse
+from spatialdata.models import TableModel
 import zarr
 
 
@@ -26,6 +29,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("cli", "matrix_manifest", "shape_manifest", "fixture", "output"):
         parser.add_argument(name, type=lambda value: Path(value).resolve())
+    parser.add_argument("--legacy-identical-fixture", type=lambda value: Path(value).resolve())
     args = parser.parse_args()
     root = args.output
     root.mkdir()
@@ -55,6 +59,25 @@ def main():
                       "--plugin-options-json", json.dumps(selected), refusal=refusal)
         assert qmx.exists() == saved.exists() == (not refusal), (label, qmx, saved)
         return receipt, qmx, saved
+
+    if args.legacy_identical_fixture:
+        # Only outer was imported by a host that did not record the region
+        # name. The selected table references inner alone, with the same ID.
+        alias = root / "legacy-single-region.zarr"
+        shutil.copytree(args.legacy_identical_fixture / "linked.zarr", alias)
+        tables = zarr.open_group(alias / "tables", mode="r+")
+        obs = pd.DataFrame({"region": pd.Categorical(["inner"]),
+                            "instance": np.array([2**53], dtype="uint64")},
+                           index=pd.Index(["cell-c"], dtype=object))
+        var = pd.DataFrame(index=pd.Index(["gene-1", "gene-2"], dtype=object))
+        table = TableModel.parse(AnnData(np.array([[3, 5]], dtype="uint64"), obs=obs, var=var),
+                                 region="inner", region_key="region", instance_key="instance")
+        del tables["expr"]
+        write_elem(tables, "expr", table)
+        tables["expr"].attrs.update({"spatialdata-encoding-type": "ngff:regions_table", "version": "0.2",
+                                     "region": "inner", "region_key": "region", "instance_key": "instance"})
+        attach("legacy-sibling-alias", paired=alias, original=args.legacy_identical_fixture / "with-outer.qpx",
+               refusal="legacy shape provenance also matches a sibling region")
 
     attach("missing-layer", original=args.fixture / "with-outer.qpx", refusal="no saved polygon in region")
     clone = root / "invalid.zarr"

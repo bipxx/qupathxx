@@ -275,6 +275,25 @@ The optional modules were reused unchanged.
 [Frozen refusal](../build/geo-shapes-producer/identical-shapes-baseline-02/baseline-refusal.log) ·
 [Named-region replay](../build/geo-shapes-producer/named-identical-replay-02/offline-page-0.log)
 
+## Verified locally - refuse legacy links to a byte-identical sibling region
+
+The prior native host attached a one-region table for `inner` to an `outer`
+polygon from an older import that had no stored region name. The legacy
+fallback now verifies that the exact Parquet and descriptor digests identify
+only one element in the supplied store, including regions absent from the
+table. It compares only same-sized candidates, caches their hashes, and
+rechecks the bounded shape inventory before publication.
+
+The 18 named and alias checks and 16 distinct-region legacy checks passed.
+The single-region alias refused before creating either output. The first
+oracle attempt inherited nullable-string axes. Explicit producer string axes
+reproduced the incorrect link and verified the fix. Older saved digest-only
+associations predate this check and require reattachment to establish sibling
+uniqueness. The cached Python-disabled CLI SHA-256 is
+`9c12a5c667567fb0d394d769d75ebb76fd3802fac7174c2349ec2ae1f18a1022`.
+[Prior incorrect link](../build/geo-shapes-producer/legacy-single-region-baseline-02/wrong-link.log) ·
+[Corrected refusal](../build/geo-shapes-producer/legacy-alias-named-replay/legacy-sibling-alias.log)
+
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 
 Stack writer 1.3.0 copies an aligned level-zero crop across selected stored
