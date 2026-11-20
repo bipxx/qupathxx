@@ -66,10 +66,11 @@ inline bool same_metadata(const json::Tree &left, const json::Node &a,
 
 #ifdef QPX_ANNDATA_ZARR3
 inline constexpr std::string_view consolidation_key = "consolidated_metadata";
-inline const json::Node *inline_metadata(const json::Tree &tree, const json::Node &root) {
+inline const json::Node *inline_metadata(const json::Tree &tree, const json::Node &root, bool version3 = true) {
   const auto *inline_group = tree.find(root, consolidation_key);
   if (!inline_group || inline_group->kind == json::Kind::Null) return nullptr;
-  valid(json::string(tree.get(root, "node_type")) == "group", "Only Zarr3 groups can consolidate metadata");
+  if (version3)
+    valid(json::string(tree.get(root, "node_type")) == "group", "Only Zarr3 groups can consolidate metadata");
   tree.keys(*inline_group, {"kind", "must_understand", "metadata"});
   const auto &required = tree.get(*inline_group, "must_understand");
   valid(json::string(tree.get(*inline_group, "kind")) == "inline" &&
@@ -253,7 +254,18 @@ public:
             "Unsupported Zarr consolidated metadata version");
       const auto &members = other.get(root, "metadata");
       const auto *selected = other.find(members, relative);
-      valid(selected && same_metadata(tree, tree.root(), other, *selected, cancel),
+      std::string_view ignored;
+#ifdef QPX_ANNDATA_ZARR3
+      constexpr std::string_view group_leaf = "/.zgroup";
+      if (selected && relative.size() > group_leaf.size() &&
+          relative.substr(relative.size() - group_leaf.size()) == group_leaf) {
+        // Zarr-Python 3 also emits empty inline group markers inside Zarr 2's
+        // .zmetadata catalogue. Physical .zgroup files still use Zarr 2.
+        const auto *marker = inline_metadata(other, *selected, false);
+        if (marker && marker->children.empty()) ignored = consolidation_key;
+      }
+#endif
+      valid(selected && same_metadata(tree, tree.root(), other, *selected, cancel, ignored),
             "Selected consolidated metadata disagrees with physical member");
     }
     return action(tree, tree.root());

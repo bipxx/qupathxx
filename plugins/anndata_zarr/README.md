@@ -52,7 +52,7 @@ arbitrary object decoders remain outside this profile.
 ## Optional Zarr 3 build
 
 Supply `QUPATHXX_ANNDATA_ZARR_ZSTD_ARCHIVE` with the source-locked Zstandard
-1.5.7 archive to build provider 1.6.0 with contract `anndata-zarr-typed/2`.
+1.5.7 archive to build provider 1.7.0 with contract `anndata-zarr-typed/2`.
 Pass `zarr.json` as the primary key and select the physical table directory.
 The same matrix and axis options apply. The old `.zattrs` route remains
 available. Building without the archive keeps the Zarr 2-only product.
@@ -62,6 +62,12 @@ Zarr 2 and Zarr 3 IDs and feature labels. IDs must be present and nonempty.
 Missing optional labels fall back to the feature ID. The mask must be a
 shape-matched boolean array, with only 0 and 1 allowed in stored chunks.
 [AnnData on-disk format](https://anndata.readthedocs.io/en/stable/fileformat-prose.html#nullable-string-specifications-v0-1-0)
+
+Provider 1.7.0 also accepts the categorical encoding of a selected
+`feature_names` column in Zarr 2 and Zarr 3. A signed code of `-1` uses
+the feature ID as its display label. Other codes must index a present
+string category. The matrix preserves the original feature IDs and their order.
+[AnnData categorical arrays](https://anndata.readthedocs.io/en/latest/fileformat-prose.html#categorical-arrays)
 
 ### Offline source handoff
 
@@ -88,7 +94,8 @@ most 1 MiB of decoded data per inner chunk. Variable-length compressed
 strings need a frame content size. For Zarr 3 inline consolidation, each
 selected physical metadata file must agree with all applicable ancestor
 catalogues. The reader recognizes the empty group markers produced by
-Zarr-Python when it flattens a hierarchy. Storage transformers and other
+Zarr-Python when it flattens a hierarchy, including empty markers in Zarr 2
+`.zmetadata`. Storage transformers and other
 codec chains remain outside this profile. The existing
 positions-based matrix import uses the AnnData indices.
 [Zarr sharding specification](https://zarr-specs.readthedocs.io/en/latest/v3/codecs/sharding-indexed/index.html)

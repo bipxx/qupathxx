@@ -37,7 +37,8 @@ constexpr std::size_t maximum_work = 256u * zarr::mib;
 // two copies of the1MiB encoded index and two1MiB range tables, freed before
 // decoding the selected chunk with a fixed256KiB Zstandard context. Before axis
 // calls numeric caches are released; before value calls string caches release.
-// At most two string columns can stay hot, each with an optional 1MiB mask.
+// At most two string columns can stay hot, with optional 1MiB mask chunks
+// and one categorical code chunk for the selected display labels.
 // Text is measured first and then written directly to host buffers; no hidden
 // full catalog/name page or full dense matrix is retained by this module.
 constexpr std::size_t fixed_workspace = 12u * zarr::mib;
@@ -154,23 +155,45 @@ void dataframe(zarr::Store &store, const std::string &name, const std::string &s
 using Entry = qpx_matrix_sparse_entry_v1;
 static_assert(sizeof(Entry) == 16, "Sparse index reservation differs");
 struct StringColumn {
-  std::unique_ptr<zarr::Array> values, mask;
-  std::uint64_t size() const { return values->shape[0]; }
+  std::unique_ptr<zarr::Array> values, mask, codes;
+  std::uint64_t size() const { return codes ? codes->shape[0] : values->shape[0]; }
   void clear_cache() {
     values->clear_cache();
     if (mask) mask->clear_cache();
+    if (codes) codes->clear_cache();
   }
-  template<class F> void strings(std::uint64_t first, std::size_t count, std::size_t text_limit,
-                                 bool empty_allowed, F &&sink, qpx_reader_cancel_v1 cancel) {
+  template<class F> void plain_strings(std::uint64_t first, std::size_t count, std::size_t text_limit,
+                                       bool empty_allowed, F &&sink, qpx_reader_cancel_v1 cancel) {
     values->strings(first, count, text_limit, empty_allowed || bool(mask),
         [&](std::size_t index, std::string_view item) {
           if (mask && mask->number(first + index, cancel).u) {
+            valid(!codes, "AnnData categorical label dictionary contains a missing value");
             valid(empty_allowed, "AnnData required string identifier is missing");
             item = {};
           }
           valid(empty_allowed || !item.empty(), "AnnData required string identifier is empty");
           sink(index, item);
         }, cancel, bool(mask));
+  }
+  template<class F> void strings(std::uint64_t first, std::size_t count, std::size_t text_limit,
+                                 bool empty_allowed, F &&sink, qpx_reader_cancel_v1 cancel) {
+    if (!codes) {
+      plain_strings(first, count, text_limit, empty_allowed, sink, cancel);
+      return;
+    }
+    for (std::size_t index = 0; index < count; ++index) {
+      poll(cancel);
+      const auto code = codes->number(first + index, cancel);
+      if (code.kind == zarr::Kind::Signed && code.i == -1) {
+        sink(index, std::string_view{});
+        continue;
+      }
+      valid(code.kind == zarr::Kind::Unsigned || code.i >= 0, "AnnData categorical label code is below -1");
+      const auto ordinal = zarr::index(code);
+      valid(ordinal < values->shape[0], "AnnData categorical label code is outside its categories");
+      plain_strings(ordinal, 1, text_limit, empty_allowed,
+                    [&](std::size_t, std::string_view label) { sink(index, label); }, cancel);
+    }
   }
 };
 #ifdef QPX_ANNDATA_ZARR3
@@ -213,7 +236,7 @@ struct Data {
             "SpatialData linked column lengths differ from the observation axis");
 #endif
     if (!selected.names.empty()) {
-      names = string_array(selected.names, cancel);
+      names = string_array(selected.names, cancel, true);
       valid(names->size() == feature_count, "Display-name column differs from feature catalog");
     }
     if (selected.matrix != "X") { group(store, "layers", cancel); encoding(store, "layers", "dict", "0.1.0", cancel); }
@@ -287,19 +310,36 @@ struct Data {
     }
     poll(cancel);
   }
-  std::unique_ptr<StringColumn> string_array(const std::string &path, qpx_reader_cancel_v1 cancel) {
-    const bool nullable = store.attributes(path, cancel, [&](const json::Tree &tree, const json::Node &root) {
+  std::unique_ptr<StringColumn> string_array(const std::string &path, qpx_reader_cancel_v1 cancel,
+                                             [[maybe_unused]] bool display_labels = false) {
+    enum class Encoding { Plain, Nullable, Categorical };
+    const auto layout = store.attributes(path, cancel, [&](const json::Tree &tree, const json::Node &root) {
       const auto type = json::string(tree.get(root, "encoding-type"));
       const auto version = json::string(tree.get(root, "encoding-version"));
 #ifdef QPX_ANNDATA_ZARR3
       if (type == "nullable-string-array" && version == "0.1.0") {
         if (const auto *na = tree.find(root, "na-value")) (void)json::string(*na);
-        return true;
+        return Encoding::Nullable;
+      }
+      if (display_labels && type == "categorical" && version == "0.2.0") {
+        valid(tree.get(root, "ordered").kind == json::Kind::Boolean, "AnnData categorical labels require a boolean ordered field");
+        return Encoding::Categorical;
       }
 #endif
       valid(type == "string-array" && version == "0.2.0", "Unsupported AnnData element encoding/version");
-      return false;
+      return Encoding::Plain;
     });
+    if (layout == Encoding::Categorical) {
+      group(store, path, cancel);
+      auto result = string_array(path + "/categories", cancel);
+      valid(result->size() <= maximum_axis, "AnnData categorical label dictionary exceeds axis limits");
+      encoding(store, path + "/codes", "array", "0.2.0", cancel);
+      result->codes = std::make_unique<zarr::Array>(store, path + "/codes", cancel);
+      valid(result->codes->rank == 1 && (result->codes->kind == zarr::Kind::Signed || result->codes->kind == zarr::Kind::Unsigned),
+            "AnnData categorical label codes require a one-dimensional integer array");
+      return result;
+    }
+    const bool nullable = layout == Encoding::Nullable;
     auto result = std::make_unique<StringColumn>();
     if (nullable) {
       group(store, path, cancel);

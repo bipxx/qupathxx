@@ -352,6 +352,23 @@ Only the optional module relinked. Its local SHA-256 is
 [Frozen provider refusal](../build/geo-shapes-producer/consolidated-ann-baseline/failure.log) ·
 [Standalone replay](../build/geo-shapes-producer/consolidated-ann-replay-02/consolidated-default.log)
 
+## Verified locally - preserve AnnData categorical feature labels
+
+Provider 1.7.0 resolves selected feature labels through the producer's
+categorical dictionary. The native fallback uses the feature ID when the
+signed code is -1. Other negative values and codes beyond the dictionary
+refuse. The first replay exposed empty group markers in modern Zarr 2
+`.zmetadata`. The corrective relink accepts only validated empty markers
+on copied group records. A changed group version still refuses.
+
+All 35 matrix commands and 18 resaved SpatialData regressions passed on the
+retained Python-disabled Windows host. Default Zarr 2 and Zarr 3 exports
+preserved the Unicode label, original feature IDs, axis order and exact counts.
+Only the optional module relinked. Its local SHA-256 is
+`3026aa0610038e721854ebb5f9904758e44b9f4249dea55eb610ade307b71787`.
+[Zarr 2 categorical replay](../build/geo-shapes-producer/categorical-ann-replay-02/categorical-labels-v2.log) ·
+[Zarr 3 categorical replay](../build/geo-shapes-producer/categorical-ann-replay-02/categorical-labels-v3.log)
+
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 
 Stack writer 1.3.0 copies an aligned level-zero crop across selected stored

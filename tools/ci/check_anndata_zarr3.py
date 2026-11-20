@@ -101,6 +101,31 @@ def main():
     resumed.var["feature_name"] = pd.array(["Marker β", pd.NA], dtype="string")
     nullable_options = dict(options, feature_names="var/feature_name")
     for version, primary in ((2, ".zattrs"), (3, "zarr.json")):
+        labelled = args.output / f"producer-categorical-v{version}.zarr"
+        with settings.override(zarr_write_format=version, allow_write_nullable_strings=True):
+            resumed.copy().write_zarr(labelled)
+        label_group = zarr.open_group(labelled, mode="r+")["var/feature_name"]
+        assert label_group.attrs["encoding-type"] == "categorical"
+        observations, features, values = catalog_and_values(index(f"categorical-labels-v{version}", labelled,
+                                                                 primary, selected=nullable_options))
+        assert observations == expected_ids and values == expected_counts
+        assert features == [("gene-1", "Marker β", "feature"), ("gene-2", "gene-2", "feature")]
+        if version == 2:
+            metadata = labelled / ".zmetadata"
+            original = metadata.read_bytes()
+            changed = json.loads(original)
+            changed["metadata"]["var/.zgroup"]["zarr_format"] = 3
+            metadata.write_text(json.dumps(changed), encoding="utf8")
+            index("categorical-stale-v2-group", labelled, primary, selected=nullable_options,
+                  refusal="Selected consolidated metadata disagrees with physical member")
+            metadata.write_bytes(original)
+        label_group["codes"][0] = 1
+        index(f"categorical-overflow-v{version}", labelled, primary, selected=nullable_options,
+              refusal="categorical label code is outside its categories")
+        label_group["codes"][0] = -2
+        index(f"categorical-negative-v{version}", labelled, primary, selected=nullable_options,
+              refusal="categorical label code is below -1")
+
         source = args.output / f"resaved-v{version}.zarr"
         group = zarr.open_group(source, mode="w", zarr_format=version)
         with settings.override(allow_write_nullable_strings=True):
