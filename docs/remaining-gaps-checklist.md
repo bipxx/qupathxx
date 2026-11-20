@@ -13,6 +13,17 @@ roadmaps retain individual profiles and acceptance criteria. G01–G05 below
 and all 22 selected fluorescence and spatial-omics contracts are complete.
 [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
 
+### Active workflow
+
+- [ ] **SpatialData linked expression tables.** Attach expression rows to saved
+  polygons using the exact `(region, instance)` pair. Verify the supported
+  producer encoding, preserve matrix values and row order, and refuse duplicate,
+  missing or wrong-region associations before saving. A paired Zarr 3 producer
+  fixture now verifies exact UInt64 IDs and counts, including a shared ID
+  across two regions. Native polygon import and saved provenance pass. Native
+  table decoding, association and project replay remain open.
+  [Active delivery card](current-task.md#in-progress---attach-spatialdata-expression-rows-to-saved-polygons)
+
 **Latest delivery.** SpatialData Shapes reader 1.2.0 registers polygon regions
 from guarded raster descriptors and checks the saved image dimensions.
 [SpatialData replay](current-task.md#verified-locally---register-shapes-from-the-paired-spatialdata-raster-metadata)
@@ -90,7 +101,7 @@ value domain before indexing. It now retains feature names and types as well
 as ordered IDs, exact values and XY positions.
 [H5AD delivery receipt](current-task.md#verified-locally---preserve-h5ad-feature-names-and-types-on-project-replay)
 
-### Format and integration candidates
+### Other format and integration candidates
 
 Promote an additional profile when a named workflow needs it and the format,
 implementation, dependencies and fixtures meet the admission rules.

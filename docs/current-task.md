@@ -185,9 +185,26 @@ The updated CLI also passed all 15 standalone WKT/WKB checks.
 [SpatialData raster replay](../build/geo-shapes-producer/replay-raster-01.log) ·
 [WKT/WKB regression](../build/geo-shapes-producer/raster-wkt-regression.json)
 
-Next, trace a producer-generated SpatialData linked table that associates
-expression rows with selected polygon IDs. Reuse the existing AnnData readers
-and verify exact region/instance joins before admitting a table profile.
+## In progress - attach SpatialData expression rows to saved polygons
+
+SpatialData 0.8.0 wrote a default Zarr 3 store with two Shapes 0.3 elements
+and a table 0.2. Independent readback retained row order, categorical regions,
+adjacent UInt64 IDs across 2⁵³ and an exact count above 2⁵³. The unchanged
+native Windows host imported all three polygons into one saved project. Its
+object properties retain the exact ID and the corresponding Parquet digest.
+The fixture repeats an ID across regions and records the expected native IDs
+in table order. The first persistence check used the wrong SQLite column;
+querying `object_id` within image 1 passed. No native rebuild was needed.
+
+The current AnnData Zarr provider refused the producer's `zarr.json` primary
+key without publishing a matrix. The producer uses indexed shards with CRC32C
+indexes, Zstandard, numeric bytes and variable-length UTF-8. Next, add bounded
+reads for those arrays, reusing the validated shard index, then carry exact
+region and instance keys through the native project association. Verify the
+saved links and refusal controls before admitting the profile.
+
+[Paired fixture and expected links](../build/geo-shapes-producer/linked-fixture-03/expected.json) ·
+[Current provider refusal](../build/geo-shapes-producer/linked-fixture-01/matrix-baseline.log)
 
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 
