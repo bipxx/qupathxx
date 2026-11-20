@@ -67,6 +67,9 @@ see the usual time indices and pixels. [Native timing replay](current-task.md#ve
 The optional OME-TIFF and OME-BigTIFF stack writers
 preserve complete irregular timestamp selections through native export and
 reopen. [Timing replay](current-task.md#verified-locally---round-trip-irregular-ome-tiff-timestamps)
+When acquisition timestamps vary, stack exports can also use a channel/Z
+selection whose timestamps are complete and agree at each time index.
+[Selection replay](current-task.md#verified-locally---keep-ome-tiff-timestamps-for-stack-selections)
 
 The optional OME-Zarr stack writer accepts an explicit
 budget up to 8 GiB. The native project route reopened a 1,025-plane directory

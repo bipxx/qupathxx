@@ -11,6 +11,26 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - keep OME-TIFF timestamps for stack selections
+
+The retained conflicting-time fixture had 18 `DeltaT` entries. The baseline
+stack export discarded all of them. The current host uses complete agreeing
+timestamps from the selected channel/Z planes. A selection with incomplete
+or conflicting timestamps refuses before publication.
+
+The 27 classic TIFF and 30 BigTIFF Windows commands passed. Independent XML
+and native readback verified the selected times and exact samples. The same
+selection passed in OME-Zarr, and all three writers refused the conflicting
+crop. Native raw-image and region-export suites passed with Python disabled.
+The first replay exposed that the reader released XML after opening. The fix
+keeps the bounded timing metadata needed for the fallback. The raw-image suite
+needed a shorter working directory for its generated batch paths.
+Local region CLI SHA-256 `9fc33220d7821c684d6f1a00c56df250ed9eee16ee2f4318e38ba3efdbb941c3`.
+
+[Baseline export](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/cz-time-baseline.log) ·
+[Classic TIFF replay](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/cz-time-classic-verified.json) ·
+[BigTIFF replay](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/cz-time-big-verified.json)
+
 ## Verified locally - preserve translated OME-Zarr Z and time coordinates
 
 OME-Zarr 0.4 crop exports retain calibrated acquisition Z origin in provenance

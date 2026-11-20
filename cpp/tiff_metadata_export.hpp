@@ -5,9 +5,11 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace qpx {
 class ImageServer;
+struct RawRegionRequest;
 namespace detail {
 struct OmeTiffXmlExport {
     std::string path;
@@ -26,5 +28,7 @@ struct OmeTiffRoiFrame {
     bool transpose=false,reverse_x=false,reverse_y=false;
 };
 std::optional<OmeTiffRoiFrame> ome_tiff_roi_frame(const ImageServer&,const std::string& xml_sha256);
+std::vector<double> ome_tiff_selected_times(const ImageServer&,const RawRegionRequest&,
+    std::uint32_t z_count,std::uint32_t time_count,const std::atomic<bool>* cancelled);
 }
 }

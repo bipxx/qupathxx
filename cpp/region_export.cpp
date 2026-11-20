@@ -16,6 +16,7 @@
 #include "sha256.hpp"
 #include "stored_zip_read.hpp"
 #include "strict_json.hpp"
+#include "tiff_metadata_export.hpp"
 #include "workflow_input.hpp"
 #include "utf8_text.hpp"
 #include <nlohmann/json.hpp>
@@ -388,12 +389,15 @@ double source_axis_offset(const std::optional<RawRegionExportGrid>& grid,const c
 
 StackAxes stack_axes(const RawImageMetadata& meta,const RawRegionRequest& request,std::uint32_t time_count,
                      const ImageAxisCalibration* calibration,const std::optional<RawRegionExportGrid>& grid,
+                     const std::vector<double>& selected_times,
                      bool explicit_time,const std::atomic<bool>* cancelled) {
     const auto z=calibration?calibration->z_spacing_um():meta.z_spacing_um;
     StackAxes result;
     result.pitch_z=z.value_or(0);
     if(z)result.origin_z=*z*request.z+(calibration?0:source_axis_offset(grid,"z"));
-    const auto& times=calibration?calibration->timepoints_seconds():meta.timepoints_seconds;
+    const auto& times=calibration?calibration->timepoints_seconds():
+        selected_times.empty()?meta.timepoints_seconds:selected_times;
+    const auto first=selected_times.empty()?request.t:0u;
     if(!calibration && times.empty()) {
         result.time_interval=meta.time_interval_seconds.value_or(0);
         if(meta.time_interval_seconds) {
@@ -412,16 +416,16 @@ StackAxes stack_axes(const RawImageMetadata& meta,const RawRegionRequest& reques
             }
         }
     } else if(!times.empty()) {
-        if(request.t>=times.size() || time_count>times.size()-request.t)
+        if(first>=times.size() || time_count>times.size()-first)
             throw std::invalid_argument("Stack time selection requires complete saved timestamps");
-        result.origin_time=times[request.t];
-        if(explicit_time)result.timepoints_seconds.assign(times.begin()+request.t,times.begin()+request.t+time_count);
+        result.origin_time=times[first];
+        if(explicit_time)result.timepoints_seconds.assign(times.begin()+first,times.begin()+first+time_count);
         else if(time_count>1) {
-            result.time_interval=times[request.t+1]-*result.origin_time;
+            result.time_interval=times[first+1]-*result.origin_time;
             if(!std::isfinite(result.time_interval) || result.time_interval<=0)
                 throw std::invalid_argument("Stack time selection requires positive regular timestamps");
             for(std::uint32_t at=1;at<time_count;++at)
-                if(times[request.t+at]!=*result.origin_time+at*result.time_interval)
+                if(times[first+at]!=*result.origin_time+at*result.time_interval)
                     throw std::invalid_argument(calibration?"Stack time selection requires regular saved timestamps":
                         "Stack time selection requires regular acquisition timestamps with this writer");
         }
@@ -784,8 +788,10 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         if(!stack && (options.z_count>1 || options.time_count>1))
             throw std::invalid_argument("Selected image writer supports one Z/time plane");
         if(stack) {
+            const auto selected_times=!calibration && metadata->timepoints_seconds.empty()?
+                detail::ome_tiff_selected_times(*server,request,options.z_count,options.time_count,cancelled):std::vector<double>{};
             axes=stack_axes(*metadata,request,options.time_count,calibration,report.output_grid,
-                            detail::image_writer_explicit_time_abi(writer->info.abi),cancelled);
+                            selected_times,detail::image_writer_explicit_time_abi(writer->info.abi),cancelled);
             report.z_count=options.z_count;
             report.time_count=options.time_count;
             const auto planes=std::size_t(report.z_count)*report.time_count;

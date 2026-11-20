@@ -49,6 +49,8 @@ detail::OmeTiffXmlExport detail::export_ome_tiff_xml(const std::string&,const st
     throw std::runtime_error("OME-TIFF XML export requires QUPATHXX_BUILD_TIFF=ON");
 }
 std::optional<detail::OmeTiffRoiFrame> detail::ome_tiff_roi_frame(const ImageServer&,const std::string&) {return {};}
+std::vector<double> detail::ome_tiff_selected_times(const ImageServer&,const RawRegionRequest&,
+    std::uint32_t,std::uint32_t,const std::atomic<bool>*) {return {};}
 #else
 namespace {
 namespace fs=std::filesystem;
@@ -249,6 +251,44 @@ struct PlaneCalibration {
     std::optional<double> z_spacing_um,time_interval_seconds;
     std::vector<double> timepoints_seconds;
 };
+
+std::vector<double> selected_plane_times(const tinyxml2::XMLElement& pixels,const RawImageMetadata& metadata,
+    const std::vector<std::uint32_t>& groups,const RawRegionRequest& request,
+    std::uint32_t z_count,std::uint32_t time_count,const std::atomic<bool>* cancelled) {
+    const auto first=std::upper_bound(groups.begin(),groups.end(),request.first_channel)-1;
+    const auto end=std::lower_bound(first,groups.end(),request.first_channel+request.channels);
+    const auto group_count=std::size_t(end-first);
+    std::vector<bool> seen(group_count*z_count*time_count);
+    std::vector<std::optional<double>> times(time_count);
+    std::size_t count=0;
+    for(auto* plane=pixels.FirstChildElement();plane;plane=plane->NextSiblingElement()) {
+        if(!local(plane,"Plane") || !plane->Attribute("DeltaT"))continue;
+        detail::export_checkpoint(cancelled);
+        const auto c=unsigned_decimal(plane->Attribute("TheC"));
+        const auto z=unsigned_decimal(plane->Attribute("TheZ"));
+        const auto t=unsigned_decimal(plane->Attribute("TheT"));
+        if(!c || !z || !t || *z>=metadata.z_planes || *t>=metadata.timepoints ||
+           !std::binary_search(groups.begin(),groups.end(),*c))
+            throw std::invalid_argument("Invalid OME-TIFF timestamp plane indices");
+        if(*z<request.z || *z-request.z>=z_count || *t<request.t || *t-request.t>=time_count)continue;
+        const auto group=std::lower_bound(first,end,*c);
+        if(group==end || *group!=*c)continue;
+        const auto time_index=*t-request.t;
+        const auto index=(std::size_t(time_index)*z_count+*z-request.z)*group_count+std::size_t(group-first);
+        const auto value=plane_coordinate(*plane,PlaneAxis::Time);
+        if(!value || seen[index])throw std::invalid_argument("Invalid or duplicate selected OME-TIFF timestamp");
+        auto& time=times[time_index];
+        if(time && time!=value)throw std::invalid_argument("Selected OME-TIFF planes have different timestamps at one time index");
+        time=value;
+        seen[index]=true;
+        ++count;
+    }
+    if(!count)return {};
+    if(count!=seen.size())throw std::invalid_argument("Selected OME-TIFF timestamps are incomplete");
+    std::vector<double> result;result.reserve(times.size());
+    for(const auto time:times)result.push_back(*time==0?0:*time);
+    return result;
+}
 std::string bounded(const char* text,std::size_t maximum) {if(!text) return {};std::size_t n=0;while(n<=maximum && text[n]) ++n;if(n>maximum) throw std::length_error("TIFF metadata text exceeds limit");return {text,n};}
 std::int64_t floor_div(std::int64_t n,std::int64_t d) {return n/d-(n%d<0);}
 bool same_file(const FileVersion& a,const FileVersion& b) {return a.identity_scheme==b.identity_scheme && a.identity==b.identity && a.bytes==b.bytes && a.stamp_scheme==b.stamp_scheme && a.modified_token==b.modified_token && a.change_token==b.change_token;}
@@ -271,6 +311,7 @@ class TiffData final {
     std::size_t xml_bytes_=0,catalog_entries_=0;
     std::vector<Ifd> roots_;std::vector<Mapping> mapping_;
     std::map<std::string,std::string> roi_images_;
+    std::vector<std::uint32_t> ome_time_metadata_,ome_channel_groups_;
     bool ome_bit_=false;
     std::shared_ptr<RawImageMetadata> raw_=std::make_shared<RawImageMetadata>();
     std::shared_ptr<TiffView> view_;ImageMetadata display_;
@@ -587,6 +628,12 @@ class TiffData final {
         if(!raw_->z_spacing_um) raw_->z_spacing_um=calibration.z_spacing_um;
         if(!raw_->time_interval_seconds) raw_->time_interval_seconds=calibration.time_interval_seconds;
         raw_->timepoints_seconds=std::move(calibration.timepoints_seconds);
+        if(raw_->timepoints_seconds.empty() && std::any_of(validated_metadata.begin(),validated_metadata.end(),[&](auto id){
+            return files_[id]->xml.find("DeltaT")!=std::string::npos;
+        })) {
+            ome_time_metadata_.assign(validated_metadata.begin(),validated_metadata.end());
+            ome_channel_groups_=groups;
+        }
     }
     void levels() {
         std::set<std::uint32_t> selected;for(auto m:mapping_) selected.insert(m.ifd);std::size_t count=roots_.size();
@@ -752,7 +799,12 @@ public:
             auto descriptor=tiff_view_encode(*view_);descriptor.resize(descriptor.size()-64);
             if(files_.size()==1) source_=make_reader_source("tiff:"+descriptor,path_,"single_file",files_[0]->version);
             else {std::vector<FileVersion> companions;for(std::size_t i=1;i<files_.size();++i) companions.push_back(*files_[i]->version);source_=make_compound_reader_source("tiff:"+descriptor,path_,files_[0]->version,std::move(companions));}
-            for(auto& file:files_) {file->opening_guard.reset();std::string{}.swap(file->xml);}options_.view=*view_;option_snapshot_=std::make_shared<const TiffOpenOptions>(options_);opening_cancel_=nullptr;
+            for(std::size_t i=0;i<files_.size();++i) {
+                auto& file=*files_[i];
+                file.opening_guard.reset();
+                if(!std::binary_search(ome_time_metadata_.begin(),ome_time_metadata_.end(),i))std::string{}.swap(file.xml);
+            }
+            options_.view=*view_;option_snapshot_=std::make_shared<const TiffOpenOptions>(options_);opening_cancel_=nullptr;
         }catch(...) {if(handle_) TIFFClose(handle_);handle_=nullptr;throw;}
     }
     ~TiffData() {if(handle_) TIFFClose(handle_);}
@@ -809,6 +861,32 @@ public:
         const RasterAxes axes(root);
         return detail::OmeTiffRoiFrame{at->second,root.width,root.height,root.orientation,
                                       axes.transpose,axes.reverse_x,axes.reverse_y};
+    }
+    std::vector<double> selected_times(const RawRegionRequest& request,std::uint32_t z_count,
+                                       std::uint32_t time_count,const std::atomic<bool>* cancelled) const {
+        if(ome_time_metadata_.empty())return {};
+        request.validate(*raw_);
+        if(!z_count || z_count>raw_->z_planes-request.z || !time_count || time_count>raw_->timepoints-request.t)
+            throw std::invalid_argument("OME-TIFF timestamp selection exceeds the source axes");
+        std::optional<std::vector<double>> times;
+        for(const auto ordinal:ome_time_metadata_) {
+            detail::export_checkpoint(cancelled);
+            tinyxml2::XMLDocument document;
+            parse_ome(files_[ordinal]->xml,document);
+            const tinyxml2::XMLElement* pixels=nullptr;
+            std::uint32_t series=0;
+            for(auto* image=document.RootElement()->FirstChildElement();image;image=image->NextSiblingElement()) {
+                if(local(image,"Image") && series++==raw_->series) {
+                    pixels=child(image,"Pixels");
+                    break;
+                }
+            }
+            if(!pixels)throw std::invalid_argument("OME-TIFF timestamp series metadata is unavailable");
+            auto selected=selected_plane_times(*pixels,*raw_,ome_channel_groups_,request,z_count,time_count,cancelled);
+            if(times && *times!=selected)throw std::invalid_argument("Selected OME-TIFF timestamps differ between companion files");
+            times=std::move(selected);
+        }
+        return std::move(*times);
     }
     RawPixelBuffer read_raw(const RawRegionRequest& r,const std::atomic<bool>* cancelled=nullptr) const {std::lock_guard<std::mutex> lock(mutex_);return const_cast<TiffData*>(this)->raw_locked(r,cancelled);}
     PixelBuffer read_view(const RegionRequest& r,const TiffView& display_view) const {
@@ -901,6 +979,12 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         return data_?data_->roi_frame(sha256):std::nullopt;
     }
+    std::vector<double> selected_times(const RawRegionRequest& request,std::uint32_t z_count,
+                                       std::uint32_t time_count,const std::atomic<bool>* cancelled) const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(!data_)throw std::runtime_error("TIFF view is closed");
+        return data_->selected_times(request,z_count,time_count,cancelled);
+    }
     std::shared_ptr<const RawImageMetadata> raw_metadata(const std::atomic<bool>* cancelled=nullptr) const override {detail::export_checkpoint(cancelled);return raw_;}
     std::shared_ptr<const TiffView> tiff_view() const override {return view_;}
     std::shared_ptr<const TiffOpenOptions> tiff_options() const override {return options_;}
@@ -922,6 +1006,11 @@ detail::OmeTiffXmlExport detail::export_ome_tiff_xml(const std::string& input,co
 std::optional<detail::OmeTiffRoiFrame> detail::ome_tiff_roi_frame(const ImageServer& server,const std::string& sha256) {
     const auto* tiff=dynamic_cast<const TiffServer*>(&server);
     return tiff?tiff->roi_frame(sha256):std::nullopt;
+}
+std::vector<double> detail::ome_tiff_selected_times(const ImageServer& server,const RawRegionRequest& request,
+    std::uint32_t z_count,std::uint32_t time_count,const std::atomic<bool>* cancelled) {
+    const auto* tiff=dynamic_cast<const TiffServer*>(&server);
+    return tiff?tiff->selected_times(request,z_count,time_count,cancelled):std::vector<double>{};
 }
 #endif
 }

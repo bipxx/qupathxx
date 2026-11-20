@@ -181,6 +181,26 @@ def main():
                          description=etree.tostring(timed_xml).decode("ascii"))
         incompatible = run("timed-conflict", region, "--raw", conflict, root / "conflicting-times.npy")
         assert "acquisition_timepoint_seconds" not in incompatible
+        run("timed-conflicting-stack", region, *manifest, "--raw", conflict, refused,
+            "--time-count", 3, "--z-count", 3, "--channels", 2, "--writer", writer,
+            expected="Selected OME-TIFF planes have different timestamps")
+        selected_output = root / "selected-plane-times.ome.tif"
+        selected_plane = ("--time-count", 3, "--width", 2, "--height", 2, "--writer", writer)
+        run("timed-selected-plane", region, *manifest, "--raw", conflict, selected_output, *selected_plane)
+        with tifffile.TiffFile(selected_output) as doc:
+            xml = etree.fromstring(doc.ome_metadata.encode("utf8"))
+            schema.assertValid(xml)
+            assert [float(p.get("DeltaT")) for p in xml.findall(f".//{OME}Plane")] == [17., *times[2:]]
+            np.testing.assert_array_equal(doc.asarray(), planes.reshape(3, 3, 2, 91, 101)[:, 0, 0, :2, :2])
+        selected_readback = run("timed-selected-readback", region, "--raw", selected_output,
+                                root / "selected-first-time.npy", "--width", 1, "--height", 1)
+        assert selected_readback["acquisition_timepoint_seconds"] == 17.
+        missing = root / "incomplete-plane-times.ome.tif"
+        del pixels.find(f"{OME}Plane").attrib["DeltaT"]
+        tifffile.imwrite(missing, planes, photometric="minisblack", metadata=None,
+                         description=etree.tostring(timed_xml).decode("ascii"))
+        run("timed-partial-selection", region, *manifest, "--raw", missing, refused, *selected_plane,
+            expected="Selected OME-TIFF timestamps are incomplete")
         recrop = root / "timed-recrops.ome.tif"
         run("timed-acquisition", region, *manifest, "--raw", timed, recrop, "--time", 1, "--time-count", 2,
             "--width", 2, "--height", 2, "--writer", writer)
