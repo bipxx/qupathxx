@@ -8,6 +8,44 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - stage the calibrated raw OME-Zarr crop archive writer
+
+Select X02's file exchange route for a complete level-zero crop at one Z/T
+position. Write an NGFF 0.5/Zarr 3 ZipStore with one CYX array. This covers all
+ten native sample types, including the 64-bit integer codes unavailable in
+OME-TIFF. Preserve XY pitch, local crop coordinates, ordered channel names and
+source selection. Use bounded uncompressed chunks and the shared native ZIP
+and atomic file output services through the existing writer ABI.
+
+Build only the standalone writer against the Windows x64 MSVC 1944 profile.
+Reuse the verified region CLI. The decisive checks are independent ZipStore
+readback, exact native readback after extraction, partial chunk edges, exact
+float and 64-bit integer samples, and refusal without partial output.
+
+Standalone linkage exposed the shared ZIP checksum wrapper's host SHA-256
+dependency. Reuse the same ZIP CRC table and record builders directly so
+the module needs neither that dependency nor a linked codec.
+
+The 94-member Windows x64 package has SHA-256
+`241a517e2dfdf6ddad0960be4b49552512574dbb76573bc063acd4ae572c6c08`.
+The relocated package and offline standalone writer rebuild each pass
+18 checks across all ten native sample types. Same-project replay
+preserved exact chunks and array metadata. Only the writer implementation
+and per-open reader snapshot hashes differed in root metadata. Selective
+removal deleted 91 owned files and preserved 33 protected files, including
+the separate reader, shared DLLs, project and exported stores.
+
+The first extracted-store command placed the reader selector after the
+mode. Correcting the invocation reused both binaries. The Windows package
+reuses the exact OME-TIFF host binaries, source overlay, notices and offline
+host configuration evidence. No host build was needed.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/ome-zarr-writer/handoff/qupathxx-ome-zarr-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ome-zarr-writer/handoff/relocated-replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/ome-zarr-writer/handoff/rebuilt-replay.json) ·
+[Same-project comparison](../build/gui-aggregation/catalogue-closure/ome-zarr-writer/handoff/same-project.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ome-zarr-writer/handoff/removal/receipt.json)
+
 ## Verified locally - stage the calibrated raw OME-TIFF writer and host
 
 X02's native raw crop service currently publishes NPY or a ZIP with
