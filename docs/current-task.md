@@ -8,6 +8,25 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - stage the native OME ROI writer and host
+
+The Windows x64 ZIP contains 76 admitted files, including the writer,
+matching CLI, notices and the exact 14-file host source delta. SHA-256 is
+`ea4ae404afdccad85f95f15d188aef93d74afb26b06ac67c1eac7c23b9b2860f`.
+The relocated package and the offline writer rebuild passed all ten
+CLI checks with the retained importer. Both XML exports were byte-identical
+and the relocated outputs passed the pinned schema. Selective removal
+deleted 73 files and preserved the three shared DLLs, project and XML.
+
+The retained source archive and packaged delta reproduced the shipped
+host's exact compiled source identity and configured offline with Python
+disabled. Reuse of the validated host avoided another application build.
+Next, select the next eligible workflow from the active catalogue.
+[Archive admission](../build/gui-aggregation/catalogue-closure/ome-roi/writer-handoff/qupathxx-ome-roi-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ome-roi/writer-handoff/relocated-replay.log) ·
+[Offline host configuration](../build/gui-aggregation/catalogue-closure/ome-roi/writer-handoff/offline-host.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ome-roi/writer-handoff/removal/receipt.json)
+
 ## Verified locally - export saved pixel annotations as OME ROI XML
 
 The optional writer DLL now has a separately negotiated encoding entry.
@@ -33,8 +52,7 @@ checks passed, including exact selection and reimport, explicit loss
 reporting, hole refusal, wrong digest and protected destinations. Two
 CLI outputs passed the pinned XSD. The first test expected the wrong
 protected-path wording. It reused the same host and module after the
-assertion correction. Next, stage the module with matching host source,
-notices and install/removal evidence.
+assertion correction. The matching Windows package has its own receipt above.
 [Saved-project validation](../build/gui-aggregation/catalogue-closure/ome-roi/writer-02/receipt.json)
 
 ## Verified locally - stage the NGFF 0.5 series collection module

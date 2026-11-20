@@ -153981,5 +153981,767 @@
         }
       }
     }
+  },
+  "ome_roi_writer": {
+    "scope": "Native OME ROI annotation writer and format CLI",
+    "members": [
+      {
+        "filename": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 35184,
+        "sha256": "e0eedba615d5cd1b986afb6c5b3a4b1ae33713e7e9dc74d19daec5e3221f9d2e",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-e0eedba615d5cd1b986afb6c",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "annotation_writer_plugin.h",
+        "source": "cpp/include/qupathxx/annotation_writer_plugin.h",
+        "bytes": 2245,
+        "sha256": "c39f288f46db81a6248b4de67b4a17ae8d126a609f638c91bca019db1e5d5faa",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_plugin.h",
+        "source": "cpp/include/qupathxx/format_plugin.h",
+        "bytes": 26540,
+        "sha256": "fa6082ee0d4961574bc580d3e784a481544f3a551aeb73479d3c9a85b95f77a0",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-fa6082ee0d4961574bc580d3",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "reader_plugin.h",
+        "source": "cpp/include/qupathxx/reader_plugin.h",
+        "bytes": 11255,
+        "sha256": "503cdf136ae6267268f072f334a1076d20a20fb7137a6ad1e228645a5a99ac5d",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "reader_input.hpp",
+        "source": "plugins/format-common/reader_input.hpp",
+        "bytes": 6693,
+        "sha256": "d28699dcfd9f86b1a2481205686883ab791837545c3e97d17dbe025c010ee24b",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-d28699dcfd9f86b1a2481205",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "write_manifest.cmake",
+        "source": "plugins/format-common/write_manifest.cmake",
+        "bytes": 1728,
+        "sha256": "7f14115141ee0935925c7453d4b3770f12ca15fc36a406936d1fe66dffbcc072",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-7f14115141ee0935925c7453",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "reference-lock.json",
+        "source": "plugins/ome_roi/reference-lock.json",
+        "bytes": 10519,
+        "sha256": "b04af2b63fae4b8f988f4a11775bb18d1863621e65d0023ddd7024578743cf6c",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-b04af2b63fae4b8f988f4a11",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "CMakeLists.txt",
+        "source": "plugins/ome_roi/writer/CMakeLists.txt",
+        "bytes": 2359,
+        "sha256": "052d7f940274e3accfeb48fd6c81ea632916ffa17de5c8b3be2f7e7e721db8e4",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-052d7f940274e3accfeb48fd",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "probe.cpp",
+        "source": "plugins/ome_roi/writer/probe.cpp",
+        "bytes": 6850,
+        "sha256": "78801b56d4ebbfa71468abdbcfd19da990da860af617f2d3cc17975f4d0cfd0b",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-78801b56d4ebbfa71468abdb",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "writer.cpp",
+        "source": "plugins/ome_roi/writer/writer.cpp",
+        "bytes": 10839,
+        "sha256": "16e55aa3be0a85132e1d6f42f0acbbe384184380ae9c7130bd6897b612e2ff73",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-16e55aa3be0a85132e1d6f42",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "FormatPlugins.cmake",
+        "source": "cmake/FormatPlugins.cmake",
+        "bytes": 11571,
+        "sha256": "b5d68f05b9c981919c02f0827541c62de2d6a56b86118ed6e13e5a6927bceff2",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-b5d68f05b9c981919c02f082",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "annotation_export.cpp",
+        "source": "cpp/annotation_export.cpp",
+        "bytes": 11196,
+        "sha256": "d67ead5303600aa6b206ec4f3b9ce41f11cc8b755da5f389e0b358ee6e42bd61",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-d67ead5303600aa6b206ec4f",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_family_catalog.cpp",
+        "source": "cpp/format_family_catalog.cpp",
+        "bytes": 2829,
+        "sha256": "b4b9250fb7eb2b434a23536d8ae36c3ab58a4fc15ffef5fc260082ceb664d355",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-b4b9250fb7eb2b434a23536d",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_import_main.cpp",
+        "source": "cpp/format_import_main.cpp",
+        "bytes": 69333,
+        "sha256": "1fadaa8a50b2e844a967d05ffe4170857893d4fded4d128ae30e1d331a80383f",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-1fadaa8a50b2e844a967d05f",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_plugin_loader.cpp",
+        "source": "cpp/format_plugin_loader.cpp",
+        "bytes": 27507,
+        "sha256": "177d4f2e48dec5e4ef18e4322eee5088dffac9ed2880160647837ad6e4a30a99",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-177d4f2e48dec5e4ef18e432",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_plugin_loader.hpp",
+        "source": "cpp/format_plugin_loader.hpp",
+        "bytes": 1631,
+        "sha256": "c56c0e795c8fdaa2faaafcf232890025cb143f2d82431a268a8106b9d9ce0618",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-c56c0e795c8fdaa2faaafcf2",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "annotation_export.hpp",
+        "source": "cpp/include/qupathxx/annotation_export.hpp",
+        "bytes": 687,
+        "sha256": "63faade838903e4cf86e0ba5152ac9671ab6fa9516b761ace5afaf38763a5e63",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-63faade838903e4cf86e0ba5",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_plugins.hpp",
+        "source": "cpp/include/qupathxx/format_plugins.hpp",
+        "bytes": 1360,
+        "sha256": "f3197485d2098fdd15ccd2058a7b8424de15da798c627a2db334d85f22439317",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-f3197485d2098fdd15ccd205",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ngff_label_mask.cpp",
+        "source": "cpp/ngff_label_mask.cpp",
+        "bytes": 21301,
+        "sha256": "16203e7c6ac48dd86627cbc4826765282a5e99187201ad967011794f3d34345f",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-16203e7c6ac48dd86627cbc4",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr.cpp",
+        "source": "cpp/ome_zarr.cpp",
+        "bytes": 22411,
+        "sha256": "521573651d9b1fd3e5c4df5af833ce5695ef11cc13c944359c9e164c19dada0b",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr_internal.hpp",
+        "source": "cpp/ome_zarr_internal.hpp",
+        "bytes": 4324,
+        "sha256": "c2092bb5cb8d71307fce93c592619a9e36536ad39fd678867cfef905d9306579",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-c2092bb5cb8d71307fce93c5",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr_metadata.cpp",
+        "source": "cpp/ome_zarr_metadata.cpp",
+        "bytes": 35223,
+        "sha256": "51cb829df5a5de6e75ee602a92c8bdbe6ecfc56d25f3736aa343bf14cdee5b10",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-51cb829df5a5de6e75ee602a",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ngff_label_workflow_tests.cpp",
+        "source": "cpp/tests/ngff_label_workflow_tests.cpp",
+        "bytes": 55623,
+        "sha256": "804da0d1cc8901591a5f94673ab23a6a6e9183d826e961931bde75bfe728b731",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-804da0d1cc8901591a5f9467",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "HOST-SOURCE-INPUTS.sha256",
+        "source": "Exact native host source digest list",
+        "bytes": 103191,
+        "sha256": "06e2bdf36737ad35fa0c7b008f454624794ca0ec0112712175a78a06df356cb8",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-06e2bdf36737ad35fa0c7b00",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "HOST-SOURCE-BASE.json",
+        "source": "Pinned retained host and corresponding source archives",
+        "bytes": 1208,
+        "sha256": "859187c63df278189ec49d709032a17502ff554b97413467859cb352ccf06a69",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-asset-859187c63df278189ec49d70",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "qpx_ome_roi_writer.dll",
+        "source": "Validated native OME ROI writer",
+        "bytes": 160256,
+        "sha256": "727417e87d06caabbb89a6ac5e034cda0e4da44e61fb45fa3612c2e09c317f9c",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-derived_asset-727417e87d06caabbb89a6ac-4731f3b6dba3",
+          "category": "admitted_open",
+          "kind": "derived_asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "ome-roi-writer-AGPL-3.0-only-code-e0eedba615d5cd1b986afb6c",
+            "ome-roi-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+            "ome-roi-writer-AGPL-3.0-only-code-fa6082ee0d4961574bc580d3",
+            "ome-roi-writer-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+            "ome-roi-writer-AGPL-3.0-only-code-d28699dcfd9f86b1a2481205",
+            "ome-roi-writer-AGPL-3.0-only-code-7f14115141ee0935925c7453",
+            "ome-roi-writer-AGPL-3.0-only-code-b04af2b63fae4b8f988f4a11",
+            "ome-roi-writer-AGPL-3.0-only-code-052d7f940274e3accfeb48fd",
+            "ome-roi-writer-AGPL-3.0-only-code-78801b56d4ebbfa71468abdb",
+            "ome-roi-writer-AGPL-3.0-only-code-16e55aa3be0a85132e1d6f42"
+          ]
+        }
+      },
+      {
+        "filename": "qupathxx_format_import.exe",
+        "source": "Validated native project export host",
+        "bytes": 9484800,
+        "sha256": "877fefcee577455460f9e3a139c9920c2d511fb155b2fbc702c50190392f712b",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-derived_asset-877fefcee577455460f9e3a1-fbbb0b830d4c",
+          "category": "admitted_open",
+          "kind": "derived_asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "ome-roi-writer-AGPL-3.0-only-code-06e2bdf36737ad35fa0c7b00",
+            "ome-roi-writer-AGPL-3.0-only-asset-859187c63df278189ec49d70",
+            "ome-roi-writer-AGPL-3.0-only-code-b5d68f05b9c981919c02f082",
+            "ome-roi-writer-AGPL-3.0-only-code-d67ead5303600aa6b206ec4f",
+            "ome-roi-writer-AGPL-3.0-only-code-b4b9250fb7eb2b434a23536d",
+            "ome-roi-writer-AGPL-3.0-only-code-1fadaa8a50b2e844a967d05f",
+            "ome-roi-writer-AGPL-3.0-only-code-177d4f2e48dec5e4ef18e432",
+            "ome-roi-writer-AGPL-3.0-only-code-c56c0e795c8fdaa2faaafcf2",
+            "ome-roi-writer-AGPL-3.0-only-code-63faade838903e4cf86e0ba5",
+            "ome-roi-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+            "ome-roi-writer-AGPL-3.0-only-code-f3197485d2098fdd15ccd205",
+            "ome-roi-writer-AGPL-3.0-only-code-16203e7c6ac48dd86627cbc4",
+            "ome-roi-writer-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+            "ome-roi-writer-AGPL-3.0-only-code-c2092bb5cb8d71307fce93c5",
+            "ome-roi-writer-AGPL-3.0-only-code-51cb829df5a5de6e75ee602a",
+            "ome-roi-writer-AGPL-3.0-only-code-804da0d1cc8901591a5f9467",
+            "native-output-9bff21e1082b57e9914909a156ad121d508d2203a8c6ab4d8d41eb74cc19fa0e",
+            "native-output-64c8a686deccd9e3d5ae66f96ba1276c23faf6ab00564feee421ae91f552b7d6",
+            "native-output-dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635",
+            "molecular-desktop-notice-beb8e42e9d6b4284e03304d0",
+            "native-output-dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+            "native-notice-qpx_hdf5-src-LICENSE",
+            "project-notice-imagej-shape-NOTICE-txt",
+            "openslide-notice-libtiff-LICENSE-md",
+            "lodepng-LICENSE",
+            "native-output-46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+            "opencv-notice-LICENSE",
+            "opencv-notice-softfloat-notice-txt",
+            "opencv-notice-SOURCE-NOTICES-txt",
+            "opencv-notice-zlib-notice-txt",
+            "png-plugin-AGPL-3-0-only-e0eedba615d5cd1b986afb6c",
+            "molecular-desktop-notice-f6d54bedc1907c4fed5c3e6c",
+            "native-notice-qpx_jpeg-src-LICENSE-md",
+            "molecular-desktop-notice-9a38bbdd1dee9e405feb1e4b",
+            "openslide-notice-libjpeg-turbo-README-ijg",
+            "native-notice-qpx_zlib-src-LICENSE",
+            "native-notice-qpx_xml-src-LICENSE-txt",
+            "openslide-notice-cairo-COPYING",
+            "openslide-notice-cairo-COPYING-LGPL-2-1",
+            "openslide-notice-cairo-COPYING-MPL-1-1",
+            "openslide-notice-glib-COPYING",
+            "openslide-notice-libdicom-LICENSE",
+            "openslide-notice-libffi-LICENSE",
+            "openslide-notice-libjpeg-turbo-LICENSE-md",
+            "openslide-notice-libpng-LICENSE",
+            "openslide-notice-libxml2-Copyright",
+            "openslide-notice-openjpeg-LICENSE",
+            "openslide-notice-openslide-COPYING-LESSER",
+            "openslide-notice-pixman-COPYING",
+            "openslide-notice-proxy-libintl-COPYING",
+            "openslide-notice-sqlite-PUBLIC-DOMAIN-txt",
+            "openslide-notice-uthash-LICENSE",
+            "openslide-notice-zlib-ng-LICENSE-md",
+            "openslide-notice-zstandard-LICENSE"
+          ]
+        }
+      },
+      {
+        "filename": "ome-roi-writer-plugins.json",
+        "source": "Exact writer manifest",
+        "bytes": 524,
+        "sha256": "a64ba88a1f25a9914f98ed9127f617e52ac6ccf4581ae7830d3e834c3502e451",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-asset-a64ba88a1f25a9914f98ed91-017a48d1ce03",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "ome-roi-writer-AGPL-3.0-only-derived_asset-727417e87d06caabbb89a6ac-4731f3b6dba3"
+          ]
+        }
+      },
+      {
+        "filename": "results.json",
+        "source": "Existing writer and project checks",
+        "bytes": 1599,
+        "sha256": "b03442a5b72a985e040b9429b91c111cf80b6b24bc811ec0f865d85fb9b4e71b",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-asset-b03442a5b72a985e040b9429-0e4e883a467a",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "ome-roi-writer-AGPL-3.0-only-derived_asset-727417e87d06caabbb89a6ac-4731f3b6dba3",
+            "ome-roi-writer-AGPL-3.0-only-derived_asset-877fefcee577455460f9e3a1-fbbb0b830d4c"
+          ]
+        }
+      },
+      {
+        "filename": "test_ome_roi_writer.py",
+        "source": "tests/test_ome_roi_writer.py",
+        "bytes": 7171,
+        "sha256": "dd423fbe9b616aea8c4d329a27c6578c77b31bcf74136cd7f2d6a51cea131d4b",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-code-dd423fbe9b616aea8c4d329a",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "probe.ome.xml",
+        "source": "Authored six-shape writer fixture",
+        "bytes": 855,
+        "sha256": "1f14dd9463034393762a5bfc3b9871e9d431a0c894a1abcfadc57644c874b713",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-asset-1f14dd9463034393762a5bfc-11bd4f1f22ed",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "ome-roi-writer-AGPL-3.0-only-code-78801b56d4ebbfa71468abdb"
+          ]
+        }
+      },
+      {
+        "filename": "README.md",
+        "source": "Install and rebuild instructions",
+        "bytes": 2200,
+        "sha256": "128d8444578508eaed2155b1eea3be922c4b68137d092b74509af7bc36cb48f9",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-asset-128d8444578508eaed2155b1",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "NOTICE.txt",
+        "source": "Actual component and corresponding-source terms",
+        "bytes": 710,
+        "sha256": "a340cdc9ef8e648836db67a6f9c269633f17012f25747f30bf1eb2e1637af07a",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-notice-a340cdc9ef8e648836db67a6",
+          "category": "admitted_open",
+          "kind": "notice",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "SOURCE.json",
+        "source": "Exact per-provider and reused-native identities",
+        "bytes": 4182,
+        "sha256": "3e3db4b6eedc571d5d67f2cf0b6d85cb67c6a6ba2b0eff380197cbe4d84e0bb2",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-asset-3e3db4b6eedc571d5d67f2cf",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "PACKAGE.json",
+        "source": "Exact owned paths and member digests",
+        "bytes": 21030,
+        "sha256": "0451a89dd4747d3786d3c63161182c11076d874b71b2533f02ec7acd40508077",
+        "material": {
+          "id": "ome-roi-writer-AGPL-3.0-only-asset-0451a89dd4747d3786d3c631",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      }
+    ],
+    "deliveries": {
+      "727417e87d06caabbb89a6ac5e034cda0e4da44e61fb45fa3612c2e09c317f9c": {
+        "providers": {
+          "org.qupathxx.ome-roi-writer": {
+            "provider_id": "org.qupathxx.ome-roi-writer",
+            "format_id": "ome-roi-xml",
+            "domain": "annotation-write",
+            "display_name": "OME ROI XML writer",
+            "version": "1.0.0",
+            "contract": "ome-2016-06-vector-roi-writer/1",
+            "abi": 1,
+            "profile": "windows-x64-msvc1944-release-md",
+            "module": {
+              "path": "qpx_ome_roi_writer.dll",
+              "sha256": "727417e87d06caabbb89a6ac5e034cda0e4da44e61fb45fa3612c2e09c317f9c"
+            },
+            "dependencies": []
+          }
+        },
+        "members": {
+          "bin/geos.dll": "native-output-9bff21e1082b57e9914909a156ad121d508d2203a8c6ab4d8d41eb74cc19fa0e",
+          "bin/geos_c.dll": "native-output-64c8a686deccd9e3d5ae66f96ba1276c23faf6ab00564feee421ae91f552b7d6",
+          "bin/libopenslide-1.dll": "native-output-dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635",
+          "licenses/boost-math/LICENSE_1_0.txt": "molecular-desktop-notice-beb8e42e9d6b4284e03304d0",
+          "licenses/geos/COPYING": "native-output-dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+          "licenses/hdf5/LICENSE": "native-notice-qpx_hdf5-src-LICENSE",
+          "licenses/imagej-shape/NOTICE.txt": "project-notice-imagej-shape-NOTICE-txt",
+          "licenses/libtiff/LICENSE.md": "openslide-notice-libtiff-LICENSE-md",
+          "licenses/lodepng/LICENSE": "lodepng-LICENSE",
+          "licenses/nlohmann-json/LICENSE.MIT": "native-output-46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+          "licenses/opencv/LICENSE": "opencv-notice-LICENSE",
+          "licenses/opencv/softfloat-notice.txt": "opencv-notice-softfloat-notice-txt",
+          "licenses/opencv/SOURCE-NOTICES.txt": "opencv-notice-SOURCE-NOTICES-txt",
+          "licenses/opencv/zlib-notice.txt": "opencv-notice-zlib-notice-txt",
+          "licenses/qupathxx/LICENSE": "png-plugin-AGPL-3-0-only-e0eedba615d5cd1b986afb6c",
+          "licenses/sqlite/sqlite-LICENSE.txt": "molecular-desktop-notice-f6d54bedc1907c4fed5c3e6c",
+          "licenses/tiff-jpeg/LICENSE.md": "native-notice-qpx_jpeg-src-LICENSE-md",
+          "licenses/tiff-jpeg/NOTICE.txt": "molecular-desktop-notice-9a38bbdd1dee9e405feb1e4b",
+          "licenses/tiff-jpeg/README.ijg": "openslide-notice-libjpeg-turbo-README-ijg",
+          "licenses/tiff-zlib/LICENSE": "native-notice-qpx_zlib-src-LICENSE",
+          "licenses/tinyxml2/LICENSE.txt": "native-notice-qpx_xml-src-LICENSE-txt",
+          "licenses/openslide-sdk/cairo/COPYING": "openslide-notice-cairo-COPYING",
+          "licenses/openslide-sdk/cairo/COPYING-LGPL-2.1": "openslide-notice-cairo-COPYING-LGPL-2-1",
+          "licenses/openslide-sdk/cairo/COPYING-MPL-1.1": "openslide-notice-cairo-COPYING-MPL-1-1",
+          "licenses/openslide-sdk/glib/COPYING": "openslide-notice-glib-COPYING",
+          "licenses/openslide-sdk/libdicom/LICENSE": "openslide-notice-libdicom-LICENSE",
+          "licenses/openslide-sdk/libffi/LICENSE": "openslide-notice-libffi-LICENSE",
+          "licenses/openslide-sdk/libjpeg-turbo/LICENSE.md": "openslide-notice-libjpeg-turbo-LICENSE-md",
+          "licenses/openslide-sdk/libjpeg-turbo/README.ijg": "openslide-notice-libjpeg-turbo-README-ijg",
+          "licenses/openslide-sdk/libpng/LICENSE": "openslide-notice-libpng-LICENSE",
+          "licenses/openslide-sdk/libtiff/LICENSE.md": "openslide-notice-libtiff-LICENSE-md",
+          "licenses/openslide-sdk/libxml2/Copyright": "openslide-notice-libxml2-Copyright",
+          "licenses/openslide-sdk/OpenJPEG/LICENSE": "openslide-notice-openjpeg-LICENSE",
+          "licenses/openslide-sdk/OpenSlide/COPYING.LESSER": "openslide-notice-openslide-COPYING-LESSER",
+          "licenses/openslide-sdk/pixman/COPYING": "openslide-notice-pixman-COPYING",
+          "licenses/openslide-sdk/proxy-libintl/COPYING": "openslide-notice-proxy-libintl-COPYING",
+          "licenses/openslide-sdk/SQLite/PUBLIC-DOMAIN.txt": "openslide-notice-sqlite-PUBLIC-DOMAIN-txt",
+          "licenses/openslide-sdk/uthash/LICENSE": "openslide-notice-uthash-LICENSE",
+          "licenses/openslide-sdk/zlib-ng/LICENSE.md": "openslide-notice-zlib-ng-LICENSE-md",
+          "licenses/openslide-sdk/Zstandard/LICENSE": "openslide-notice-zstandard-LICENSE",
+          "source/writer/LICENSE": "ome-roi-writer-AGPL-3.0-only-code-e0eedba615d5cd1b986afb6c",
+          "source/writer/cpp/include/qupathxx/annotation_writer_plugin.h": "ome-roi-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+          "source/writer/cpp/include/qupathxx/format_plugin.h": "ome-roi-writer-AGPL-3.0-only-code-fa6082ee0d4961574bc580d3",
+          "source/writer/cpp/include/qupathxx/reader_plugin.h": "ome-roi-writer-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+          "source/writer/plugins/format-common/reader_input.hpp": "ome-roi-writer-AGPL-3.0-only-code-d28699dcfd9f86b1a2481205",
+          "source/writer/plugins/format-common/write_manifest.cmake": "ome-roi-writer-AGPL-3.0-only-code-7f14115141ee0935925c7453",
+          "source/writer/plugins/ome_roi/reference-lock.json": "ome-roi-writer-AGPL-3.0-only-code-b04af2b63fae4b8f988f4a11",
+          "source/writer/plugins/ome_roi/writer/CMakeLists.txt": "ome-roi-writer-AGPL-3.0-only-code-052d7f940274e3accfeb48fd",
+          "source/writer/plugins/ome_roi/writer/probe.cpp": "ome-roi-writer-AGPL-3.0-only-code-78801b56d4ebbfa71468abdb",
+          "source/writer/plugins/ome_roi/writer/writer.cpp": "ome-roi-writer-AGPL-3.0-only-code-16e55aa3be0a85132e1d6f42",
+          "source/host-delta/cmake/FormatPlugins.cmake": "ome-roi-writer-AGPL-3.0-only-code-b5d68f05b9c981919c02f082",
+          "source/host-delta/cpp/annotation_export.cpp": "ome-roi-writer-AGPL-3.0-only-code-d67ead5303600aa6b206ec4f",
+          "source/host-delta/cpp/format_family_catalog.cpp": "ome-roi-writer-AGPL-3.0-only-code-b4b9250fb7eb2b434a23536d",
+          "source/host-delta/cpp/format_import_main.cpp": "ome-roi-writer-AGPL-3.0-only-code-1fadaa8a50b2e844a967d05f",
+          "source/host-delta/cpp/format_plugin_loader.cpp": "ome-roi-writer-AGPL-3.0-only-code-177d4f2e48dec5e4ef18e432",
+          "source/host-delta/cpp/format_plugin_loader.hpp": "ome-roi-writer-AGPL-3.0-only-code-c56c0e795c8fdaa2faaafcf2",
+          "source/host-delta/cpp/include/qupathxx/annotation_export.hpp": "ome-roi-writer-AGPL-3.0-only-code-63faade838903e4cf86e0ba5",
+          "source/host-delta/cpp/include/qupathxx/annotation_writer_plugin.h": "ome-roi-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+          "source/host-delta/cpp/include/qupathxx/format_plugins.hpp": "ome-roi-writer-AGPL-3.0-only-code-f3197485d2098fdd15ccd205",
+          "source/host-delta/cpp/ngff_label_mask.cpp": "ome-roi-writer-AGPL-3.0-only-code-16203e7c6ac48dd86627cbc4",
+          "source/host-delta/cpp/ome_zarr.cpp": "ome-roi-writer-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+          "source/host-delta/cpp/ome_zarr_internal.hpp": "ome-roi-writer-AGPL-3.0-only-code-c2092bb5cb8d71307fce93c5",
+          "source/host-delta/cpp/ome_zarr_metadata.cpp": "ome-roi-writer-AGPL-3.0-only-code-51cb829df5a5de6e75ee602a",
+          "source/host-delta/cpp/tests/ngff_label_workflow_tests.cpp": "ome-roi-writer-AGPL-3.0-only-code-804da0d1cc8901591a5f9467",
+          "source/HOST-SOURCE-INPUTS.sha256": "ome-roi-writer-AGPL-3.0-only-code-06e2bdf36737ad35fa0c7b00",
+          "HOST-SOURCE-BASE.json": "ome-roi-writer-AGPL-3.0-only-asset-859187c63df278189ec49d70",
+          "bin/qpx_ome_roi_writer.dll": "ome-roi-writer-AGPL-3.0-only-derived_asset-727417e87d06caabbb89a6ac-4731f3b6dba3",
+          "bin/qupathxx_format_import.exe": "ome-roi-writer-AGPL-3.0-only-derived_asset-877fefcee577455460f9e3a1-fbbb0b830d4c",
+          "bin/ome-roi-writer-plugins.json": "ome-roi-writer-AGPL-3.0-only-asset-a64ba88a1f25a9914f98ed91-017a48d1ce03",
+          "verification/results.json": "ome-roi-writer-AGPL-3.0-only-asset-b03442a5b72a985e040b9429-0e4e883a467a",
+          "source/tests/test_ome_roi_writer.py": "ome-roi-writer-AGPL-3.0-only-code-dd423fbe9b616aea8c4d329a",
+          "verification/probe.ome.xml": "ome-roi-writer-AGPL-3.0-only-asset-1f14dd9463034393762a5bfc-11bd4f1f22ed",
+          "README.md": "ome-roi-writer-AGPL-3.0-only-asset-128d8444578508eaed2155b1",
+          "NOTICE.txt": "ome-roi-writer-AGPL-3.0-only-notice-a340cdc9ef8e648836db67a6",
+          "SOURCE.json": "ome-roi-writer-AGPL-3.0-only-asset-3e3db4b6eedc571d5d67f2cf",
+          "PACKAGE.json": "ome-roi-writer-AGPL-3.0-only-asset-0451a89dd4747d3786d3c631"
+        }
+      }
+    }
   }
 }

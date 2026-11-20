@@ -1,0 +1,13 @@
+qupathxx writer, host changes and rebuild inputs are AGPL-3.0-only.
+See licenses/qupathxx/LICENSE and the matching source overlay. The exact
+retained source and dependency source archives are identified and used
+as counterparts in HOST-SOURCE-BASE.json.
+
+This work is derived in part from the OME specification. Copyright (C)
+2002-2016 Open Microscopy Environment. See
+source/writer/plugins/ome_roi/reference-lock.json for the exact CC-BY-4.0
+OME schema and attribution. The XSD is a validation reference.
+
+Keep the notices under licenses/ with the host and shared runtime.
+Preserve each component's source, notice and applicable replacement or
+relinking obligations. No Microsoft redistributable is included.

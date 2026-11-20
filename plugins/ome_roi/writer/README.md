@@ -36,3 +36,8 @@ Set `QUPATHXX_TEST_OME_ROI_WRITER=ON` to build the native probe and pass
 it the writer DLL path and a fresh output XML location.
 [OME schema and terms](../reference-lock.json) ·
 [Local verification](../../../docs/current-task.md#verified-locally---export-saved-pixel-annotations-as-ome-roi-xml)
+
+The [local Windows ZIP](../../../build/gui-aggregation/catalogue-closure/ome-roi/writer-handoff/qupathxx-ome-roi-writer-1.0.0-windows-x64.zip)
+includes the matching native host. The package records the retained source
+archives required to reconstruct that host, and ships the full writer
+source. [Install and rebuild guide](package.md)
