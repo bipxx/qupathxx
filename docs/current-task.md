@@ -8,6 +8,21 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - Windows handoff check for TIFF mask and calibration
+
+The handoff verifier has a receipt-gated route for QuPath project import,
+explicit TIFF mask selection, original-image measurement replay and offline
+extraction with both project and acquisition XY calibration. The eight
+commands passed with current cached native executables and a Windows-only
+PATH. The same route with the frozen candidate 10 executables refused at the
+new mask-selection option. Its eight archives still preflight with their
+original checks. The first local probe used a mixed-case environment key on
+a copied Windows environment; using the platform mapping fixed the probe
+without another build. [Replay receipt](../build/mask-handoff-q_292d1o/receipt.json)
+
+Enable `tiff_project_mask_replay` in the next consolidated handoff and run
+the check against its exact archives before claiming package qualification.
+
 ## Verified locally - retain effective project XY calibration in raw exports
 
 A calibrated TIFF project with edited or cleared XY spacing exported only

@@ -188,7 +188,7 @@ def published_bundle(source, expected_digest):
             if hashlib.file_digest(module, 'sha256').hexdigest() != validation.get('ome_roi_provider_sha256'):
                 raise ValueError('OME ROI module differs from the verified provider')
         checks.add('ome_tiff_roi')
-    for key in ('tiff_two_bit_labels', 'ome_bigtiff_routes'):
+    for key in ('tiff_two_bit_labels', 'ome_bigtiff_routes', 'tiff_project_mask_replay'):
         enabled = validation.get(key, False)
         if type(enabled) is not bool:
             raise ValueError('Invalid TIFF verification flag: ' + key)
@@ -687,6 +687,86 @@ def check_two_bit_labels(run, native, root):
     return {'raster_sha256': reopened['raster_sha256'], 'measurements_sha256': sha(report)}
 
 
+def tiff_with_mask_page():
+    # Two 3x2 IFDs. The main acquisition has 1x2 um sampling. The
+    # secondary IFD carries the TIFF transparency-mask photometric and flag.
+    def directory(tags, next_ifd):
+        return (struct.pack('<H', len(tags))
+                + b''.join(struct.pack('<HHII', *tag) for tag in sorted(tags))
+                + struct.pack('<I', next_ifd))
+
+    def raster(bits, photometric, offset, size):
+        return [(256, 4, 1, 3), (257, 4, 1, 2), (258, 3, 1, bits), (259, 3, 1, 1),
+                (262, 3, 1, photometric), (273, 4, 1, offset), (277, 3, 1, 1),
+                (278, 4, 1, 2), (279, 4, 1, size)]
+
+    mask_ifd = 8 + 2 + 12*12 + 4
+    resolution = mask_ifd + 2 + 12*10 + 4
+    main_pixels = resolution + 16
+    main = raster(8, 1, main_pixels, 6)
+    main.extend([(282, 5, 1, resolution), (283, 5, 1, resolution+8), (296, 3, 1, 3)])
+    mask = raster(1, 4, main_pixels+6, 2)
+    mask.append((254, 4, 1, 4))
+    return (struct.pack('<2sHI', b'II', 42, 8) + directory(main, mask_ifd) + directory(mask, 0)
+            + struct.pack('<4I', 10000, 1, 5000, 1) + bytes([11, 12, 13, 21, 22, 23, 0x60, 0x80]))
+
+
+def check_tiff_project_mask_replay(run, native, root):
+    root.mkdir()
+    source = root/'samples.tif'
+    source.write_bytes(tiff_with_mask_page())
+    fixture = sha(source)
+    importer, region, labels = (native/name for name in
+                                ('qupathxx_format_import.exe', 'qupathxx_region.exe', 'qupathxx_labels.exe'))
+    qupath = root/'project.qpproj'
+    builder = {'builderType': 'uri', 'providerClassName': 'qupath.lib.images.servers.imageio.ImageIoImageServerBuilder',
+               'uri': source.as_uri(), 'metadata': {'width': 3, 'height': 2, 'pixelCalibration': {
+                   'pixelWidth': {'value': 0.625, 'unit': 'µm'}, 'pixelHeight': {'value': 1.25, 'unit': 'µm'}}}}
+    entry = {'entryID': 1, 'imageName': 'Calibrated TIFF', 'serverBuilder': builder}
+    qupath.write_text(json.dumps({'version': '0.7.0', 'images': [entry]}), encoding='utf8')
+    original_project = sha(qupath)
+    base = root/'base.qpx'
+    run('mask-migrate-project', [importer, 'qupath-project-import', qupath, base])
+    crop = root/'crop.geojson'
+    crop.write_text(json.dumps({'type': 'FeatureCollection', 'features': [{
+        'type': 'Feature', 'id': '1', 'properties': {'objectType': 'annotation'},
+        'geometry': {'type': 'Polygon', 'coordinates': [[[0, 0], [3, 0], [3, 2], [0, 2], [0, 0]]]}}]}), encoding='utf8')
+    selected = root/'roi.qpx'
+    report = json.loads(run('mask-select-roi', [importer, 'geojson-import', base, 1, crop,
+                                               selected, '--assume-pixels']).read_bytes())
+    roi, = report['objects']
+    selected_project = sha(selected)
+    saved = root/'labeled.qpx'
+    capture = ['--image', 1, '--roi', roi['object_id'], '--channels', 1]
+    identity = json.loads(run('mask-label-input', [labels, '--label-input', selected, *capture]).read_bytes())['input_sha256']
+    report = json.loads(run('mask-select-page', [labels, '--import-label-mask', selected, saved, *capture,
+        '--mask', source, '--mask-series', 1, '--producer', 'authored-fixture', '--producer-version', 1,
+        '--model-sha256', 'a'*64, '--input-sha256', identity]).read_bytes())
+    args = ['--image', 1, '--record', report['record']]
+    reopened = json.loads(run('mask-reopen', [labels, '--verify-labels', saved, *args]).read_bytes())
+    measurements = root/'measurements.csv'
+    run('mask-measurements', [labels, '--export-labels', saved, measurements, *args])
+    with measurements.open(newline='', encoding='utf8') as stream:
+        rows = [(int(row['source_label']), int(row['pixels']), float(row['sum'])) for row in csv.DictReader(stream)]
+    if report['raster_sha256'] != reopened['raster_sha256'] or rows != [(1, 3, 46)]:
+        raise ValueError('Selected TIFF mask did not retain its foreground codes and original-image measurements')
+
+    bundle, raw = root/'project-raw.zip', root/'project-raw.npy'
+    saved_project = sha(saved)
+    run('mask-project-raw-bundle', [region, '--raw-project', saved, 1, bundle, '--bundle'])
+    offline = root/'offline.tif'
+    source.rename(offline)
+    receipt = json.loads(run('mask-project-raw-extract', [region, '--extract-raw-bundle', bundle, raw]).read_bytes())
+    if (receipt['region']['project_xy'] != {'base_pixel_width_um': 0.625, 'base_pixel_height_um': 1.25}
+            or receipt['calibration'] != {'base_pixel_width_um': 1, 'base_pixel_height_um': 2, 'level_downsample': 1}
+            or sha(offline) != fixture or sha(qupath) != original_project
+            or sha(selected) != selected_project or sha(saved) != saved_project):
+        raise ValueError('Raw export lost effective or acquisition calibration, or changed a protected input')
+    check_raw_samples(raw, bytes([11, 12, 13, 21, 22, 23]), 'calibrated TIFF project', dtype='|u1', shape=(2, 3, 1))
+    offline.rename(source)
+    return {'record': reopened['record'], 'measurements_sha256': sha(measurements), 'bundle_sha256': sha(bundle)}
+
+
 def add_bigtiff_probe(consumer):
     shutil.copy2(Path(__file__).with_name('native_tiff_route_probe.cpp'), consumer)
     with (consumer/'CMakeLists.txt').open('a', encoding='utf8') as cmake:
@@ -856,6 +936,7 @@ def main():
     ome_bit = check_ome_tiff_bit(run, native, user/'ome raster') if 'ome_tiff_bit' in checks else None
     ome_roi = check_ome_tiff_roi(run, native, user/'ome annotations', manifests['ome_roi']) if 'ome_tiff_roi' in checks else None
     two_bit = check_two_bit_labels(run, native, user/'two-bit labels') if 'tiff_two_bit_labels' in checks else None
+    mask_replay = check_tiff_project_mask_replay(run, native, user/'TIFF mask and calibration') if 'tiff_project_mask_replay' in checks else None
     bigtiff = check_bigtiff_routes(run, build/'Release/native_tiff_route_probe.exe', user/'OME BigTIFF') if 'ome_bigtiff_routes' in checks else None
     run('gui-project-open',[native/'qupathxx_app.exe','--project',project,'--layout',user/'preferences.ini','--smoke'])
     if sha(project)!=before_project:raise ValueError('Read-only GUI/CLI changed saved project')
@@ -893,6 +974,8 @@ def main():
         receipt['ome_tiff_roi'] = ome_roi
     if two_bit:
         receipt['tiff_two_bit_labels'] = two_bit
+    if mask_replay:
+        receipt['tiff_project_mask_replay'] = mask_replay
     if bigtiff:
         receipt['ome_bigtiff_routes'] = bigtiff
     (report/'handoff.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf8')
