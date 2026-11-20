@@ -113,6 +113,10 @@ select a plugin view. Reopen the saved project with the same provider package.
 For a directory-backed source, the review also binds the store inventory and
 the output project must be outside the source directory.
 
+When the DICOM WSI plugin is configured, migration selects it automatically for
+`.dcm` entries. The preview binds all selected companion file versions, and the
+saved project keeps the guarded provider link.
+
 Use the `review_sha256` from the preview report to require the same observed
 inputs and interpretation in a later process. Run both commands with the same
 source overrides, plugin selections and options, and `--exchange DIRECTORY`

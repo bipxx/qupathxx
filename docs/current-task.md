@@ -8,6 +8,23 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - retain DICOM companions in automatic QuPath migration
+
+QuPath `.dcm` entries now use the configured DICOM WSI plugin through the
+same guarded route as the explicit provider override. The authored series-zero
+entry produced the same review digest as the override. Replacing an unrelated
+series left the digest unchanged. Replacing the selected companion invalidated
+the review and refused publication. A fresh review migrated the guarded link
+and reopened the same 12 × 6 crop as the direct reader. With the plugin absent,
+the automatic route continued to select OpenSlide.
+
+The cached build, ten CLI checks and two native suites passed on the first run.
+The CLI checks include a retained explicit VTI selection and raw Z-plane replay.
+Carry the migration check into the next Windows handoff.
+[Baseline](../build/dicom-qupath-migration/baseline.log) ·
+[CLI checks](../build/dicom-qupath-migration/replay-01.log) ·
+[Native checks](../build/dicom-qupath-migration/native-tests.log)
+
 ## Verified locally - use the configured DICOM provider for automatic project links
 
 Automatic `.dcm` project creation previously selected primary-only OpenSlide

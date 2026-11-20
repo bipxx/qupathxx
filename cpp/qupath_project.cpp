@@ -272,19 +272,18 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
         std::shared_ptr<Document> doc;
         try {
             const auto override=options.reader_overrides.find(info.source_id);
+            const auto selection=detail::select_reader(info.source_path,
+                override==options.reader_overrides.end()?"auto":override->second.provider_id,detail::ReaderPolicy::QuPathImport);
+            info.reader=selection.provider_id;
             std::shared_ptr<ImageServer> plugin_server;
-            if(override!=options.reader_overrides.end()) {
+            if(detail::valid_reader_plugin_id(info.reader)) {
                 if(series) throw std::invalid_argument("nonzero QuPath TIFF series cannot select a plugin view");
-                const auto& reader=override->second;
-                const auto selection=detail::select_reader(info.source_path,reader.provider_id,detail::ReaderPolicy::Project);
-                info.reader=selection.provider_id;
-                plugin_server=reader.options?detail::open_reader_with_plugin_options(info.source_path,selection,*reader.options,cancelled):
-                    detail::open_reader(info.source_path,selection,{},cancelled);
+                if(override!=options.reader_overrides.end() && override->second.options)
+                    plugin_server=detail::open_reader_with_plugin_options(info.source_path,selection,*override->second.options,cancelled);
+                else plugin_server=detail::open_reader(info.source_path,selection,{},cancelled);
                 info.native_id=state->project->add_document(std::make_shared<Document>(plugin_server),info.name,
                                                            plugin_server->source_locator(),info.reader);
             } else {
-                const auto selection=detail::select_reader(info.source_path,"auto",detail::ReaderPolicy::QuPathImport);
-                info.reader=selection.provider_id;
                 if(info.reader=="tiff" && openslide_builder && !series && has_openslide() &&
                    !is_ome_tiff_path(info.source_path))
                     info.reader="openslide";

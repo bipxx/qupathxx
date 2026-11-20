@@ -262,7 +262,8 @@ def test_vmu_project_ngr_companions(tmp_path):
     assert verified.read_bytes() == original
 
 
-def test_configured_dicom_provider_is_used_automatically(tmp_path):
+@pytest.fixture
+def dicom_project_cli(tmp_path):
     fixture = os.environ.get("QUPATHXX_TEST_DICOM_WSI_SERIES")
     manifest = os.environ.get("QUPATHXX_TEST_DICOM_WSI_MANIFEST")
     importer = os.environ.get("QUPATHXX_TEST_FORMAT_IMPORT")
@@ -274,8 +275,11 @@ def test_configured_dicom_provider_is_used_automatically(tmp_path):
     source.mkdir()
     for member in ("a_part2.dcm", "other_series.dcm", "z_part1.dcm"):
         shutil.copyfile(Path(fixture) / member, source / member)
-    primary = source / "z_part1.dcm"
-    plugin = ("--reader-plugins", manifest)
+    return importer, region, ("--reader-plugins", manifest), source / "z_part1.dcm"
+
+
+def test_configured_dicom_provider_is_used_automatically(tmp_path, dicom_project_cli):
+    importer, region, plugin, primary = dicom_project_cli
     provider = "org.qupathxx.dicom-wsi"
     fallback = tmp_path / "without-plugin.qpx"
     assert report(importer, "project-create", primary, fallback)["reader"] == "openslide"
@@ -300,7 +304,7 @@ def test_configured_dicom_provider_is_used_automatically(tmp_path):
     assert automatic.read_bytes() == direct.read_bytes() == old.read_bytes()
 
     original = project.read_bytes()
-    companion = source / "a_part2.dcm"
+    companion = primary.with_name("a_part2.dcm")
     moved = companion.rename(tmp_path / "old-companion.dcm")
     shutil.copyfile(moved, companion)
     refused = tmp_path / "refused.pam"
@@ -317,3 +321,48 @@ def test_configured_dicom_provider_is_used_automatically(tmp_path):
     report(region, *plugin, "--project-region", adopted, image_id, *crop, recovered, "--receipt")
     assert recovered.read_bytes() == automatic.read_bytes()
     assert project.read_bytes() == original
+
+
+def test_qupath_migration_automatically_guards_dicom_companions(tmp_path, dicom_project_cli):
+    importer, region, plugin, primary = dicom_project_cli
+    source = tmp_path / "study.qpproj"
+    source.write_text(json.dumps({
+        "version": "0.7.0",
+        "images": [{"entryID": 1, "imageName": "DICOM WSI", "serverBuilder": {
+            "builderType": "uri", "providerClassName": "qupath.lib.images.servers.bioformats.BioFormatsServerBuilder",
+            "uri": primary.as_uri(), "args": ["--series", "0"],
+            "metadata": {"width": 27, "height": 16, "sizeZ": 1, "sizeT": 1},
+        }}],
+    }), encoding="utf-8")
+    original = source.read_bytes()
+    assert report(importer, "qupath-project-preview", source)["images"][0]["reader"] == "openslide"
+    args = (*plugin, "qupath-project-preview", source)
+    preview = report(importer, *args)
+    assert preview["issues"] == [] and preview["images"][0]["reader"] == "org.qupathxx.dicom-wsi"
+    explicit = report(importer, *args, "--source-reader", 1, "org.qupathxx.dicom-wsi")
+    assert explicit["review_sha256"] == preview["review_sha256"]
+
+    other = primary.with_name("other_series.dcm")
+    shutil.copyfile(other.rename(tmp_path / "old-other-series.dcm"), other)
+    assert report(importer, *args)["review_sha256"] == preview["review_sha256"]
+    companion = primary.with_name("a_part2.dcm")
+    shutil.copyfile(companion.rename(tmp_path / "old-companion.dcm"), companion)
+    saved = tmp_path / "migrated.qpx"
+    import_args = (*plugin, "qupath-project-import", source, saved, "--expect-review")
+    stale = run(importer, *import_args, preview["review_sha256"])
+    assert stale.returncode == 2 and "review changed" in stale.stderr, stale.stderr
+    assert not saved.exists()
+    refreshed = report(importer, *args)
+    assert refreshed["observed_inputs_sha256"] != preview["observed_inputs_sha256"]
+    report(importer, *import_args, refreshed["review_sha256"])
+    link = report(importer, *plugin, "project-review-source", saved, 1, primary)
+    assert link["scope"] == "compound_files"
+    assert [Path(member["path"]).name for member in link["companions"]] == ["a_part2.dcm"]
+
+    output, reference = tmp_path / "reopened.pam", tmp_path / "direct.pam"
+    crop = (13, 4, 0, 12, 6)
+    report(region, *plugin, "--project-region", saved, 1, *crop, output, "--receipt")
+    direct = run(region, primary, *crop, reference)
+    assert direct.returncode == 0, direct.stderr
+    assert output.read_bytes() == reference.read_bytes()
+    assert source.read_bytes() == original

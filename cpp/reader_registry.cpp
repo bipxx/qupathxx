@@ -56,9 +56,12 @@ std::string extension(const std::string& path) {
         throw std::invalid_argument("Image reader must be auto, ppm or tiff");
     throw std::invalid_argument("image reader must be auto, ppm, openslide, tiff or ome-zarr");
 }
+bool accepts_plugins(ReaderPolicy policy) {
+    return policy==ReaderPolicy::Project || policy==ReaderPolicy::RegionCli || policy==ReaderPolicy::QuPathImport;
+}
 std::shared_ptr<const AdmittedReaderPlugin> selected_plugin(const ReaderSelection& selected,
     const ReaderPluginCatalog& catalog) {
-    if(selected.policy==ReaderPolicy::RegionCli || selected.policy==ReaderPolicy::Project)
+    if(accepts_plugins(selected.policy))
         for(const auto& entry:catalog.readers)
             if(selected.provider_id==entry->info.provider_id)return entry;
     return {};
@@ -105,7 +108,7 @@ ReaderSelection select_reader(const std::string& path,const std::string& request
     ReaderPolicy policy,ReaderFeatures features) {
     const bool builtin=requested=="auto" || known_reader_id(requested);
     bool plugin=false;
-    if(!builtin && (policy==ReaderPolicy::RegionCli || policy==ReaderPolicy::Project))
+    if(!builtin && accepts_plugins(policy))
         for(const auto& entry:reader_plugin_catalog().readers)if(entry->info.provider_id==requested){plugin=true;break;}
     if((!builtin && !plugin) || (policy==ReaderPolicy::SpatialImport &&
         requested!="auto" && requested!="ppm" && requested!="tiff"))unknown(policy);
@@ -114,7 +117,9 @@ ReaderSelection select_reader(const std::string& path,const std::string& request
         const auto ext=extension(path);
         const bool ome_tiff=is_ome_tiff_path(path);
         const bool tiff_path=ext==".tif" || ext==".tiff" || ome_tiff;
-        if(policy==ReaderPolicy::SpatialImport) {
+        if(ext==".dcm" && accepts_plugins(policy) && valid_reader_request("org.qupathxx.dicom-wsi")) {
+            id="org.qupathxx.dicom-wsi";
+        } else if(policy==ReaderPolicy::SpatialImport) {
             if(ext!=".ppm" && !tiff_path)
                 throw std::invalid_argument("Spatial import image must use the admitted PPM/TIFF profile");
             id=ext==".ppm"?"ppm":"tiff";
@@ -122,9 +127,6 @@ ReaderSelection select_reader(const std::string& path,const std::string& request
             id=ext==".zarr"?"ome-zarr":ext==".ppm"?"ppm":tiff_path?"tiff":"openslide";
         } else if(policy==ReaderPolicy::QuPathImport) {
             id=tiff_path?"tiff":ext==".ppm"?"ppm":"openslide";
-        } else if(ext==".dcm" && (policy==ReaderPolicy::Project || policy==ReaderPolicy::RegionCli) &&
-                  valid_reader_request("org.qupathxx.dicom-wsi")) {
-            id="org.qupathxx.dicom-wsi";
         } else {
             id=policy==ReaderPolicy::Project && ext==".zarr"?"ome-zarr":ext==".ppm"?"ppm":
                 features.tiff && ome_tiff?"tiff":"openslide";

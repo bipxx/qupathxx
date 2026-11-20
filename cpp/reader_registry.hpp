@@ -37,14 +37,14 @@ bool known_reader_id(const std::string&) noexcept;
 bool valid_reader_request(const std::string&) noexcept;
 std::vector<ReaderDescriptor> reader_catalog(ReaderFeatures features=reader_features());
 std::string reader_catalog_json(ReaderFeatures features=reader_features());
-// Pure path-text/build-feature selection: never probes or checks source availability.
+// Path, available features and admitted plugin selection, without probing the image.
 ReaderSelection select_reader(const std::string& path,const std::string& requested,
     ReaderPolicy policy=ReaderPolicy::Project,ReaderFeatures features=reader_features());
 ReaderRoute desktop_add_selection(const std::string& path,const std::string& requested,
     ReaderFeatures features=reader_features());
 ReaderRoute desktop_startup_selection(const std::string& path,const std::string& requested,
     ReaderFeatures features=reader_features());
-// Opt-in probe for the admitted Huron single-file brightfield TIFF route.
+// Probe admitted scanner TIFFs for nominal RGB previews.
 std::shared_ptr<ImageServer> open_scanner_tiff_for_nominal_rgb(const std::string&);
 std::shared_ptr<ImageServer> open_reader(const std::string& path,const ReaderSelection&,
     const ReaderOpenOptions& options={},const std::atomic<bool>* cancelled=nullptr);
