@@ -317,21 +317,42 @@ using PlaneReader=std::function<RawPixelBuffer(std::uint32_t,std::uint32_t,std::
 using PyramidLevels=std::vector<qpx_image_pyramid_level_v7>;
 
 PyramidLevels export_pyramid_levels(const RawImageMetadata& metadata,const RawRegionRequest& request,
-                                   std::uint32_t count,const std::string& reader) {
+                                   std::uint32_t count,const std::string& reader,const OmeZarrSource* native_zarr) {
     const auto& crop=request.region;
     PyramidLevels result{{std::uint64_t(crop.width),std::uint64_t(crop.height),1,0}};
     if(count==1)return result;
-    if(reader!="tiff" && reader!="org.qupathxx.ngff05")
-        throw std::invalid_argument("Pyramid export requires an identified TIFF or NGFF 0.5 pixel-center lattice");
+    if(reader!="tiff" && reader!="org.qupathxx.ngff05" && !native_zarr)
+        throw std::invalid_argument("Pyramid export requires an identified TIFF or OME-Zarr pixel-center lattice");
     if(count>metadata.levels.size())throw std::invalid_argument("Requested pyramid levels exceed the source");
     if(crop.x<0 || crop.y<0 || crop.width>metadata.width-crop.x || crop.height>metadata.height-crop.y)
         throw std::invalid_argument("Pyramid crop exceeds the source lattice");
+    if(native_zarr) {
+        const auto& origin=native_zarr->levels().front().translation;
+        if(std::any_of(origin.begin(),origin.end(),[](double value){return value!=0;}))
+            throw std::invalid_argument("OME-Zarr 0.4 pyramid export requires a zero level-zero origin");
+    }
     for(std::uint32_t index=1;index<count;++index) {
         const auto& source=metadata.levels[index];
         const auto scale=source.downsample;
         if(!(scale>result.back().downsample && scale<=INT32_MAX && scale==std::floor(scale)))
             throw std::invalid_argument("Pyramid requires increasing integer source scales");
         const auto factor=std::int64_t(scale);
+        if(native_zarr) {
+            // OME-Zarr 0.4 reading also admits shifted grids. The writer
+            // represents only pixel-center levels with floor or ceil extents.
+            const auto& base=native_zarr->levels().front();
+            const auto& reduced=native_zarr->levels()[index];
+            const auto& axes=native_zarr->axes();
+            for(std::size_t axis=0;axis<axes.size();++axis) {
+                if(axes[axis]!="x" && axes[axis]!="y")continue;
+                const auto shift=(scale-1)*0.5*base.scale[axis];
+                const auto size=base.shape[axis]/factor;
+                const auto edge=base.shape[axis]%factor!=0;
+                if(!std::isfinite(shift) || reduced.translation[axis]!=shift ||
+                   reduced.shape[axis]<size || reduced.shape[axis]>size+edge)
+                    throw std::invalid_argument("OME-Zarr 0.4 pyramid does not match the pixel-center lattice");
+            }
+        }
         const auto extent=[&](std::int64_t origin,std::int64_t length,std::int64_t base,std::int64_t available) {
             if(origin%factor || (length%factor && origin+length!=base))
                 throw std::invalid_argument("Pyramid crop must align to every selected source lattice or end at the image edge");
@@ -704,6 +725,11 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         plane.region.level=std::int32_t(index);
         plane.region.width=std::int64_t(levels[index].width);
         plane.region.height=std::int64_t(levels[index].height);
+        if(capture.native_zarr() && levels.size()>1) {
+            plane.region.x/=levels[index].downsample;
+            plane.region.y/=levels[index].downsample;
+            return detail::read_native_ome_zarr_level(*server,plane,cancelled);
+        }
         return server->read_raw(plane,cancelled);
     };
     if(!options.image_writer.empty()) {
@@ -724,7 +750,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         }
         if(options.pyramid_levels>1 && !detail::image_writer_pyramid_abi(writer->info.abi))
             throw std::invalid_argument("Selected image writer does not support pyramid export");
-        levels=export_pyramid_levels(*metadata,request,options.pyramid_levels,server->reader_id());
+        levels=export_pyramid_levels(*metadata,request,options.pyramid_levels,server->reader_id(),capture.native_zarr());
         const bool stack=detail::image_writer_stack_abi(writer->info.abi);
         if(!stack && (options.z_count>1 || options.time_count>1))
             throw std::invalid_argument("Selected image writer supports one Z/time plane");

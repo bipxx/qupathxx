@@ -11,6 +11,22 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - convert aligned OME-Zarr 0.4 pyramids through native writers
+
+The shared image export host now verifies the zero-origin pixel-center lattice
+of OME-Zarr 0.4 sources and streams the accepted crop by stored-level indices.
+The 24-command Windows replay and native region-export CTest passed with
+Python disabled. Zarr-Python matched exact samples and transformed geometry on
+all three levels of a saved-project crop. Independent classic TIFF and BigTIFF
+readback also matched all three levels. Shifted levels and nonzero base origins
+still refuse before publication. The first replays used separately located
+OpenSlide DLLs and then the wrong directory-writer manifest. A colocated copy
+of the validation runtime and the matching manifest fixed admission.
+Local region CLI SHA-256 `971becbb06fb8a58f7d6fd90609433b525e0758b930141279e05de990e1c0f57`.
+
+[Baseline refusal](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/ngff04-baseline/refused.log) ·
+[Saved-project export replay](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/ngff04-final.json)
+
 ## Verified locally - aggregate expression by saved SpatialData polygon IDs
 
 The `polygon_cohorts` selector resolves numeric object IDs through the owned

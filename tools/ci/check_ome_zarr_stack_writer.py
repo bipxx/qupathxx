@@ -18,6 +18,16 @@ WRITER = "org.qupathxx.ome-zarr-stack-writer"
 READER = "org.qupathxx.ngff05"
 
 
+def ngff04_copy(source, output):
+    group = zarr.open_group(source, mode="r")
+    result = zarr.open_group(output, mode="w", zarr_format=2)
+    scene, = group.attrs["ome"]["multiscales"]
+    result.attrs["multiscales"] = [{**scene, "version": "0.4"}]
+    for entry in scene["datasets"]:
+        name = entry["path"]
+        result.create_array(name, data=group[name][:], compressors=None)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wide-source", type=lambda path: Path(path).resolve(),
@@ -196,6 +206,29 @@ def main():
         whole_group = zarr.open_group(whole, mode="r")
         for i, level in enumerate(source_levels):
             np.testing.assert_array_equal(whole_group[str(i)][:], level.transpose(0, 2, 1, 3, 4))
+        legacy = root / "source-ngff04.zarr"
+        ngff04_copy(whole, legacy)
+        legacy_project = root / "source-ngff04.qpx"
+        run("pyramid-ngff04-link", project_cli, "project-create", legacy, legacy_project, "--reader", "ome-zarr")
+        legacy_output = root / "ngff04-crop.ome.zarr"
+        run("pyramid-ngff04-crop", *write, "--raw-project", legacy_project, 1, legacy_output, *selection, *crop)
+        converted = zarr.open_group(legacy_output, mode="r")
+        assert converted.attrs["ome"]["multiscales"][0]["datasets"] == coordinates
+        for i in range(3):
+            np.testing.assert_array_equal(converted[str(i)][:], group[str(i)][:])
+        bad = root / "shifted-ngff04.zarr"
+        shutil.copytree(legacy, bad)
+        metadata = bad / ".zattrs"
+        shifted = json.loads(metadata.read_bytes())
+        shifted["multiscales"][0]["datasets"][1]["coordinateTransformations"][1]["translation"][-1] = 0
+        metadata.write_text(json.dumps(shifted), encoding="utf8")
+        run("pyramid-ngff04-shifted", *write, "--reader", "ome-zarr", "--raw", bad, refused, *selection, *crop,
+            expected="pixel-center lattice")
+        shifted["multiscales"][0]["datasets"][0]["coordinateTransformations"].append(
+            {"type": "translation", "translation": [0, 0, 0, 0, 1]})
+        metadata.write_text(json.dumps(shifted), encoding="utf8")
+        run("pyramid-ngff04-origin", *write, "--reader", "ome-zarr", "--raw", bad, refused, *selection, *crop,
+            expected="zero level-zero origin")
         run("pyramid-unaligned", *write, "--raw", pyramid_source, refused, *selection, *crop[2:], "--x", 1,
             expected="Pyramid crop must align")
         run("pyramid-budget", *write, "--raw-project", source_project, 1, refused, *selection, *crop,

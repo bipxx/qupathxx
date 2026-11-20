@@ -53,7 +53,8 @@ limit.
 
 Classic and BigTIFF stack writers 1.2.0 use ABI8 to copy a prefix of stored
 source levels. The same aligned crop contract applies to native TIFF and
-NGFF 0.5 sources. Select the number of levels with `--pyramid-levels`, including
+OME-Zarr sources. For NGFF 0.4 the host requires a zero level-zero origin
+and verifies the stored pixel-center levels. Select `--pyramid-levels`, including
 level zero. The writer preserves each level's raw samples. Full-resolution
 planes stay in the primary TIFF chain and in OME `TiffData`. Reduced planes
 are referenced by their parent plane's `SubIFDs` tag.

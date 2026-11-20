@@ -31,8 +31,10 @@ only regular timestamp selections.
 
 ## Copy a source pyramid
 
-Stack writer 1.3.0 uses ABI7 to copy stored levels from a native TIFF or
-NGFF 0.5 image. `--pyramid-levels N` selects a prefix starting at level zero.
+Stack writer 1.3.0 uses ABI7 to copy stored levels from native TIFF and
+OME-Zarr images. The host accepts NGFF 0.5 and NGFF 0.4 pyramids whose
+level-zero origin is zero and whose stored levels match the pixel-center
+lattice. `--pyramid-levels N` selects a prefix starting at level zero.
 The default is one level. Crop coordinates and dimensions refer to level zero.
 Each crop origin and interior extent must align with every selected integer
 scale. At an image edge the writer copies the partial final cell when the

@@ -55,6 +55,8 @@ stored source pyramid levels as SubIFDs. [Pyramid verification](current-task.md#
 The optional OME-Zarr stack writer copies aligned crops
 across stored source pyramid levels. Exact samples and calibrated geometry
 passed independent and native readback. [Pyramid replay](current-task.md#verified-locally---preserve-stored-levels-in-ome-zarr-pyramid-exports)
+The shared host also accepts aligned zero-origin OME-Zarr 0.4 pyramids for
+OME-Zarr, OME-TIFF and OME-BigTIFF. [0.4 replay](current-task.md#verified-locally---convert-aligned-ome-zarr-04-pyramids-through-native-writers)
 
 The optional OME-Zarr stack writer preserves complete
 irregular timestamps in the documented QuPathxx attribute. NGFF 0.5 readers
