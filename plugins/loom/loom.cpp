@@ -41,7 +41,7 @@ constexpr std::uint64_t maximum_axis = 1000000;
 constexpr std::size_t chunk_limit = hdf::mib;
 
 struct Options {
-  std::string matrix, features, observations, names, value_domain;
+  std::string matrix, features, observations, names, observation_names, value_domain;
   std::uint32_t value_type = 0;
 };
 bool child_path(std::string_view value, std::string_view parent) {
@@ -64,7 +64,7 @@ Options options(qpx_reader_string_v1 input, qpx_reader_cancel_v1 cancel) {
     tree.keys(root, {"matrix", "feature_ids", "observation_ids",
                      "feature_names", "domain", "value_domain"
 #ifdef QPX_LOOM_SPARSE
-                     , "presence"
+                     , "presence", "observation_names"
 #endif
                      });
     Options result;
@@ -78,8 +78,15 @@ Options options(qpx_reader_string_v1 input, qpx_reader_cancel_v1 cancel) {
       require(!result.names.empty(),
               "Loom feature_names must name a dataset when supplied");
     }
+#ifdef QPX_LOOM_SPARSE
+    if (const auto *names = tree.find(root, "observation_names")) {
+      result.observation_names = json::string(*names);
+      require(child_path(result.observation_names, "/col_attrs/"),
+              "Loom observation_names must name a column attribute dataset");
+    }
+#endif
     for (const auto *value :
-         {&result.matrix, &result.features, &result.observations, &result.names,
+         {&result.matrix, &result.features, &result.observations, &result.names, &result.observation_names,
           &result.value_domain})
       utf8(*value, cancel);
     require(result.matrix == "/matrix" || child_path(result.matrix, "/layers/"),
@@ -118,7 +125,7 @@ struct Data {
   hdf::ReadLease lease;
   hdf::ChunkWorkspace scratch;
   hdf::Handle file;
-  hdf::Dataset matrix, features, observations, names;
+  hdf::Dataset matrix, features, observations, names, observation_names;
 #ifdef QPX_LOOM_SPARSE
   hdf::Dataset presence;
   hdf::Dataset spatial_x, spatial_y;
@@ -188,6 +195,10 @@ struct Data {
       validate_axis(names, feature_count);
     }
 #ifdef QPX_LOOM_SPARSE
+    if (!selected.observation_names.empty()) {
+      observation_names = hdf::Dataset(file, selected.observation_names, chunk_limit);
+      validate_axis(observation_names, observation_count);
+    }
     index_presence(cancel);
 #endif
     poll(cancel);
@@ -393,7 +404,8 @@ axis(void *value, const qpx_matrix_axis_request_v1 *request,
     auto gate = hdf::library_lock(cancel);
     hdf::Errors errors;
     auto &ids = feature ? data.features : data.observations;
-    const bool named = feature && data.names.data.present();
+    auto &names = feature ? data.names : data.observation_names;
+    const bool named = names.data.present();
     std::uint64_t bytes = 0;
     if (count) {
       auto measure = [&](std::size_t, std::string_view text) {
@@ -402,7 +414,7 @@ axis(void *value, const qpx_matrix_axis_request_v1 *request,
       hdf::strings(ids, data.lease, data.scratch, request->first,
                    std::size_t(count), false, false, measure, cancel);
       if (named)
-        hdf::strings(data.names, data.lease, data.scratch, request->first,
+        hdf::strings(names, data.lease, data.scratch, request->first,
                      std::size_t(count), false, true, measure, cancel);
     }
     if (output->capacity < count || output->text.capacity < bytes) {
@@ -421,7 +433,7 @@ axis(void *value, const qpx_matrix_axis_request_v1 *request,
           cancel);
       if (named)
         hdf::strings(
-            data.names, data.lease, data.scratch, request->first,
+            names, data.lease, data.scratch, request->first,
             std::size_t(count), false, true,
             [&](std::size_t index, std::string_view text) {
               name_page.add(index, text);

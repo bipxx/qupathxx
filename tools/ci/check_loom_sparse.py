@@ -25,12 +25,14 @@ def sha(path):
         return file_digest(stream, "sha256").hexdigest()
 
 
-def options(domain, sparse=True):
+def options(domain, sparse=True, observation_names=False):
     values = {"matrix": "/matrix", "feature_ids": "/row_attrs/ID", "observation_ids": "/col_attrs/ID",
               "feature_names": "/row_attrs/Name", "value_domain": domain,
               "domain": "counts" if domain == "raw-counts" else "continuous"}
     if sparse:
         values["presence"] = "/layers/qpx_stored"
+    if observation_names:
+        values["observation_names"] = "/col_attrs/Name"
     return json.dumps(values)
 
 
@@ -161,11 +163,13 @@ def main():
     assert not refused.exists()
 
     if args.embedded:
-        assert providers[PROVIDER]["version"] == "1.1.0"
+        assert providers[PROVIDER]["version"] in ("1.1.0", "1.2.0")
+        named = providers[PROVIDER]["version"] == "1.2.0"
 
-        def embedded_index(label, source, target, output, domain, provider=PROVIDER, expected=None):
+        def embedded_index(label, source, target, output, domain, provider=PROVIDER, expected=None,
+                           observation_names=False):
             return run(label, "matrix-project-index-embedded", provider, source, target, 1, output,
-                       "--plugin-options-json", options(domain, sparse=provider == PROVIDER), expected=expected)
+                       "--plugin-options-json", options(domain, provider == PROVIDER, observation_names), expected=expected)
 
         for label in ("counts", "real"):
             source = args.fixture / f"{label}.loom"
@@ -224,6 +228,53 @@ def main():
         qmx = root / "coordinate-pages.qmx"
         assert embedded_index("coordinate-pages", paged, project, qmx, "raw-counts")["entries"] == 67
         assert verify_qmx(qmx, paged, positions) == 67
+        if named:
+            names = [""] * 67
+            names[1] = names[64] = "Shared μ spot"
+            names[66] = "最後のスポット"
+            with h5py.File(paged, "r+") as file:
+                file["col_attrs"].create_dataset("Name", data=names, dtype=h5py.string_dtype("utf-8"))
+            unnamed_qmx = root / "omit-names.qmx"
+            embedded_index("omit-names", paged, project, unnamed_qmx, "raw-counts")
+            with closing(sqlite3.connect(unnamed_qmx)) as db:
+                assert db.execute("PRAGMA user_version").fetchone() == (5,)
+            named_qmx = root / "named.qmx"
+            report = embedded_index("named-index", paged, project, named_qmx, "raw-counts", observation_names=True)
+            assert verify_qmx(named_qmx, paged, positions) == 67
+            ids = [f"spot-{i}" for i in range(67)]
+            with closing(sqlite3.connect(named_qmx)) as db:
+                assert db.execute("PRAGMA user_version").fetchone() == (8,)
+                assert db.execute("SELECT id,name FROM observations ORDER BY idx").fetchall() == list(zip(ids, names))
+            shuffled = root / "shuffled-named.tsv"
+            shuffled.write_text("observation_id\tx_px\ty_px\n" + "".join(
+                f"{ids[i]}\t{positions[i, 0]}\t{positions[i, 1]}\n" for i in reversed(range(67))), encoding="utf-8")
+            joined_qmx = root / "named-from-tsv.qmx"
+            run("named-from-tsv", "matrix-project-index", PROVIDER, paged, shuffled, project, 1, joined_qmx,
+                "--plugin-options-json", options("raw-counts", observation_names=True))
+            assert verify_qmx(joined_qmx, paged, positions) == 67
+            with closing(sqlite3.connect(joined_qmx)) as db:
+                assert db.execute("SELECT id,name FROM observations ORDER BY idx").fetchall() == list(zip(ids, names))
+            attached = root / "named-attached.qpx"
+            joined = run("named-attach", "matrix-attach", project, 1, named_qmx, report["file_sha256"], attached)
+            exported = root / "named-roundtrip.loom"
+            run("named-roundtrip", "project-matrix-export", attached, 1, joined["association_id"], exported, WRITER)
+            with h5py.File(paged) as original, h5py.File(exported) as file:
+                assert list(file["col_attrs/Name"].asstr()[:]) == names
+                assert list(file["col_attrs/ID"].asstr()[:]) == ids
+                for key in ("matrix", "layers/qpx_stored", "col_attrs/qpx_x", "col_attrs/qpx_y"):
+                    assert original[key][:].tobytes() == file[key][:].tobytes()
+            tampered = root / "changed-name.qmx"
+            shutil.copyfile(named_qmx, tampered)
+            with closing(sqlite3.connect(tampered)) as db:
+                db.execute("UPDATE observations SET name='changed' WHERE idx=64")
+                db.commit()
+            run("changed-name", "matrix-attach", project, 1, tampered, sha(tampered), root / "refused.qpx",
+                expected="Named observation axis identity differs")
+            with h5py.File(paged, "r+") as file:
+                del file["col_attrs/Name"]
+                file["col_attrs/Name"] = np.array([b"short"])
+            embedded_index("short-name-axis", paged, project, refused, "raw-counts", expected="axis",
+                           observation_names=True)
         with h5py.File(paged, "r+") as file:
             file["col_attrs/qpx_x"][64] = np.nan
         embedded_index("late-nonfinite", paged, project, refused, "raw-counts", expected="finite")

@@ -25,6 +25,10 @@ namespace qpx::detail::matrix {
 constexpr std::size_t workspace=1024u*1024;
 inline void work_limit(std::size_t n){if(n<4u*1024*1024 || n>1024ull*1024*1024)throw std::invalid_argument("Expression matrix work must be4..1024MiB");}
 inline void text(Sha256& h,const std::string& s){h.integer(s.size());h.update(s.data(),s.size());}
+inline void begin_named_observation_axis(Sha256& hash,std::uint64_t count) {
+    text(hash,"qpx.external-observation-axis/2");
+    hash.integer(count);
+}
 inline void digest(const std::string& s){if(s.size()!=64 || s.find_first_not_of("0123456789abcdef")!=std::string::npos)throw std::invalid_argument("Invalid expression matrix digest");}
 inline std::array<unsigned char,8> encoded(std::uint64_t value){std::array<unsigned char,8> b;for(unsigned i=0;i<8;++i)b[i]=static_cast<unsigned char>(value>>(i*8));return b;}
 inline std::uint64_t decoded(const void* p){const auto* b=static_cast<const unsigned char*>(p);std::uint64_t v=0;for(unsigned i=0;i<8;++i)v|=std::uint64_t(b[i])<<(i*8);return v;}
@@ -91,7 +95,7 @@ public:
 inline ExpressionFeature feature(Statement& s,bool complete=true){ExpressionFeature f;f.index=s.number(0);f.id=spatial_identifier(s.text(1));f.name=spatial_identifier(s.text(2));f.type=spatial_identifier(s.text(3));f.sha256=s.text(4,64);if(complete)digest(f.sha256);return f;}
 inline void range(std::uint64_t first,std::size_t n,std::uint64_t size){if(n>10000 || first>size || n>size-first)throw std::out_of_range("Expression catalogue page exceeds range/10000 records");}
 void store_meta(Database&,const ExpressionMatrixMetadata&);
-ExpressionMatrixMetadata load_meta(Database&);
+ExpressionMatrixMetadata load_meta(Database&,bool* named_observations=nullptr,const std::atomic<bool>* cancelled=nullptr);
 std::string frame_text(const CoordinateFrame&);
 }
 #endif

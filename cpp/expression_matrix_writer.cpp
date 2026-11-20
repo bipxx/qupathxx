@@ -20,7 +20,7 @@ struct Writer::Data {
     std::unique_ptr<ExternalMatrixReceipt> external_receipt;
     std::chrono::steady_clock::time_point began=std::chrono::steady_clock::now();Stage stage;
     std::unique_ptr<Database> db;std::unique_ptr<Statement> features,observations,counts,coordinates;
-    std::uint64_t feature_count=0,observation_count=0,entry_count=0;std::string frame_sha;Sha256 coordinate_digest;bool finished=false;
+    std::uint64_t feature_count=0,observation_count=0,entry_count=0;std::string frame_sha;Sha256 coordinate_digest;bool finished=false,named_observations=false;
     std::unique_ptr<ExternalMatrixStoreReceipt> external_store_receipt;
     Data(const std::string& store,ExpressionMatrixMetadata m,ExpressionMatrixImportOptions p,std::size_t external_bytes,const std::atomic<bool>* c,const ExternalMatrixReceipt* receipt=nullptr,const ExternalMatrixStoreReceipt* store_receipt=nullptr):path(destination(store)),metadata(std::move(m)),limits(p),reserved(external_bytes),cancelled(c),external_receipt(receipt?std::make_unique<ExternalMatrixReceipt>(*receipt):nullptr),stage(fs::u8path(path).parent_path()),external_store_receipt(store_receipt?std::make_unique<ExternalMatrixStoreReceipt>(*store_receipt):nullptr){
         limits.validate();workflow_checkpoint(c);if(!metadata.features || metadata.features>limits.max_features || !metadata.observations || metadata.observations>limits.max_observations || metadata.entries>limits.max_entries)throw WorkflowCaptureLimit("Expression dimensions/entries exceed import limits");
@@ -49,7 +49,7 @@ struct Writer::Data {
         } else if(!legacy(metadata)){if(!metadata.spatial_frame || metadata.input_matrix.empty() || metadata.input_spatial.empty())throw std::invalid_argument("H5AD import needs coordinates/frame and explicit dataset keys");frame_sha=metadata.spatial_frame->sha256();db->exec("PRAGMA user_version=3; CREATE TABLE coordinates(observation INTEGER PRIMARY KEY NOT NULL,x BLOB NOT NULL CHECK(length(x)=8),y BLOB NOT NULL CHECK(length(y)=8),sha256 TEXT NOT NULL) STRICT;");coordinates=std::make_unique<Statement>(*db,"INSERT INTO coordinates VALUES(?,?,?,?)");text(coordinate_digest,"qpx.expression-coordinates/1");text(coordinate_digest,frame_sha);coordinate_digest.integer(metadata.observations);}
         if(external_receipt && !external(metadata) && !typed_external(metadata))throw std::invalid_argument("External reader receipt supplied to a legacy matrix writer");
         if(external_store_receipt && !store_external(metadata))throw std::invalid_argument("Directory receipt supplied to another matrix profile");
-        features=std::make_unique<Statement>(*db,"INSERT INTO features VALUES(?,?,?,?, '')");observations=std::make_unique<Statement>(*db,"INSERT INTO observations VALUES(?,?)");counts=std::make_unique<Statement>(*db,"INSERT INTO counts VALUES(?,?,?)");
+        features=std::make_unique<Statement>(*db,"INSERT INTO features VALUES(?,?,?,?, '')");observations=std::make_unique<Statement>(*db,"INSERT INTO observations(idx,id) VALUES(?,?)");counts=std::make_unique<Statement>(*db,"INSERT INTO counts VALUES(?,?,?)");
     }
     void value(std::uint64_t feature,std::uint64_t observation,std::uint64_t bits){workflow_checkpoint(cancelled);if(finished || feature>=metadata.features || observation>=metadata.observations || entry_count>=metadata.entries)throw std::invalid_argument("Expression entry outside declared axes/entries");const auto bytes=encoded(bits);counts->number(1,feature);counts->number(2,observation);counts->value(3,bytes);counts->step();counts->reset();if((entry_count++&4095)==0)db->admit(0);}
 };
@@ -58,12 +58,35 @@ Writer::Writer(const std::string& s,ExpressionMatrixMetadata m,ExpressionMatrixI
 Writer::Writer(const std::string& s,ExpressionMatrixMetadata m,ExpressionMatrixImportOptions p,std::size_t r,const std::atomic<bool>* c,const ExternalMatrixStoreReceipt& receipt):data_(std::make_unique<Data>(s,std::move(m),p,r,c,nullptr,&receipt)){}
 Writer::~Writer()=default;
 void Writer::feature_row(std::uint64_t i,const std::string& id,const std::string& name,const std::string& type){auto& d=*data_;workflow_checkpoint(d.cancelled);if(d.finished || i!=d.feature_count || i>=d.metadata.features)throw std::invalid_argument("Expression feature axis not contiguous");spatial_identifier(id);spatial_identifier(name);spatial_identifier(type);d.features->number(1,i);d.features->text(2,id);d.features->text(3,name);d.features->text(4,type);d.features->step();d.features->reset();if((d.feature_count++&4095)==0)d.db->admit(0);}
-void Writer::observation_row(std::uint64_t i,const std::string& id,std::optional<Point> point){auto& d=*data_;workflow_checkpoint(d.cancelled);if(d.finished || i!=d.observation_count || i>=d.metadata.observations || bool(point)!=bool(d.coordinates))throw std::invalid_argument("Expression observation/coordinate axis differs");spatial_identifier(id);d.observations->number(1,i);d.observations->text(2,id);d.observations->step();d.observations->reset();if(point){const auto x=encoded(real_bits(point->x)),y=encoded(real_bits(point->y));const auto digest=coordinate_hash(i,id,*point,d.frame_sha);d.coordinates->number(1,i);d.coordinates->value(2,x);d.coordinates->value(3,y);d.coordinates->text(4,digest);d.coordinates->step();d.coordinates->reset();text(d.coordinate_digest,digest);}if((d.observation_count++&4095)==0)d.db->admit(0);}
+void Writer::observation_row(std::uint64_t i,const std::string& id,std::optional<Point> point,const std::string& name){
+    auto& d=*data_;
+    workflow_checkpoint(d.cancelled);
+    if(d.finished || i!=d.observation_count || i>=d.metadata.observations || bool(point)!=bool(d.coordinates))
+        throw std::invalid_argument("Expression observation/coordinate axis differs");
+    spatial_identifier(id);
+    if(!name.empty()) {
+        bounded_utf8(name,256);
+        if(!d.named_observations) {
+            if(!typed_external(d.metadata))throw std::invalid_argument("Observation names require a typed file matrix");
+            d.observations.reset();
+            d.db->exec("ALTER TABLE observations ADD COLUMN name TEXT NOT NULL DEFAULT ''; PRAGMA user_version=8;");
+            d.observations=std::make_unique<Statement>(*d.db,"INSERT INTO observations(idx,id,name) VALUES(?,?,?)");
+            d.named_observations=true;
+        }
+    }
+    d.observations->number(1,i);
+    d.observations->text(2,id);
+    if(d.named_observations)d.observations->text(3,name);
+    d.observations->step();
+    d.observations->reset();
+    if(point){const auto x=encoded(real_bits(point->x)),y=encoded(real_bits(point->y));const auto digest=coordinate_hash(i,id,*point,d.frame_sha);d.coordinates->number(1,i);d.coordinates->value(2,x);d.coordinates->value(3,y);d.coordinates->text(4,digest);d.coordinates->step();d.coordinates->reset();text(d.coordinate_digest,digest);}
+    if((d.observation_count++&4095)==0)d.db->admit(0);
+}
 void Writer::count(std::uint64_t f,std::uint64_t o,std::uint64_t v){if(data_->metadata.domain!=ExpressionValueDomain::Counts)throw std::invalid_argument("Count insert into continuous source");data_->value(f,o,v);}
 void Writer::continuous(std::uint64_t f,std::uint64_t o,double v){if(data_->metadata.domain!=ExpressionValueDomain::Continuous)throw std::invalid_argument("Continuous insert into count source");data_->value(f,o,real_bits(v));}
 ExpressionMatrixImportResult Writer::finish(std::array<std::string,3> hashes,std::uint64_t input_bytes,const std::function<void()>& verify){
     auto& d=*data_;workflow_checkpoint(d.cancelled);if(d.finished || d.feature_count!=d.metadata.features || d.observation_count!=d.metadata.observations || d.entry_count!=d.metadata.entries)throw std::invalid_argument("Expression staged axes/entry count incomplete");for(const auto& h:hashes)digest(h);verify();auto& m=d.metadata;m.input_sha256=std::move(hashes);if(d.coordinates)m.spatial_sha256=d.coordinate_digest.finish();m.source_sha256=store_external(m)?store_external_source_hash(m):typed_external(m)?typed_external_source_hash(m):source_hash(m);
-    d.features.reset();d.observations.reset();d.counts.reset();d.coordinates.reset();gene_hashes(*d.db,m,d.cancelled);if(d.external_store_receipt)write_external_store_metadata(*d.db,m,*d.external_store_receipt);else if(d.external_receipt)store_external_meta(*d.db,m,*d.external_receipt);else store_meta(*d.db,m);d.db->exec("COMMIT;");d.db->admit(0);ExpressionMatrixImportResult result;result.peak_work_bytes=d.reserved+d.db->peak();d.db.reset();verify();
+    d.features.reset();d.observations.reset();d.counts.reset();d.coordinates.reset();gene_hashes(*d.db,m,d.cancelled);if(d.external_store_receipt)write_external_store_metadata(*d.db,m,*d.external_store_receipt);else if(d.external_receipt)store_external_meta(*d.db,m,*d.external_receipt,d.named_observations);else store_meta(*d.db,m);d.db->exec("COMMIT;");d.db->admit(0);ExpressionMatrixImportResult result;result.peak_work_bytes=d.reserved+d.db->peak();d.db.reset();verify();
     result.file_bytes=fs::file_size(d.stage.file);if(result.file_bytes>d.limits.store_bytes)throw WorkflowCaptureLimit("Expression sidecar exceeds store byte limit");std::ifstream input(d.stage.file,std::ios::binary);if(!input)throw std::runtime_error("Cannot read completed expression sidecar");AtomicExportFile output(d.path,std::size_t(d.limits.store_bytes),d.cancelled);std::array<char,65536> bytes;Sha256 hash;
     while(input){workflow_checkpoint(d.cancelled);input.read(bytes.data(),bytes.size());const auto n=std::size_t(input.gcount());output.write(bytes.data(),n);hash.update(bytes.data(),n);}if(!input.eof() || input.bad() || output.bytes()!=result.file_bytes)throw std::runtime_error("Expression staged copy differs");verify();workflow_checkpoint(d.cancelled);output.commit(false);d.finished=true;result.path=d.path;result.file_sha256=hash.finish();bind_file_identity(m,result.file_sha256);result.metadata=m;result.matrix_bytes=input_bytes;result.elapsed_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-d.began).count();return result;
 }

@@ -115,15 +115,16 @@ void store_meta(Database& db,const ExpressionMatrixMetadata& m){
     if(!old && !market){if(!m.spatial_frame)throw std::invalid_argument("Schema2 matrix needs explicit coordinates/frame");values.emplace("value_kind",m.domain==ExpressionValueDomain::Counts?"counts":"continuous");values.emplace("coordinate_frame",frame_text(*m.spatial_frame));values.emplace("coordinate_sha256",m.spatial_sha256);values.emplace("input_matrix",m.input_matrix);values.emplace("input_spatial",m.input_spatial);}
     Statement insert(db,"INSERT INTO metadata VALUES(?,?)");for(const auto& [key,value]:values){insert.text(1,key);insert.text(2,value);insert.step();insert.reset();}
 }
-ExpressionMatrixMetadata load_meta(Database& db){
+ExpressionMatrixMetadata load_meta(Database& db,bool* named_observations,const std::atomic<bool>* cancelled){
     Statement application(db,"PRAGMA application_id");if(!application.step() || application.number(0)!=0x51505845)throw std::invalid_argument("Not a qupathxx expression sidecar");
-    Statement schema(db,"PRAGMA user_version");if(!schema.step())throw std::invalid_argument("Expression sidecar version absent");const auto version=schema.number(0);if(version!=1 && version!=2 && version!=3 && version!=4 && version!=5 && version!=6 && version!=7)throw std::invalid_argument("Unsupported expression sidecar version");
+    Statement schema(db,"PRAGMA user_version");if(!schema.step())throw std::invalid_argument("Expression sidecar version absent");const auto version=schema.number(0);if(version<1 || version>8)throw std::invalid_argument("Unsupported expression sidecar version");
+    const bool named=version==8,typed_file=version==5 || named;
     Statement tables(db,"SELECT name,type,wr,strict FROM pragma_table_list WHERE schema='main' AND name IN ('metadata','features','observations','counts','coordinates')");std::size_t count=0;
     while(tables.step()){const auto name=tables.text(0,32);if(tables.text(1,16)!="table" || tables.number(3)!=1 || tables.number(2)!=(name=="counts" || name=="metadata"?1u:0u))throw std::invalid_argument("Expression sidecar table layout differs");++count;}if(count!=((version==1 || version==7)?4u:5u))throw std::invalid_argument("Expression sidecar tables missing");
     {Statement columns(db,"PRAGMA table_info(counts)");unsigned col=0;const char* names[]={"feature","observation","value"};while(columns.step()){if(col>=3 || columns.text(1,32)!=names[col] || columns.text(2,16)!=(col==2?"BLOB":"INTEGER") || columns.number(3)!=1 || columns.number(5)!=(col==2?0u:col+1))throw std::invalid_argument("Expression sparse index layout differs");++col;}if(col!=3)throw std::invalid_argument("Expression sparse index incomplete");}
     if(version>=2 && version!=7){Statement columns(db,"PRAGMA table_info(coordinates)");unsigned col=0;const char* names[]={"observation","x","y","sha256"};while(columns.step()){if(col>=4 || columns.text(1,32)!=names[col] || columns.text(2,16)!=(col==0?"INTEGER":col==3?"TEXT":"BLOB") || columns.number(3)!=1 || columns.number(5)!=(col==0?1u:0u))throw std::invalid_argument("Expression coordinate index layout differs");++col;}if(col!=4)throw std::invalid_argument("Expression coordinate index incomplete");}
     Statement rows(db,"SELECT key,value FROM metadata");std::map<std::string,std::string> values;const std::size_t fields=(version==1 || version==7)?11:version==2?14:version==6?17:16;while(rows.step()){const auto key=rows.text(0,64);if(values.size()==fields || !values.emplace(key,rows.text(1,version>=4 && (key=="external_reader" || key=="external_store")?32768:4096)).second)throw std::invalid_argument("Expression metadata shape differs");}
-    if(values.size()!=fields || values.at("schema")!=(version==1?"qpx.expression-matrix/1":version==2?"qpx.expression-matrix/2":version==3?"qpx.expression-matrix/3":version==4?"qpx.expression-matrix/4":version==5?"qpx.expression-matrix/5":version==6?"qpx.expression-matrix/6":"qpx.expression-matrix/7") || values.at("complete")!="1")throw std::invalid_argument("Incomplete/unsupported expression sidecar");
+    if(values.size()!=fields || values.at("schema")!="qpx.expression-matrix/"+std::to_string(version) || values.at("complete")!="1")throw std::invalid_argument("Incomplete/unsupported expression sidecar");
     ExpressionMatrixMetadata m;m.features=spatial_unsigned(values.at("features"));m.observations=spatial_unsigned(values.at("observations"));m.entries=spatial_unsigned(values.at("entries"));
     if(!m.features || m.features>1000000 || !m.observations || m.observations>1000000 || m.entries>1000000000)throw std::invalid_argument("Expression metadata dimensions exceed contract");m.input_profile=values.at("format");m.value_domain=values.at("domain");
     if(version==1){if(!legacy(m) || m.value_domain!="raw-counts")throw std::invalid_argument("Unsupported legacy expression format/domain");}
@@ -133,7 +134,7 @@ ExpressionMatrixMetadata load_meta(Database& db){
     }
     else {
         if(version==4){if(m.input_profile!=external_profile)throw std::invalid_argument("Unsupported external expression input profile");}
-        else if(version==5){if(!typed_external(m))throw std::invalid_argument("Unsupported typed external expression input profile");}
+        else if(typed_file){if(!typed_external(m))throw std::invalid_argument("Unsupported typed external expression input profile");}
         else if(version==6){if(!store_external(m))throw std::invalid_argument("Unsupported directory expression input profile");}
         else if(m.input_profile!="h5ad-array/1" && m.input_profile!="h5ad-csr_matrix/1" && m.input_profile!="h5ad-csc_matrix/1" &&
                 (version!=3 || m.input_profile!=h5ad_native_profile))throw std::invalid_argument("Unsupported H5AD expression input profile");
@@ -152,9 +153,29 @@ ExpressionMatrixMetadata load_meta(Database& db){
         if(recipe!=m.input_sha256[1])throw std::invalid_argument("Stored H5AD selection/frame/domain recipe identity differs");
     }
     if(version==4){const auto receipt=external_receipt_value(values.at("external_reader"),values.at("external_positions"));if(m.domain!=ExpressionValueDomain::Counts || m.value_domain!="raw-counts" || receipt.reader.provider.abi!=1 || receipt.reader.source_sha256!=m.input_sha256[0] || external_recipe_identity(receipt,*m.spatial_frame)!=m.input_sha256[1])throw std::invalid_argument("External expression recipe/source identity differs");}
-    if(version==5){const auto receipt=external_receipt_value(values.at("external_reader"),values.at("external_positions"));if(!typed_file_receipt(m,receipt) || receipt.reader.source_sha256!=m.input_sha256[0] || typed_external_recipe_identity(receipt,*m.spatial_frame,m.domain,m.value_domain)!=m.input_sha256[1])throw std::invalid_argument("Typed external expression recipe/source identity differs");}
+    if(typed_file){const auto receipt=external_receipt_value(values.at("external_reader"),values.at("external_positions"));if(!typed_file_receipt(m,receipt) || receipt.reader.source_sha256!=m.input_sha256[0] || typed_external_recipe_identity(receipt,*m.spatial_frame,m.domain,m.value_domain)!=m.input_sha256[1])throw std::invalid_argument("Typed external expression recipe/source identity differs");}
     if(version==6){const auto receipt=external_store_receipt_value(values.at("external_reader"),values.at("external_positions"),values.at("external_store"));if((m.input_profile==sparse_store_external_profile && receipt.matrix.reader.provider.abi!=4) || receipt.content_sha256!=m.input_sha256[0] || store_external_recipe_identity(receipt,*m.spatial_frame,m.domain,m.value_domain)!=m.input_sha256[1])throw std::invalid_argument("Directory expression recipe/source identity differs");}
-    m.source_sha256=values.at("source_sha256");digest(m.source_sha256);if((version==6?store_external_source_hash(m):version==5?typed_external_source_hash(m):source_hash(m))!=m.source_sha256)throw std::invalid_argument("Expression metadata identity differs");return m;
+    m.source_sha256=values.at("source_sha256");digest(m.source_sha256);if((version==6?store_external_source_hash(m):typed_file?typed_external_source_hash(m):source_hash(m))!=m.source_sha256)throw std::invalid_argument("Expression metadata identity differs");
+    if(named) {
+        Statement observations(db,"SELECT idx,id,name FROM observations ORDER BY idx");
+        Sha256 hash;
+        begin_named_observation_axis(hash,m.observations);
+        std::uint64_t index=0;
+        bool has_name=false;
+        while(observations.step()) {
+            if((index&4095)==0){workflow_checkpoint(cancelled);db.admit(0);}
+            if(index>=m.observations || observations.number(0)!=index++)
+                throw std::invalid_argument("Named observation axis differs from matrix dimensions");
+            text(hash,spatial_identifier(observations.text(1)));
+            const auto name=observations.text(2);
+            text(hash,name);
+            has_name|=!name.empty();
+        }
+        if(index!=m.observations || !has_name || hash.finish()!=m.input_sha256[2])
+            throw std::invalid_argument("Named observation axis identity differs");
+    }
+    if(named_observations)*named_observations=named;
+    return m;
 }
 std::string external_positions_json(const ExternalMatrixReceipt& receipt){
     digest(receipt.positions_sha256);SpatialPositionOptions positions;positions.columns=receipt.position_columns;positions.validate();
@@ -173,12 +194,12 @@ ExternalMatrixReceipt external_receipt_value(const std::string& reader,const std
 std::string external_recipe_identity(const ExternalMatrixReceipt& receipt,const CoordinateFrame& frame){
     Sha256 hash;text(hash,"qpx.external-matrix-recipe/1");text(hash,format_plugin_receipt_identity(receipt.reader));text(hash,external_positions_json(receipt));text(hash,frame.sha256());return hash.finish();
 }
-void store_external_meta(Database& db,const ExpressionMatrixMetadata& m,const ExternalMatrixReceipt& receipt){
+void store_external_meta(Database& db,const ExpressionMatrixMetadata& m,const ExternalMatrixReceipt& receipt,bool named_observations){
     if(typed_external(m)) {
         if(!typed_file_receipt(m,receipt) || !m.spatial_frame || !m.input_matrix.empty() || !m.input_spatial.empty() || receipt.reader.source_sha256!=m.input_sha256[0] ||
             typed_external_recipe_identity(receipt,*m.spatial_frame,m.domain,m.value_domain)!=m.input_sha256[1] ||
             typed_external_source_hash(m)!=m.source_sha256)throw std::invalid_argument("Invalid typed external matrix metadata");
-        std::map<std::string,std::string> values{{"schema","qpx.expression-matrix/5"},{"domain",m.value_domain},{"format",m.input_profile},{"features",std::to_string(m.features)},{"observations",std::to_string(m.observations)},{"entries",std::to_string(m.entries)},{"matrix_sha256",m.input_sha256[0]},{"features_sha256",m.input_sha256[1]},{"observations_sha256",m.input_sha256[2]},{"source_sha256",m.source_sha256},{"complete","1"},{"value_kind",m.domain==ExpressionValueDomain::Counts?"counts":"continuous"},{"coordinate_frame",frame_text(*m.spatial_frame)},{"coordinate_sha256",m.spatial_sha256},{"external_reader",format_plugin_receipt_json(receipt.reader)},{"external_positions",external_positions_json(receipt)}};
+        std::map<std::string,std::string> values{{"schema",named_observations?"qpx.expression-matrix/8":"qpx.expression-matrix/5"},{"domain",m.value_domain},{"format",m.input_profile},{"features",std::to_string(m.features)},{"observations",std::to_string(m.observations)},{"entries",std::to_string(m.entries)},{"matrix_sha256",m.input_sha256[0]},{"features_sha256",m.input_sha256[1]},{"observations_sha256",m.input_sha256[2]},{"source_sha256",m.source_sha256},{"complete","1"},{"value_kind",m.domain==ExpressionValueDomain::Counts?"counts":"continuous"},{"coordinate_frame",frame_text(*m.spatial_frame)},{"coordinate_sha256",m.spatial_sha256},{"external_reader",format_plugin_receipt_json(receipt.reader)},{"external_positions",external_positions_json(receipt)}};
         Statement insert(db,"INSERT INTO metadata VALUES(?,?)");for(const auto& [key,value]:values){insert.text(1,key);insert.text(2,value);insert.step();insert.reset();}
         return;
     }
@@ -187,7 +208,7 @@ void store_external_meta(Database& db,const ExpressionMatrixMetadata& m,const Ex
     Statement insert(db,"INSERT INTO metadata VALUES(?,?)");for(const auto& [key,value]:values){insert.text(1,key);insert.text(2,value);insert.step();insert.reset();}
 }
 std::optional<ExternalMatrixReceipt> load_external_receipt(Database& db){
-    Statement schema(db,"PRAGMA user_version");if(!schema.step())throw std::invalid_argument("Expression sidecar version absent");const auto version=schema.number(0);if(version==6){const auto receipt=load_external_store_receipt(db);if(!receipt)throw std::invalid_argument("Directory matrix receipt is missing");return receipt->matrix;}if(version!=4 && version!=5)return {};
+    Statement schema(db,"PRAGMA user_version");if(!schema.step())throw std::invalid_argument("Expression sidecar version absent");const auto version=schema.number(0);if(version==6){const auto receipt=load_external_store_receipt(db);if(!receipt)throw std::invalid_argument("Directory matrix receipt is missing");return receipt->matrix;}if(version!=4 && version!=5 && version!=8)return {};
     Statement rows(db,"SELECT key,value FROM metadata WHERE key IN ('external_reader','external_positions')");std::map<std::string,std::string> values;
     while(rows.step()){const auto key=rows.text(0,64);if(!values.emplace(key,rows.text(1,key=="external_reader"?32768:4096)).second)throw std::invalid_argument("Duplicate external matrix receipt");}
     if(values.size()!=2)throw std::invalid_argument("External matrix receipt is incomplete");auto result=external_receipt_value(values.at("external_reader"),values.at("external_positions"));

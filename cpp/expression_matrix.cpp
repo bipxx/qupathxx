@@ -19,9 +19,36 @@ class IndexedMatrix final:public ExpressionMatrixSource {
     ExpressionMatrixMetadata metadata_;
     std::string path_,file_hash_;
     std::shared_ptr<const FileVersion> version_;
+    bool named_observations_;
     std::optional<std::uint64_t> index(const char* sql,const std::string& id,const std::atomic<bool>* c)const{detail::spatial_identifier(id);require_current(c);Database db(path_,false,64u*1024*1024,c);Statement query(db,sql);query.text(1,id);std::optional<std::uint64_t> result;if(query.step()){result=query.number(0);if(query.step())throw std::invalid_argument("Expression ID index is not unique");}db.admit(payload_bytes()+id.capacity());require_current(c);return result;}
 public:
-    IndexedMatrix(std::string path,std::string file_hash,ExpressionMatrixMetadata metadata,std::shared_ptr<const FileVersion> version):metadata_(std::move(metadata)),path_(std::move(path)),file_hash_(std::move(file_hash)),version_(std::move(version)){}
+    IndexedMatrix(std::string path,std::string file_hash,ExpressionMatrixMetadata metadata,std::shared_ptr<const FileVersion> version,bool named_observations):metadata_(std::move(metadata)),path_(std::move(path)),file_hash_(std::move(file_hash)),version_(std::move(version)),named_observations_(named_observations){}
+    std::vector<ExpressionObservationLabel> labels(std::uint64_t first,std::size_t count,
+        std::size_t work,const std::atomic<bool>* cancelled) const {
+        work_limit(work);
+        range(first,count,metadata_.observations);
+        require_current(cancelled);
+        Database db(path_,false,work,cancelled);
+        const auto live=payload_bytes()+count*(sizeof(ExpressionObservationLabel)+1024);
+        db.admit(live);
+        std::vector<ExpressionObservationLabel> result;
+        result.reserve(count);
+        Statement query(db,named_observations_?
+            "SELECT idx,id,name FROM observations WHERE idx>=? AND idx<? ORDER BY idx":
+            "SELECT idx,id,'' FROM observations WHERE idx>=? AND idx<? ORDER BY idx");
+        query.number(1,first);
+        query.number(2,first+count);
+        while(query.step()) {
+            workflow_checkpoint(cancelled);
+            if(result.size()==count || query.number(0)!=first+result.size())
+                throw std::invalid_argument("Expression observation page index differs");
+            result.push_back({detail::spatial_identifier(query.text(1)),query.text(2)});
+        }
+        if(result.size()!=count)throw std::invalid_argument("Expression observation catalogue truncated");
+        db.admit(live);
+        require_current(cancelled);
+        return result;
+    }
     const ExpressionMatrixMetadata& metadata()const override{return metadata_;}
     const std::string& path()const override{return path_;}
     const std::string& file_sha256()const override{return file_hash_;}
@@ -103,11 +130,25 @@ public:
 }
 std::shared_ptr<const ExpressionMatrixSource> open_expression_matrix(const std::string& path,const std::string& expected,std::size_t work,std::uint64_t bytes,const std::atomic<bool>* cancelled){
     work_limit(work);if(!bytes || bytes>64ull*1024*1024*1024)throw std::invalid_argument("Expression store byte limit invalid");if(!expected.empty())digest(expected);workflow_checkpoint(cancelled);const auto input=detail::export_path(path);no_sidecars(input);detail::ReaderFileGuard guard(input);if(guard.version()->bytes>bytes)throw WorkflowCaptureLimit("Expression sidecar exceeds file byte limit");
-    FileFingerprintOptions options;options.byte_limit=bytes;options.buffer_bytes=65536;const auto fingerprint=fingerprint_file(input,options,cancelled);if(!expected.empty() && fingerprint->sha256!=expected)throw WorkflowInputChanged("Expression sidecar exact file digest differs");guard.verify();Database db(input,false,work,cancelled);auto metadata=load_meta(db);bind_file_identity(metadata,fingerprint->sha256);db.admit(65536+input.capacity()+sizeof(IndexedMatrix));guard.verify();no_sidecars(input);return std::make_shared<const IndexedMatrix>(input,fingerprint->sha256,std::move(metadata),guard.version());
+    FileFingerprintOptions options;options.byte_limit=bytes;options.buffer_bytes=65536;const auto fingerprint=fingerprint_file(input,options,cancelled);if(!expected.empty() && fingerprint->sha256!=expected)throw WorkflowInputChanged("Expression sidecar exact file digest differs");guard.verify();Database db(input,false,work,cancelled);bool named=false;auto metadata=load_meta(db,&named,cancelled);bind_file_identity(metadata,fingerprint->sha256);db.admit(65536+input.capacity()+sizeof(IndexedMatrix));guard.verify();no_sidecars(input);return std::make_shared<const IndexedMatrix>(input,fingerprint->sha256,std::move(metadata),guard.version(),named);
 }
 #else
 std::shared_ptr<const ExpressionMatrixSource> open_expression_matrix(const std::string&,const std::string&,std::size_t,std::uint64_t,const std::atomic<bool>*){throw std::runtime_error("Expression matrix storage requires native project/SQLite support");}
 #endif
+
+std::vector<ExpressionObservationLabel> ExpressionMatrixSource::observation_labels(std::uint64_t first,
+    std::size_t count,std::size_t work,const std::atomic<bool>* cancelled) const {
+#ifdef QUPATHXX_HAS_PROJECT
+    if(const auto* indexed=dynamic_cast<const IndexedMatrix*>(this))return indexed->labels(first,count,work,cancelled);
+#endif
+    if(count>work/sizeof(ExpressionObservationLabel))throw WorkflowCaptureLimit("Observation label page exceeds budget");
+    const auto rows_bytes=count*sizeof(ExpressionObservationLabel);
+    auto ids=observation_page(first,count,work-rows_bytes,cancelled);
+    std::vector<ExpressionObservationLabel> result;
+    result.reserve(ids.size());
+    for(auto& id:ids)result.push_back({std::move(id),{}});
+    return result;
+}
 
 namespace {
 void append_csv_id(std::string& row,const std::string& id) {
@@ -405,7 +446,7 @@ struct MatrixWriterPages {
     const std::thread::id thread=std::this_thread::get_id();
     std::atomic<bool> wrong_thread{false};
     std::vector<ExpressionFeature> features;
-    std::vector<std::string> observations;
+    std::vector<ExpressionObservationLabel> observations;
     std::exception_ptr failure;
     std::uint64_t next_entry=0,next_feature=0,next_observation=0,next_spatial=0;
 
@@ -441,8 +482,8 @@ struct MatrixWriterPages {
                 self.next_feature+=count;
             } else {
                 require_page(count,256,rows && type==QPX_FORMAT_OBSERVATION_AXIS && first==self.next_observation);
-                self.observations=self.source.observation_page(first,std::size_t(count),writer_work,self.cancelled);
-                for(std::size_t i=0;i<count;++i)rows[i]={writer_text(self.observations[i]),{},{}};
+                self.observations=self.source.observation_labels(first,std::size_t(count),writer_work,self.cancelled);
+                for(std::size_t i=0;i<count;++i)rows[i]={writer_text(self.observations[i].id),writer_text(self.observations[i].name),{}};
                 self.next_observation+=count;
             }
         });

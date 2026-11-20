@@ -11,6 +11,28 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - replay Loom observation labels through a saved project
+
+The optional Loom 1.2.0 reader can select a column name attribute. The existing
+typed matrix ABI carries it to QMX schema 8. The native host verifies the ordered
+name and ID digest on open, uses IDs for coordinate joins, and passes names to
+the Loom writer. Inputs without names keep the existing schema 5 profile.
+
+All 33 Windows replay checks passed. The round trip kept repeated and Unicode
+labels, blanks, IDs, coordinates and exact sparse values across page boundaries.
+The shuffled TSV joined on IDs. A truncated name axis and an edited QMX name
+both refused. The frozen Loom 1.1.0 module passed its 26 checks on the new host.
+All three affected native test suites passed. The initial project suite run
+hit Windows path length while writing a fixture, then passed from `build/loom-checks`.
+This verification covers local native binaries with Python disabled in the host.
+
+[Named replay](../build/gui-aggregation/catalogue-closure/loom-observation-labels/replay-02.json) ·
+[Legacy replay](../build/gui-aggregation/catalogue-closure/loom-observation-labels/legacy-replay.json) ·
+[Project suite](../build/gui-aggregation/catalogue-closure/loom-observation-labels/native-project-short-path.log)
+
+Next, check the remaining X02 and R15 profiles for a concrete workflow with
+admitted inputs and a source-scoped acceptance check.
+
 ## Verified locally - discover image writer destinations and stack support
 
 The shared `--formats` catalogue and region export use the same ABI capability
@@ -24,10 +46,6 @@ fixed the build. The validation used locally linked CLI executables.
 
 [CLI capability reports](../build/gui-aggregation/catalogue-closure/image-writer-catalog/cli-capabilities.json) ·
 [Native export routing](../build/gui-aggregation/catalogue-closure/image-writer-catalog/export-routing.json)
-
-Next, trace where Loom observation display names are dropped during saved
-export and reattachment. Preserve stable observation IDs and exact coordinate
-joins if a native persistence change is needed.
 
 ## Verified locally - export regular Z and time stacks as OME-TIFF
 
@@ -236,7 +254,7 @@ The validation script now checks the plugin input digest separately from the
 QMX source identity. Staging verifies the legacy ABI header alias against the
 frozen kit. The reconstructed host source matched the shipped input manifest
 and configured offline after passing the retained OpenCV SDK and notices.
-Observation display names remain outside the QMX import profile.
+This 1.1.0 profile omits observation display names.
 Return to the qualified catalogue for the next demonstrated workflow gap.
 
 [Archive admission](../build/gui-aggregation/catalogue-closure/loom-embedded/handoff/qupathxx-loom-sparse-1.1.0-windows-x64.admission.json) ·

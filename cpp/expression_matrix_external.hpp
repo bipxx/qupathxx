@@ -25,7 +25,7 @@ std::optional<ExternalMatrixStoreReceipt> load_external_store_receipt(Database&)
 std::string external_positions_json(const ExternalMatrixReceipt&);
 ExternalMatrixReceipt external_receipt_value(const std::string& reader,const std::string& positions);
 std::string external_recipe_identity(const ExternalMatrixReceipt&,const CoordinateFrame&);
-void store_external_meta(Database&,const ExpressionMatrixMetadata&,const ExternalMatrixReceipt&);
+void store_external_meta(Database&,const ExpressionMatrixMetadata&,const ExternalMatrixReceipt&,bool named_observations);
 std::optional<ExternalMatrixReceipt> load_external_receipt(Database&);
 }
 #endif

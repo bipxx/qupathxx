@@ -24,6 +24,14 @@ The report identifies the position source as embedded and records the same
 Loom file digest for matrix and position provenance. Use `matrix-attach` with
 the reported `file_sha256` and a new output project.
 
+Reader 1.2.0 supports an optional `"observation_names":"/col_attrs/Name"`
+entry in the interpretation JSON. The dataset must align with the observation
+axis and contain UTF-8 strings up to 256 bytes each. Names can be blank or
+repeated. The CLI retains them in QMX schema 8 when at least one is nonempty,
+and re-export writes them back to `/col_attrs/Name`. Position joins still use
+stable observation IDs. The matrix identity includes the retained label axis.
+Unnamed imports use schema 5.
+
 ## Reattach using a separate positions table
 
 Use the TSV route for exports without an embedded frame or when the workflow
@@ -40,8 +48,8 @@ label. The reader requires the exact on-disk domain and UInt64 or finite
 binary64 data. It supports up to 50 million dense cells and one million
 entries per axis. Existing position TSV and frame checks establish the
 attachment to the saved image. Use `matrix-attach` with the returned
-`file_sha256` and a new output project. Feature types and observation
-display names follow the existing QMX import profile.
+`file_sha256` and a new output project. The optional observation name selection
+works with this route as well. Feature types follow the existing import profile.
 [Loom layers and attributes](https://linnarssonlab.org/loompy/format/)
 
 The sparse provider uses matrix ABI5. The regular Loom reader retains its

@@ -137,6 +137,9 @@ extension in the [stored-entry Loom reader](../plugins/loom/SPARSE.md).
 against the saved image before indexing. Position pages follow the matrix's
 observation axis and use the matrix file digest as position provenance.
 `matrix-attach` uses the existing new-project publication path.
+The stored-entry Loom reader can also select observation names. Named typed
+file imports use QMX schema 8, and the native C++ source exposes the ordered
+ID and name pairs through `observation_labels`. Coordinate lookup uses IDs.
 
 Use `project-create` to create a linked single-image project from the native
 CLI. With an explicit reader plugin, `--reader-options` selects a view for

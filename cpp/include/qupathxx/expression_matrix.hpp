@@ -36,6 +36,9 @@ struct ExpressionFeature {
     std::uint64_t index=0;
     std::string id,name,type,sha256;
 };
+struct ExpressionObservationLabel {
+    std::string id,name;
+};
 struct ExpressionFeaturePage {
     std::vector<ExpressionFeature> features;
     std::uint64_t matches=0,offset=0;
@@ -88,6 +91,9 @@ public:
         std::size_t work_bytes=64u*1024*1024,const std::atomic<bool>* cancelled=nullptr) const=0;
     virtual ExpressionSparseBlock read(const ExpressionMatrixSelection&,
         std::size_t work_bytes=64u*1024*1024,const std::atomic<bool>* cancelled=nullptr) const=0;
+    // Catalogue labels are in observation-axis order. Empty names are absent.
+    std::vector<ExpressionObservationLabel> observation_labels(std::uint64_t first,std::size_t count,
+        std::size_t work_bytes=64u*1024*1024,const std::atomic<bool>* cancelled=nullptr) const;
 };
 bool has_expression_matrix_storage();
 // Stream each input once. Refuse duplicate coordinates rather than silently sum;

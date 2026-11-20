@@ -17,7 +17,8 @@ readers see a normal dense matrix. The optional [stored-entry Loom
 reader](../SPARSE.md) restores the presence layer exactly. The native
 readers use an explicit position TSV to bind coordinates to the saved image.
 
-The row and column `ID` and `Name` arrays are ordered UTF-8 strings. The row
+The row and column `ID` and `Name` arrays are ordered UTF-8 strings. The host
+supplies saved observation names when the source contains them. The row
 attributes also include `Type`. The global `qpx_matrix_domain` records the exact
 QMX domain label. If the QMX contains embedded positions, `qpx_x` and `qpx_y`
 are column attributes and `qpx_coordinate_frame` stores the exact native frame

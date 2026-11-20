@@ -268,6 +268,9 @@ ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& 
         std::make_unique<detail::matrix::Writer>(store,metadata,options.limits,reserved,c,receipt);
     for(std::uint64_t at=0;at<dimensions.features;){const auto count=std::min<std::uint64_t>(64,dimensions.features-at);auto rows=session.features(at,count,c);if(rows.size()!=count)throw std::invalid_argument("Matrix feature page count differs");for(const auto& row:rows){if(row.index!=at)throw std::invalid_argument("Matrix feature index differs");const auto id=detail::spatial_identifier(row.id);writer->feature_row(at++,id,row.name.empty()?id:detail::spatial_identifier(row.name),"feature");}}
     Sha256 observation_hash;text(observation_hash,"qpx.external-observation-axis/1");observation_hash.integer(dimensions.observations);
+    Sha256 named_axis_hash;
+    if(typed)detail::matrix::begin_named_observation_axis(named_axis_hash,dimensions.observations);
+    bool named_observations=false;
     for(std::uint64_t at=0;at<dimensions.observations;) {
         const auto count=std::min<std::uint64_t>(QPX_MATRIX_SPATIAL_PAGE_V1,dimensions.observations-at);
         const auto rows=session.observations(at,count,c);
@@ -277,7 +280,6 @@ ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& 
             workflow_checkpoint(c);
             const auto& row=rows[i];
             if(row.index!=at)throw std::invalid_argument("Matrix observation index differs");
-            if(!row.name.empty())throw std::invalid_argument("External matrix observation names are not represented by this profile");
             const auto id=detail::spatial_identifier(row.id);
             Point position;
             if(coordinates) {
@@ -288,8 +290,13 @@ ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& 
             } else {
                 position=embedded[i];
             }
-            writer->observation_row(at++,id,position);
+            writer->observation_row(at++,id,position,row.name);
             text(observation_hash,id);
+            if(typed) {
+                detail::matrix::text(named_axis_hash,id);
+                detail::matrix::text(named_axis_hash,row.name);
+                named_observations|=!row.name.empty();
+            }
         }
     }
     if(dimensions.stored_entries) {
@@ -313,7 +320,7 @@ ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& 
     }
     const auto position_bytes=coordinates?coordinates->bytes():0;
     if(position_bytes>std::numeric_limits<std::uint64_t>::max()-source_bytes)throw WorkflowCaptureLimit("Matrix input byte sum overflows");
-    return writer->finish({source_sha256,recipe,observation_hash.finish()},source_bytes+position_bytes,verify);
+    return writer->finish({source_sha256,recipe,named_observations?named_axis_hash.finish():observation_hash.finish()},source_bytes+position_bytes,verify);
 }
 }
 #endif
@@ -524,7 +531,7 @@ ExpressionMatrixImportResult index_expression_matrix_store_for_project(const std
 std::optional<ExternalMatrixReceipt> external_expression_matrix_receipt(const ExpressionMatrixSource& source,std::size_t work,const std::atomic<bool>* c){
 #ifdef QUPATHXX_HAS_PROJECT
     detail::matrix::work_limit(work);source.require_current(c);detail::ReaderFileGuard guard(source.path());detail::matrix::no_sidecars(source.path());
-    detail::matrix::Database db(source.path(),false,work,c);auto metadata=detail::matrix::load_meta(db);detail::matrix::bind_file_identity(metadata,source.file_sha256());
+    detail::matrix::Database db(source.path(),false,work,c);auto metadata=detail::matrix::load_meta(db,nullptr,c);detail::matrix::bind_file_identity(metadata,source.file_sha256());
     if(metadata.source_sha256!=source.metadata().source_sha256)throw WorkflowInputChanged("Expression receipt source identity differs");
     auto receipt=detail::matrix::load_external_receipt(db);
     std::size_t bytes=source.payload_bytes();charge(bytes,host_workspace,work);db.admit(bytes);guard.verify();source.require_current(c);return receipt;
@@ -537,7 +544,7 @@ std::optional<ExternalMatrixStoreReceipt> external_expression_matrix_store_recei
         std::size_t work,const std::atomic<bool>* c) {
 #ifdef QUPATHXX_HAS_PROJECT
     detail::matrix::work_limit(work);source.require_current(c);detail::ReaderFileGuard guard(source.path());detail::matrix::no_sidecars(source.path());
-    detail::matrix::Database db(source.path(),false,work,c);auto metadata=detail::matrix::load_meta(db);detail::matrix::bind_file_identity(metadata,source.file_sha256());
+    detail::matrix::Database db(source.path(),false,work,c);auto metadata=detail::matrix::load_meta(db,nullptr,c);detail::matrix::bind_file_identity(metadata,source.file_sha256());
     if(metadata.source_sha256!=source.metadata().source_sha256)throw WorkflowInputChanged("Expression receipt source identity differs");
     auto receipt=detail::matrix::load_external_store_receipt(db);
     std::size_t bytes=source.payload_bytes();charge(bytes,host_workspace,work);db.admit(bytes);guard.verify();source.require_current(c);return receipt;
