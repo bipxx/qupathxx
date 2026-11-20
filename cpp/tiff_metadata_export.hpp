@@ -33,5 +33,7 @@ struct OmeTiffSelectedTimes {
 };
 OmeTiffSelectedTimes ome_tiff_selected_times(const ImageServer&,const RawRegionRequest&,
     std::uint32_t z_count,std::uint32_t time_count,const std::atomic<bool>* cancelled);
+OmeTiffSelectedTimes ome_tiff_raw_crop_times(const ImageServer&,const RawRegionRequest&,
+    const std::atomic<bool>* cancelled);
 }
 }

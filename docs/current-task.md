@@ -11,6 +11,22 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - report exact times on selected raw crop channels
+
+Raw TIFF and OME-Zarr crop reports bind complete selected acquisition times
+in channel order. The ZIP receipt preserves the same values and verifies
+them offline. Raw TIFF extraction still works with incomplete timing.
+
+All 31 TIFF CLI checks, 21 OME-Zarr CLI checks, and the native region-export
+CTest passed with Python disabled. The two-channel test retained `17` and
+`-1.125` seconds, exact pixels and byte-identical NPY extraction. A rehashed
+receipt with one timestamp for two channels failed. The first malformed ZIP
+used different framing. Keeping the native framing isolated the intended check.
+Local region CLI SHA-256 `3dff6ac543cf80f9424f5f974ba1af2f387da8b3f514c39a95e0a23c82515bdf`.
+
+[Baseline](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/plane-times-npy-baseline.log) ·
+[Crop replay](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/plane-times-raw-crop.json)
+
 ## Verified locally - round-trip distinct OME-Zarr plane timestamps
 
 The OME-Zarr stack writer 1.4.0 and NGFF reader 1.20.0 exchange complete T/Z/C

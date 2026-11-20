@@ -231,6 +231,15 @@ void verify_bundle_array(detail::stored_zip::Input& input,const detail::stored_z
     if(!width || !height || !channels || width>bundle_array_limit/height ||
        channels>bundle_array_limit/sample_bytes(sample))
         invalid_bundle("array dimensions exceed bounds");
+    if(region.contains("acquisition_channel_times_seconds")) {
+        const auto& times=region.at("acquisition_channel_times_seconds");
+        if(!bound || region.contains("acquisition_timepoint_seconds") || !times.is_array() ||
+           times.size()!=channels || channels>65536 ||
+           std::any_of(times.begin(),times.end(),[](const Json& value){
+               return !value.is_number() || !std::isfinite(value.get<double>());
+           }))
+            invalid_bundle("invalid acquisition channel timestamp table");
+    }
     const auto pixels=width*height;
     const auto stride=static_cast<std::size_t>(channels)*sample_bytes(sample)+(structured?1:0);
     if(pixels>bundle_array_limit/stride || valid>pixels || member.size<10)
@@ -741,6 +750,12 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
                                  options.with_validity,
                                  output_grid,
                                  std::move(project)};
+    if(options.image_writer.empty() && metadata->timepoints_seconds.empty() && !options.level_coordinates) {
+        auto timing=detail::ome_tiff_raw_crop_times(*server,request,cancelled);
+        if(!timing.uniform.empty())report.acquisition_channel_times_seconds.assign(request.channels,timing.uniform.front());
+        else if(!timing.planes.empty())report.acquisition_channel_times_seconds=std::move(timing.planes);
+        else report.acquisition_channel_times_seconds=detail::capture_native_reader_plugin_plane_times(*server,request,1,1,cancelled);
+    }
     if (detail::valid_reader_plugin_id(options.reader)) {
         const auto link = detail::capture_native_reader_plugin_link(*server);
         if (!link)
@@ -948,6 +963,8 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
             << ",\"valid_pixels\":" << r.valid_pixels << ",\"raw_bytes\":" << r.raw_bytes;
         if(p.t<r.metadata->timepoints_seconds.size())
             out << ",\"acquisition_timepoint_seconds\":" << Json(r.metadata->timepoints_seconds[p.t]).dump();
+        else if(!r.acquisition_channel_times_seconds.empty())
+            out << ",\"acquisition_channel_times_seconds\":" << Json(r.acquisition_channel_times_seconds).dump();
         if(r.project) {
             out << ",\"project\":" << project_source_json(*r.project).dump();
             if(r.project->axes)
@@ -975,6 +992,8 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
                 {"raw_bytes", r.raw_bytes}};
     if(p.t<r.metadata->timepoints_seconds.size())
         result["acquisition_timepoint_seconds"]=r.metadata->timepoints_seconds[p.t];
+    else if(!r.acquisition_channel_times_seconds.empty())
+        result["acquisition_channel_times_seconds"]=r.acquisition_channel_times_seconds;
     if (r.with_validity)
         result["array_layout"] = "values-valid";
     if(!r.image_writer.empty()) {

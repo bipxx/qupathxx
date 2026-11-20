@@ -182,6 +182,12 @@ def main():
                          description=etree.tostring(timed_xml).decode("ascii"))
         incompatible = run("timed-conflict", region, "--raw", conflict, root / "conflicting-times.npy")
         assert "acquisition_timepoint_seconds" not in incompatible
+        assert incompatible["acquisition_channel_times_seconds"] == [17.]
+        channel_crop = root / "conflicting-channel-times.npy"
+        channels = run("timed-raw-channels", region, "--raw", conflict, channel_crop, "--channels", 2,
+                       "--width", 2, "--height", 2)
+        assert channels["acquisition_channel_times_seconds"] == [17., times[1]]
+        np.testing.assert_array_equal(np.load(channel_crop), np.moveaxis(planes.reshape(3, 3, 2, 91, 101)[0, 0, :, :2, :2], 0, -1))
         stack_selection = ("--time-count", 3, "--z-count", 3, "--channels", 2, "--writer", writer)
         if plane_times:
             distinct = root / "distinct-plane-times.ome.tif"
@@ -222,6 +228,8 @@ def main():
         del pixels.find(f"{OME}Plane").attrib["DeltaT"]
         tifffile.imwrite(missing, planes, photometric="minisblack", metadata=None,
                          description=etree.tostring(timed_xml).decode("ascii"))
+        partial = run("timed-partial-raw", region, "--raw", missing, root / "incomplete-times.npy", "--channels", 2)
+        assert "acquisition_channel_times_seconds" not in partial
         run("timed-partial-selection", region, *manifest, "--raw", missing, refused, *selected_plane,
             expected="Selected OME-TIFF timestamps are incomplete")
         recrop = root / "timed-recrops.ome.tif"

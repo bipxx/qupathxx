@@ -186,6 +186,20 @@ def main():
         check_plane_times(store)
         linked = root / "distinct-times.qpx"
         run("plane-times-link", project_cli, *read, "project-create", store, linked, "--reader", READER)
+        raw_crop = root / "plane-times-crop.npy"
+        raw_options = ("--channels", c_count, "--width", 2, "--height", 2)
+        raw_report = run("plane-times-raw-crop", cli, *read, "--raw-project", linked, 1, raw_crop, *raw_options)
+        expected_channels = [coordinates[0, 0, c] for c in range(c_count)]
+        assert raw_report["acquisition_channel_times_seconds"] == expected_channels
+        assert "acquisition_timepoint_seconds" not in raw_report
+        np.testing.assert_array_equal(np.load(raw_crop), np.moveaxis(values[0, :, 0, :2, :2], 0, -1), strict=True)
+        bundle = root / "plane-times-crop.zip"
+        run("plane-times-bundle", cli, *read, "--raw-project", linked, 1, bundle, *raw_options, "--bundle")
+        receipt = run("plane-times-bundle-verify", cli, "--verify-raw-bundle", bundle)
+        assert receipt["region"]["acquisition_channel_times_seconds"] == expected_channels
+        extracted = root / "plane-times-extracted.npy"
+        run("plane-times-bundle-extract", cli, "--extract-raw-bundle", bundle, extracted)
+        assert extracted.read_bytes() == raw_crop.read_bytes()
         replay = root / "distinct-times-replayed.ome.zarr"
         run("plane-times-replay", cli, *read, *manifest, "--raw-project", linked, 1, replay,
             "--time-count", t_count, *selection)

@@ -51,6 +51,8 @@ detail::OmeTiffXmlExport detail::export_ome_tiff_xml(const std::string&,const st
 std::optional<detail::OmeTiffRoiFrame> detail::ome_tiff_roi_frame(const ImageServer&,const std::string&) {return {};}
 detail::OmeTiffSelectedTimes detail::ome_tiff_selected_times(const ImageServer&,const RawRegionRequest&,
     std::uint32_t,std::uint32_t,const std::atomic<bool>*) {return {};}
+detail::OmeTiffSelectedTimes detail::ome_tiff_raw_crop_times(const ImageServer&,const RawRegionRequest&,
+    const std::atomic<bool>*) {return {};}
 #else
 namespace {
 namespace fs=std::filesystem;
@@ -252,6 +254,11 @@ struct PlaneCalibration {
     std::vector<double> timepoints_seconds;
 };
 
+class InvalidPlaneTiming : public std::invalid_argument {
+public:
+    using std::invalid_argument::invalid_argument;
+};
+
 detail::OmeTiffSelectedTimes selected_plane_times(const tinyxml2::XMLElement& pixels,const RawImageMetadata& metadata,
     const std::vector<std::uint32_t>& groups,const RawRegionRequest& request,
     std::uint32_t z_count,std::uint32_t time_count,const std::atomic<bool>* cancelled) {
@@ -269,20 +276,20 @@ detail::OmeTiffSelectedTimes selected_plane_times(const tinyxml2::XMLElement& pi
         const auto t=unsigned_decimal(plane->Attribute("TheT"));
         if(!c || !z || !t || *z>=metadata.z_planes || *t>=metadata.timepoints ||
            !std::binary_search(groups.begin(),groups.end(),*c))
-            throw std::invalid_argument("Invalid OME-TIFF timestamp plane indices");
+            throw InvalidPlaneTiming("Invalid OME-TIFF timestamp plane indices");
         if(*z<request.z || *z-request.z>=z_count || *t<request.t || *t-request.t>=time_count)continue;
         const auto group=std::lower_bound(first,end,*c);
         if(group==end || *group!=*c)continue;
         const auto time_index=*t-request.t;
         const auto index=(std::size_t(time_index)*z_count+*z-request.z)*group_count+std::size_t(group-first);
         const auto value=plane_coordinate(*plane,PlaneAxis::Time);
-        if(!value || seen[index])throw std::invalid_argument("Invalid or duplicate selected OME-TIFF timestamp");
+        if(!value || seen[index])throw InvalidPlaneTiming("Invalid or duplicate selected OME-TIFF timestamp");
         group_times[index]=*value==0?0:*value;
         seen[index]=true;
         ++count;
     }
     if(!count)return {};
-    if(count!=seen.size())throw std::invalid_argument("Selected OME-TIFF timestamps are incomplete");
+    if(count!=seen.size())throw InvalidPlaneTiming("Selected OME-TIFF timestamps are incomplete");
     detail::OmeTiffSelectedTimes result;
     const auto planes_per_time=group_count*z_count;
     bool uniform=true;
@@ -902,7 +909,7 @@ public:
             if(!pixels)throw std::invalid_argument("OME-TIFF timestamp series metadata is unavailable");
             auto selected=selected_plane_times(*pixels,*raw_,ome_channel_groups_,request,z_count,time_count,cancelled);
             if(times && (times->uniform!=selected.uniform || times->planes!=selected.planes))
-                throw std::invalid_argument("Selected OME-TIFF timestamps differ between companion files");
+                throw InvalidPlaneTiming("Selected OME-TIFF timestamps differ between companion files");
             times=std::move(selected);
         }
         return std::move(*times);
@@ -1030,6 +1037,11 @@ detail::OmeTiffSelectedTimes detail::ome_tiff_selected_times(const ImageServer& 
     std::uint32_t z_count,std::uint32_t time_count,const std::atomic<bool>* cancelled) {
     const auto* tiff=dynamic_cast<const TiffServer*>(&server);
     return tiff?tiff->selected_times(request,z_count,time_count,cancelled):OmeTiffSelectedTimes{};
+}
+detail::OmeTiffSelectedTimes detail::ome_tiff_raw_crop_times(const ImageServer& server,const RawRegionRequest& request,
+    const std::atomic<bool>* cancelled) {
+    try {return ome_tiff_selected_times(server,request,1,1,cancelled);}
+    catch(const InvalidPlaneTiming&) {return {};}
 }
 #endif
 }

@@ -182,6 +182,11 @@ Version 1 uses CRC and structure checks. Version 3 adds validation of the
 project fields and uses the same digest checks as version 2. The verifier
 uses only the archive.
 
+For a single Z/T crop from a source with channel-specific acquisition timing,
+`region.acquisition_channel_times_seconds` records one value for each output
+channel, in order. The verifier checks the table length and finite values.
+Sources with a common acquisition time still use `acquisition_timepoint_seconds`.
+
 Run `qupathxx_region --extract-raw-bundle CROP.zip CROP.npy` to recover the
 exact `raw.npy` member and print its receipt. Extraction uses the same offline
 checks and publishes the array atomically at a new output path after they pass.
