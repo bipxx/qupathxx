@@ -10,7 +10,20 @@ set(qpx_provider_name "Loom typed expression matrix")
 set(qpx_provider_contract loom3-dense-typed/1)
 set(qpx_provider_abi 2)
 set(qpx_provider_manifest_name loom-format-plugins.json)
+option(QUPATHXX_LOOM_SPARSE "Build the stored-entry Loom reader" OFF)
+if(QUPATHXX_LOOM_SPARSE)
+  set(qpx_provider_target qpx_loom_sparse_plugin)
+  set(qpx_provider_id org.qupathxx.loom-sparse)
+  set(qpx_format_id loom-sparse)
+  set(qpx_provider_name "Loom stored expression matrix")
+  set(qpx_provider_contract loom3-qpx-stored/1)
+  set(qpx_provider_abi 5)
+  set(qpx_provider_manifest_name loom-sparse-format-plugins.json)
+endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/../format-common/plugin_build.cmake")
+if(QUPATHXX_LOOM_SPARSE)
+  target_compile_definitions(${qpx_provider_target} PRIVATE QPX_LOOM_SPARSE)
+endif()
 
 # No HDF5/zlib discovery, downloads or dependency rebuilds: use the exact
 # separately retained frozen SDK closure with its corresponding source/notices.
@@ -61,13 +74,13 @@ file(READ "${QUPATHXX_LOOM_ZLIB_INCLUDE}/zconf.h" qpx_loom_zconf)
 if(NOT qpx_loom_zconf MATCHES "#define Z_PREFIX 1")
   message(FATAL_ERROR "Use the frozen paired prefixed zlib headers")
 endif()
-target_include_directories(qpx_loom_plugin PRIVATE
+target_include_directories(${qpx_provider_target} PRIVATE
   "${QUPATHXX_LOOM_HDF5_GENERATED_INCLUDE}"
   "${QUPATHXX_LOOM_HDF5_INCLUDE}"
   "${QUPATHXX_LOOM_HDF5_INCLUDE}/H5FDsubfiling"
   "${QUPATHXX_LOOM_ZLIB_INCLUDE}")
-target_compile_definitions(qpx_loom_plugin PRIVATE H5_BUILT_AS_STATIC_LIB NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(qpx_loom_plugin PRIVATE qupathxx::core)
+target_compile_definitions(${qpx_provider_target} PRIVATE H5_BUILT_AS_STATIC_LIB NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(${qpx_provider_target} PRIVATE qupathxx::core)
 
 # These full original notices accompany the static components. Packaging also
 # binds exact matching component source archives and the application license.

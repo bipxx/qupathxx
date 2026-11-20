@@ -1,5 +1,8 @@
 # Native Loom matrix provider
 
+Use the separate [stored-entry provider](SPARSE.md) to restore the exact
+presence mask from QuPathxx Loom exports.
+
 `org.qupathxx.loom` is an optional native matrix provider, version1.0.0,
 contract `loom3-dense-typed/1`, using the separately negotiated matrix ABI2.
 This selected profile reads a local Loom3 dense matrix or one explicitly named

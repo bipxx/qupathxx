@@ -8,6 +8,41 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - preserve stored entries when reimporting native Loom exports
+
+The existing Loom writer emits an explicit `/layers/qpx_stored` mask.
+The dense reader's retained round trip indexed all 5,400 cells of the
+continuous fixture, including absent coordinates. Add an opt-in single-file
+sparse provider using the existing ABI5 matrix and host QMX authorities.
+Preserve exact stored counts and continuous bits, including explicit zeros.
+Keep the normal Loom reader and saved identities on their existing route.
+
+Reuse the admitted HDF5 and zlib static SDK inputs. Build only the new
+optional provider. Validate the mask and the values it covers, reject
+nonzero values marked absent, and check exact saved-project round trip
+through the existing coordinate TSV and frame checks.
+
+The relocated package and offline provider rebuild each passed all 14
+checks. A sparse fixture produced three stored entries while the dense
+reader produced six. The paged check retained over 8,192 entries, including
+explicit zero and UInt64 extremes. Saved-project round trips preserved
+counts, binary64 values, presence and XY bits. An all-absent matrix retained
+its axes and zero stored entries. Invalid mask values and hidden nonzero
+values refused.
+
+The Windows x64 ZIP has 169 admitted members and SHA-256
+`02fb0172394279179bc8a587f782f845999a561cf6539beb63c2cdb49d7edf49`.
+Selective removal deleted 166 files and preserved 25 protected files,
+including the dense reader, writer and research outputs. The existing
+QMX importer has no observation display-name field. The provider retains
+feature names and observation IDs and reuses the exact host, SDK and
+static dependencies.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/loom-sparse/handoff/qupathxx-loom-sparse-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/loom-sparse/handoff/relocated-replay.json) ·
+[Offline reader replay](../build/gui-aggregation/catalogue-closure/loom-sparse/handoff/rebuilt-replay.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/loom-sparse/handoff/relocated%20and%20removed/receipt.json)
+
 ## Verified locally - stage the native SVG annotation writer and host
 
 Select X03's round-trip exchange with vector tools. The existing SVG reader

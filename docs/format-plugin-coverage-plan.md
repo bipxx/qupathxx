@@ -433,6 +433,10 @@ those state machines or use Python to consolidate its results.
 | X04 | OMERO, DICOMweb, IIIF, HTTP/object stores/S3 | [Native OMERO metadata/previews, explicitly linked NGFF raw blocks and ROI/result files](omero-integration.md) are locally verified in a separate optional service. Saved raw bundles now support offline verification and exact NPY extraction. Raw Blosc bytes reuse an optional existing-ABI provider; native Zarr/geometry authorities retain interpretation. Public raw/point exchange pass; IDR live masks, private/write-back OMERO and other remote providers remain separate selections. These services do not extend the path-only file ABI |
 | X05 | Camera RAW/DNG, AVI/MOV/video, PDF/EPS/full SVG, spreadsheets/R/Seurat serialized objects and remaining Bio-Formats entries | Unreviewed lower-priority intake. Identify native decoder/schema/terms and a representable research output before promotion. Demosaicing, frame timing, vector rasterization or model projection must be explicit; no executable object deserialization or language-runtime fallback is selected |
 
+The optional [stored-entry Loom reader](../plugins/loom/SPARSE.md) closes the
+X03 round-trip gap for the writer's explicit presence layer. The native QMX
+route restores stored zeros, exact values and the explicit position join.
+
 ### Candidate source evidence and risk decisions
 
 Checked2026-11-14. These are planning references, not newly admitted dependency

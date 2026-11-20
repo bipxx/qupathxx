@@ -13,9 +13,9 @@ qupathxx_format_import --format-plugins C:/plugins/loom/loom-writer-plugins.json
 finite binary64 values retain their exact bits. Absent QMX entries read as zero
 in the dense matrix. The UInt8 layer `/layers/qpx_stored` distinguishes absent
 entries (0) from stored entries (1), including both signed zeros. Generic Loom
-readers see a normal dense matrix. The existing native Loom importer reads the
-dense values and takes an explicit position TSV. It does not interpret the
-presence layer as a sparse import mask or automatically restore the saved frame.
+readers see a normal dense matrix. The optional [stored-entry Loom
+reader](../SPARSE.md) restores the presence layer exactly. The native
+readers use an explicit position TSV to bind coordinates to the saved image.
 
 The row and column `ID` and `Name` arrays are ordered UTF-8 strings. The row
 attributes also include `Type`. The global `qpx_matrix_domain` records the exact

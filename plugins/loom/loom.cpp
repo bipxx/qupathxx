@@ -16,8 +16,21 @@ namespace {
 using namespace qpx_binary;
 namespace hdf = qpx_hdf5;
 namespace json = qpx_native_json;
+#ifdef QPX_LOOM_SPARSE
+constexpr std::string_view provider_id = "org.qupathxx.loom-sparse";
+constexpr std::string_view contract = "loom3-qpx-stored/1";
+constexpr auto display_name = "Loom stored expression matrix";
+constexpr auto format_id = "loom-sparse";
+constexpr auto abi = QPX_MATRIX_ABI_V5;
+constexpr std::uint64_t max_cells = 50000000;
+constexpr std::size_t block_features = 4096;
+#else
 constexpr std::string_view provider_id = "org.qupathxx.loom";
 constexpr std::string_view contract = "loom3-dense-typed/1";
+constexpr auto display_name = "Loom typed expression matrix";
+constexpr auto format_id = "loom";
+constexpr auto abi = QPX_MATRIX_ABI_V2;
+#endif
 constexpr std::size_t minimum_work = 16u * hdf::mib;
 constexpr std::size_t maximum_work = 256u * hdf::mib;
 constexpr std::uint64_t maximum_file = UINT64_C(16) * 1024 * 1024 * 1024;
@@ -46,7 +59,11 @@ Options options(qpx_reader_string_v1 input, qpx_reader_cancel_v1 cancel) {
     json::Tree tree(text, &arena.memory, cancel, 8, 16, 2);
     const auto &root = tree.root();
     tree.keys(root, {"matrix", "feature_ids", "observation_ids",
-                     "feature_names", "domain", "value_domain"});
+                     "feature_names", "domain", "value_domain"
+#ifdef QPX_LOOM_SPARSE
+                     , "presence"
+#endif
+                     });
     Options result;
     result.matrix = json::string(tree.get(root, "matrix"));
     result.features = json::string(tree.get(root, "feature_ids"));
@@ -64,6 +81,10 @@ Options options(qpx_reader_string_v1 input, qpx_reader_cancel_v1 cancel) {
       utf8(*value, cancel);
     require(result.matrix == "/matrix" || child_path(result.matrix, "/layers/"),
             "Loom requires /matrix or one explicit /layers/NAME dataset");
+#ifdef QPX_LOOM_SPARSE
+    require(result.matrix=="/matrix" && json::string(tree.get(root,"presence"))=="/layers/qpx_stored",
+            "Stored Loom requires /matrix and the explicit /layers/qpx_stored presence layer");
+#endif
     require(
         child_path(result.features, "/row_attrs/") &&
             child_path(result.observations, "/col_attrs/") &&
@@ -95,6 +116,11 @@ struct Data {
   hdf::ChunkWorkspace scratch;
   hdf::Handle file;
   hdf::Dataset matrix, features, observations, names;
+#ifdef QPX_LOOM_SPARSE
+  hdf::Dataset presence;
+  std::vector<std::uint32_t> prefix;
+  std::uint64_t blocks_per_observation = 0;
+#endif
   Options selected;
   hdf::NumericKind numeric_kind = hdf::NumericKind::Unsigned;
   std::uint64_t feature_count = 0, observation_count = 0;
@@ -156,8 +182,65 @@ struct Data {
       names = hdf::Dataset(file, selected.names, chunk_limit);
       validate_axis(names, feature_count);
     }
+#ifdef QPX_LOOM_SPARSE
+    index_presence(cancel);
+#endif
     poll(cancel);
   }
+#ifdef QPX_LOOM_SPARSE
+  template<class Sink> void stored_block(std::uint64_t block,Sink sink,qpx_reader_cancel_v1 cancel) {
+    const auto observation=block/blocks_per_observation;
+    const auto start=(block%blocks_per_observation)*block_features;
+    const auto size=std::size_t(std::min<std::uint64_t>(block_features,feature_count-start));
+    std::array<std::uint8_t,block_features> present{};
+    hdf::numbers(presence,lease,scratch,hdf::NumericKind::Unsigned,start,observation,size,
+        [&](std::size_t at,const hdf::Number& value) {
+          valid(value.unsigned_value<=1,"Loom presence entries must be 0 or 1");
+          present[at]=std::uint8_t(value.unsigned_value);
+        },cancel);
+    hdf::numbers(matrix,lease,scratch,numeric_kind,start,observation,size,
+        [&](std::size_t at,const hdf::Number& value) {
+          std::uint64_t bits;
+          if(selected.value_type==QPX_FORMAT_COUNTS_UINT64)bits=hdf::count(value);
+          else {
+            const double sample=hdf::continuous(value);
+            std::memcpy(&bits,&sample,sizeof(bits));
+          }
+          if(present[at])sink(observation*feature_count+start+at,bits);
+          else valid(bits==0,"Loom absent coordinates must contain positive zero");
+        },cancel);
+  }
+
+  void index_presence(qpx_reader_cancel_v1 cancel) {
+    valid(feature_count<=max_cells/observation_count,"Stored Loom matrix exceeds 50 million cells");
+    auto layers=hdf::group(file,"/layers");
+    presence=hdf::Dataset(file,"/layers/qpx_stored",chunk_limit);
+    const auto& shape=presence.plan.dimensions;
+    valid(shape.rank==2 && shape.extent[0]==feature_count && shape.extent[1]==observation_count,
+          "Loom presence layer shape differs from matrix");
+    hdf::Handle presence_type(H5Dget_type(presence));
+    valid(H5Tequal(presence_type,H5T_STD_U8LE)>0,"Loom presence layer requires UInt8");
+    hdf::Handle matrix_type(H5Dget_type(matrix));
+    const auto expected=selected.value_type==QPX_FORMAT_COUNTS_UINT64?H5T_STD_U64LE:H5T_IEEE_F64LE;
+    valid(H5Tequal(matrix_type,expected)>0,"Loom matrix sample type differs from the stored domain");
+    hdf::Dataset domain(file,"/attrs/qpx_matrix_domain",chunk_limit);
+    valid(domain.plan.dimensions.rank==0,"Loom stored domain must be a scalar UTF-8 dataset");
+    hdf::strings(domain,lease,scratch,0,1,true,false,
+        [&](std::size_t,std::string_view name) {
+          valid(name==selected.value_domain,"Loom stored domain differs from the selected domain");
+        },cancel);
+    blocks_per_observation=(feature_count-1)/block_features+1;
+    const auto blocks=blocks_per_observation*observation_count;
+    prefix.reserve(std::size_t(blocks+1));
+    prefix.push_back(0);
+    for(std::uint64_t block=0;block<blocks;++block) {
+      poll(cancel);
+      auto total=prefix.back();
+      stored_block(block,[&](std::uint64_t,std::uint64_t){++total;},cancel);
+      prefix.push_back(total);
+    }
+  }
+#endif
   static void validate_axis(hdf::Dataset &data, std::uint64_t count) {
     valid(data.plan.dimensions.rank == 1 &&
               data.plan.dimensions.extent[0] == count,
@@ -187,13 +270,12 @@ describe(qpx_format_info_v1 *output, qpx_reader_text_v1 *error) noexcept {
   return boundary(error, [&]() -> qpx_reader_status_v1 {
     require(output && output->struct_size >= sizeof(*output),
             "Loom descriptor structure is too small");
-    output->abi_version = QPX_MATRIX_ABI_V2;
+    output->abi_version = abi;
     output->domain = QPX_FORMAT_MATRIX;
     output->reserved = 0;
     bool complete = text(output->provider_id, provider_id);
-    complete = text(output->format_id, "loom") && complete;
-    complete =
-        text(output->display_name, "Loom typed expression matrix") && complete;
+    complete = text(output->format_id, format_id) && complete;
+    complete = text(output->display_name, display_name) && complete;
     complete = text(output->version, "1.0.0") && complete;
     complete = text(output->contract, contract) && complete;
     complete = text(output->profile, QPX_FORMAT_PLUGIN_PROFILE_ID) && complete;
@@ -413,8 +495,71 @@ values(void *value, const qpx_matrix_values_request_v1 *request,
     return QPX_READER_OK;
   });
 }
+
+#ifdef QPX_LOOM_SPARSE
+qpx_reader_status_v1 QPX_FORMAT_CALL
+sparse_metadata(void *value,qpx_matrix_sparse_metadata_v1 *out,qpx_reader_cancel_v1 cancel,
+                qpx_reader_text_v1 *error) noexcept {
+  return boundary(error,[&]() -> qpx_reader_status_v1 {
+    const auto& data=handle(value);
+    require(out && out->struct_size>=sizeof(*out),"Loom sparse metadata buffer is too small");
+    poll(cancel);
+    *out={sizeof(*out),1,data.prefix.back(),0};
+    return QPX_READER_OK;
+  });
+}
+
+qpx_reader_status_v1 QPX_FORMAT_CALL
+sparse_values(void *value,const qpx_matrix_values_request_v1 *request,qpx_matrix_sparse_buffer_v1 *out,
+              qpx_reader_cancel_v1 cancel,qpx_reader_text_v1 *error) noexcept {
+  return boundary(error,[&]() -> qpx_reader_status_v1 {
+    require(out && out->struct_size>=sizeof(*out),"Loom sparse value buffer is too small");
+    out->written=0;
+    auto& data=handle(value);
+    require(request && request->struct_size>=sizeof(*request) && !request->reserved && !out->reserved &&
+            (!out->capacity || out->entries),"Invalid Loom sparse request");
+    const auto count=page(request->first,request->count,data.prefix.back(),hdf::max_page);
+    poll(cancel);
+    if(out->capacity<count) {
+      out->written=count;
+      return too_small(error,"Loom sparse value buffer is too small");
+    }
+    if(!count)return QPX_READER_OK;
+    auto gate=hdf::library_lock(cancel);
+    hdf::Errors errors;
+    const auto first=std::upper_bound(data.prefix.begin(),data.prefix.end(),request->first);
+    auto block=std::uint64_t(first-data.prefix.begin()-1);
+    const auto end=request->first+count;
+    for(;data.prefix[block]<end;++block) {
+      auto index=std::uint64_t(data.prefix[block]);
+      if(index==data.prefix[block+1])continue;
+      data.stored_block(block,[&](std::uint64_t linear,std::uint64_t bits){
+        if(index>=request->first && index<end)
+          out->entries[out->written++]={linear,bits};
+        ++index;
+      },cancel);
+      valid(index==data.prefix[block+1],"Loom stored-entry index changed");
+    }
+    valid(out->written==count,"Loom stored-entry page is incomplete");
+    return QPX_READER_OK;
+  });
+}
+#endif
 } // namespace
 
+#ifdef QPX_LOOM_SPARSE
+extern "C" QPX_MATRIX_SPARSE_FILE_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_matrix_format_entry_v5(std::uint32_t requested,qpx_matrix_format_api_v5 *output,qpx_reader_text_v1 *error) {
+  return boundary(error,[&]() -> qpx_reader_status_v1 {
+    require(requested==abi && output && output->struct_size>=sizeof(*output),
+            "Stored Loom requires the separately negotiated matrix ABI5");
+    *output={sizeof(*output),abi,
+             {sizeof(qpx_matrix_format_api_v2),QPX_MATRIX_ABI_V2,describe,open,destroy,metadata,axis,values},
+             sparse_metadata,sparse_values};
+    return QPX_READER_OK;
+  });
+}
+#else
 extern "C" QPX_MATRIX_TYPED_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_matrix_format_entry_v2(std::uint32_t requested,
                            qpx_matrix_format_api_v2 *output,
@@ -428,3 +573,4 @@ qpx_matrix_format_entry_v2(std::uint32_t requested,
     return QPX_READER_OK;
   });
 }
+#endif
