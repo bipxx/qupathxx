@@ -8,6 +8,37 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - stage the native grayscale PNG crop writer
+
+Select X02's single-channel PNG exchange route for an unsigned 8- or 16-bit
+fluorescence crop. Preserve exact samples, the source channel name, source
+selection and effective XY pitch. Use integer pixels per metre in standard
+PNG metadata where both axes are representable. Retain exact calibrations
+in UTF-8 text. Publish using the existing optional image writer ABI.
+
+Reuse the verified native region CLI. Build only the standalone writer.
+Verify PNG structure, independent and native readback, calibration and
+refusals for unsupported types, multichannel input and unsafe publication.
+
+The 93-member Windows x64 package has SHA-256
+`045f67a4704e45ecec4118cecdc0fdb5e572a7bb6412d7541f17419e75abb9a3`.
+The relocated package and standalone offline rebuild each passed all 12
+checks. Same-project replay matched the PNG chunks apart from the writer
+identity and per-open reader snapshot in provenance. Selective removal
+deleted 90 files and preserved 14 protected files, including the separately
+installed PNG reader, shared DLLs, project and crops.
+
+A test-only extension verified single-axis calibration with the original
+writer DLL. The package reuses the existing region and catalogue executables,
+source overlay, dependency notices and offline host configuration evidence.
+No host rebuild was needed.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/png-writer/handoff/qupathxx-png-gray-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/png-writer/handoff/relocated-replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/png-writer/handoff/rebuilt-replay.json) ·
+[Same-project comparison](../build/gui-aggregation/catalogue-closure/png-writer/handoff/same-project.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/png-writer/handoff/removal/receipt.json)
+
 ## Verified locally - stage the calibrated raw OME-Zarr crop archive writer
 
 Select X02's file exchange route for a complete level-zero crop at one Z/T
