@@ -4,6 +4,22 @@
     "tag": "v0.7.0",
     "revision": "04ccfa4fb7d43e9b566393e08e83690b72248d44"
   },
+  "huron_w01": {
+    "filename": "Huron-1.tif",
+    "source": "https://openslide.cs.cmu.edu/download/openslide-testdata/Huron/Huron-1.tif",
+    "bytes": 35568452,
+    "sha256": "295506f9872becce44033baa830dfd7a7644d104a832e6a7f73565be990c465d",
+    "purpose": "W01 OpenSlide Huron brightfield JPEG pyramid and calibrated native project migration verification",
+    "material": {
+      "id": "openslide-huron-1-cc0",
+      "category": "admitted_open",
+      "kind": "evaluation_data",
+      "license_id": "CC0-1.0",
+      "license_evidence": "https://openslide.cs.cmu.edu/download/openslide-testdata/Huron/index.yaml",
+      "attribution": "Huron Digital Pathology, distributed by the OpenSlide project",
+      "source_ids": []
+    }
+  },
   "h5ad_schema2": {
     "filename": "h5ad/schema2.qmx",
     "bytes": 32768,

@@ -1242,6 +1242,37 @@ def test_ome_plane_z_spacing_requires_regular_physical_positions(tmp_path, case,
     assert source.read_bytes() == initial
 
 
+@pytest.mark.parametrize('builder_package', ['qupath.ext.openslide', 'qupath.lib.images.servers.openslide'])
+def test_qupath_migration_retains_plain_tiff_openslide_pyramid(tmp_path, builder_package):
+    if not q.has_openslide:
+        pytest.skip('OpenSlide support is unavailable')
+    source, manifest, saved = (tmp_path / name for name in ('slide.tif', 'project.qpproj', 'saved.qpx'))
+    pixels = np.arange(32 * 48 * 3, dtype='u1').reshape(32, 48, 3)
+    reduced = pixels[::2, ::2].copy()
+    with tifffile.TiffWriter(source) as writer:
+        writer.write(pixels, photometric='rgb', tile=(16, 16), compression='deflate', metadata=None)
+        writer.write(reduced, photometric='rgb', tile=(16, 16), compression='deflate',
+                     subfiletype=1, metadata=None)
+    manifest.write_text(json.dumps({'version': '0.7.0', 'images': [{
+        'entryID': 1, 'imageName': 'OpenSlide TIFF', 'serverBuilder': {
+            'builderType': 'uri', 'providerClassName': builder_package + '.OpenSlideServerBuilder',
+            'uri': source.as_uri(), 'metadata': {'width': 48, 'height': 32},
+        },
+    }]}), encoding='utf8')
+    result = run_format_import('qupath-project-preview', manifest)
+    assert result.returncode == 0, result.stderr
+    preview = json.loads(result.stdout)
+    assert not preview['issues'] and preview['images'][0]['reader'] == 'openslide'
+    result = run_format_import('qupath-project-import', manifest, saved, '--expect-review', preview['review_sha256'])
+    assert result.returncode == 0, result.stderr
+    display = tmp_path / 'reduced.pam'
+    result = run('--project-region', saved, 1, 0, 0, 1, 24, 16, display)
+    assert result.returncode == 0, result.stderr
+    rgba = np.full((16, 24, 4), 255, dtype='u1')
+    rgba[..., :3] = reduced
+    assert display.read_bytes().split(b'ENDHDR\n', 1)[1] == rgba.tobytes()
+
+
 def test_format_cli_saves_tiff_series_and_rejects_other_readers(tmp_path):
     executable = Path(os.environ.get('QUPATHXX_TEST_FORMAT_IMPORT') or Path(_native.__file__).with_name(
         'qupathxx_format_import.exe' if os.name == 'nt' else 'qupathxx_format_import'))

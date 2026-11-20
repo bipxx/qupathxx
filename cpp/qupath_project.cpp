@@ -238,11 +238,14 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
 
         const auto data_path=(base/"data"/info.source_id/"data.qpdata").u8string();const bool has_data=state->exists(data_path);if(has_data) state->observe(data_path);
         if(entries.count(info.source_id) && !has_data) throw std::invalid_argument("exchange saved image data is missing");
-        const auto& builder=image.at("serverBuilder");std::uint32_t series=0;bool source_present=false;
+        const auto& builder=image.at("serverBuilder");std::uint32_t series=0;
+        bool source_present=false,openslide_builder=false;
         try {
             const auto provider=text(builder.at("providerClassName"));
+            openslide_builder=provider=="qupath.ext.openslide.OpenSlideServerBuilder" ||
+                              provider=="qupath.lib.images.servers.openslide.OpenSlideServerBuilder";
             for(auto it=builder.begin();it!=builder.end();++it) if(it.key()!="builderType" && it.key()!="providerClassName" && it.key()!="uri" && it.key()!="args" && it.key()!="metadata") throw std::invalid_argument("unsupported server builder field: "+it.key());
-            if(builder.at("builderType")!="uri" || (provider!="qupath.lib.images.servers.bioformats.BioFormatsServerBuilder" && provider!="qupath.lib.images.servers.imageio.ImageIoImageServerBuilder" && provider!="qupath.ext.openslide.OpenSlideServerBuilder" && provider!="qupath.lib.images.servers.openslide.OpenSlideServerBuilder")) throw std::invalid_argument("unsupported image server builder");
+            if(builder.at("builderType")!="uri" || (!openslide_builder && provider!="qupath.lib.images.servers.bioformats.BioFormatsServerBuilder" && provider!="qupath.lib.images.servers.imageio.ImageIoImageServerBuilder")) throw std::invalid_argument("unsupported image server builder");
             const auto args=builder.value("args",Json::array());if(!args.is_array() || (!args.empty() && (args.size()!=2 || args[0]!="--series"))) throw std::invalid_argument("unsupported image server arguments");
             if(!args.empty()) {const auto value=text(args[1]);std::size_t consumed=0;const auto n=std::stoull(value,&consumed);if(consumed!=value.size() || value.empty() || value.find_first_not_of("0123456789")!=std::string::npos || n>65535) throw std::invalid_argument("invalid series");series=std::uint32_t(n);}
             if(auto replacement=overrides.find(info.source_id);replacement!=overrides.end()) {
@@ -282,12 +285,15 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
             } else {
                 const auto selection=detail::select_reader(info.source_path,"auto",detail::ReaderPolicy::QuPathImport);
                 info.reader=selection.provider_id;
-                if(selection.provider_id=="tiff") {
+                if(info.reader=="tiff" && openslide_builder && !series && has_openslide() &&
+                   !is_ome_tiff_path(info.source_path))
+                    info.reader="openslide";
+                if(info.reader=="tiff") {
                     TiffOpenOptions opening;opening.view.series=series;
                     info.native_id=state->project->add_tiff_image(info.source_path,opening,info.name);
                 } else {
                     if(series) throw std::invalid_argument("non-TIFF series selection unsupported");
-                    info.native_id=state->project->add_image(info.source_path,selection.provider_id,info.name);
+                    info.native_id=state->project->add_image(info.source_path,info.reader,info.name);
                 }
             }
             doc=state->project->document(info.native_id);const auto& metadata=doc->metadata();

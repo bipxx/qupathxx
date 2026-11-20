@@ -8,6 +8,26 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - migrate a Huron TIFF project through OpenSlide
+
+The pinned CC0 Huron JPEG slide opens as a three-level pyramid in the
+installed OpenSlide 4.0.1 reader. The original migration refused the image
+after routing its plain TIFF filename to the quantitative TIFF decoder.
+The native importer now honors the saved OpenSlide builder on plain TIFF
+with default series. The migrated project retains all three levels and
+0.4 µm XY calibration. Reopened 128 × 96 display crops at levels 0 and 1
+matched direct OpenSlide C API reads after ARGB conversion.
+
+One cached build passed the native migration suite. All 120 TIFF CLI
+checks passed after using Deflate for the synthetic generic TIFF fixture
+whose uncompressed tiles the pinned OpenSlide runtime refused. The
+first reference PNG differed at the fractional level-1 origin, so the
+oracle uses the native C API's exact request coordinates and alpha
+conversion. The candidate 11 archives retain their frozen scope.
+[Original refusal](../build/openslide-huron-coverage/migration-baseline.json) ·
+[Huron replay](../build/openslide-huron-coverage/validation.json) ·
+[CLI validation](../build/openslide-huron-coverage/tiff-cli-retry.log)
+
 ## Verified locally - apply same-grid TIFF SubIFD masks to display
 
 A plain RGB TIFF with one marked, same-grid transparency SubIFD was

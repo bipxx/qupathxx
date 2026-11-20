@@ -153,6 +153,12 @@ QuPath project migration or arbitrary vendor-builder compatibility.
 
 ## Native saved-data decoding
 
+With OpenSlide enabled, a project entry that names QuPath's OpenSlide
+builder uses the native OpenSlide reader for plain TIFF at the default
+series. This preserves the scanner pyramid and its display metadata during
+reopen. Named OME-TIFF files and explicit nonzero TIFF series retain the
+quantitative TIFF route.
+
 The existing preview/import API and ImGui review/apply flow also decode pinned
 QuPath0.7.0 data-file version3 `.qpdata` directly when no exchange entry exists.
 A supplied exchange remains hash-bound and must be current; it is not silently
