@@ -394,11 +394,12 @@ class Array {
   Number fill_;
   bool undefined_fill_ = false, fortran_ = false, big_ = false;
   std::size_t element_bytes_ = 0, chunk_elements_ = 0, decoded_bytes_ = 0;
-  void dimensions(const json::Tree &tree, const json::Node &dims, const json::Node &block) {
+  void dimensions(const json::Tree &tree, const json::Node &dims, const json::Node &block, bool allow_scalar = false) {
     const auto &extents = tree.array(dims), &edges = tree.array(block);
-    valid((extents.size() == 1 || extents.size() == 2) && edges.size() == extents.size(),
+    valid(extents.size() <= 2 && (!extents.empty() || allow_scalar) && edges.size() == extents.size(),
           "Zarr array rank/chunk rank is unsupported");
     rank = extents.size(); chunk_elements_ = 1;
+    if (!rank) shape[0] = chunks[0] = 1;
     for (std::size_t axis = 0; axis < rank; ++axis) {
       shape[axis] = json::integer(tree.nodes[extents[axis]]);
       chunks[axis] = json::integer(tree.nodes[edges[axis]]);
@@ -411,7 +412,7 @@ class Array {
     undefined_fill_ = fill.kind == json::Kind::Null;
     fill_.kind = kind;
     if (kind == Kind::Utf8) {
-      valid(rank == 1 && chunk_elements_ <= (chunk_limit - 4) / 4, "String index rank or chunk size exceeds bounds");
+      valid(rank <= 1 && chunk_elements_ <= (chunk_limit - 4) / 4, "String index rank or chunk size exceeds bounds");
       valid(undefined_fill_ || (fill.kind == json::Kind::Number && fill.raw == "0") ||
                 (fill.kind == json::Kind::String && fill.value.empty()), "Unsupported string-array fill metadata");
     } else {
@@ -458,7 +459,7 @@ class Array {
   static void empty_settings(const json::Tree &tree, const json::Node &codec) {
     if (const auto *settings = tree.find(codec, "configuration")) tree.keys(*settings, {});
   }
-  void decode_metadata3(const json::Tree &tree, const json::Node &root) {
+  void decode_metadata3(const json::Tree &tree, const json::Node &root, bool allow_scalar_string) {
     tree.keys(root, {"zarr_format", "node_type", "shape", "data_type", "chunk_grid", "chunk_key_encoding",
                      "fill_value", "codecs", "attributes", "storage_transformers", "dimension_names"});
     valid(json::integer(tree.get(root, "zarr_format")) == 3 && json::string(tree.get(root, "node_type")) == "array",
@@ -517,7 +518,7 @@ class Array {
       }
       shard_entries_ = 1;
     }
-    dimensions(tree, tree.get(root, "shape"), *block);
+    dimensions(tree, tree.get(root, "shape"), *block, allow_scalar_string && kind == Kind::Utf8);
     if (shard_entries_) {
       const auto &extent = tree.array(outer);
       valid(extent.size() == rank, "Zarr3 shard rank differs from chunk rank");
@@ -601,7 +602,8 @@ class Array {
     auto relative = prefix_ + "/" + cache_key;
 #ifdef QPX_ANNDATA_ZARR3
     if (store_.version3) {
-      relative = prefix_ + "/c" + separator_ + std::to_string(coordinate[0] / chunks_per_shard_[0]);
+      relative = prefix_ + "/c";
+      if (rank) relative += separator_ + std::to_string(coordinate[0] / chunks_per_shard_[0]);
       if (rank == 2) relative += separator_ + std::to_string(coordinate[1] / chunks_per_shard_[1]);
     }
 #endif
@@ -642,11 +644,13 @@ public:
   std::size_t rank = 0;
   std::array<std::uint64_t, 2> shape{}, chunks{};
   Array(Store &store, std::string prefix, qpx_reader_cancel_v1 cancel)
+      : Array(store, std::move(prefix), cancel, false) {}
+  Array(Store &store, std::string prefix, qpx_reader_cancel_v1 cancel, [[maybe_unused]] bool allow_scalar_string)
       : store_(store), prefix_(std::move(prefix)) {
 #ifdef QPX_ANNDATA_ZARR3
     if (store_.version3) {
       store_.metadata(store_.member(prefix_, ".zarray"), cancel, [&](const json::Tree &tree, const json::Node &root) {
-        decode_metadata3(tree, root);
+        decode_metadata3(tree, root, allow_scalar_string);
         return 0;
       });
       return;
@@ -717,7 +721,7 @@ public:
   Number number(std::uint64_t first, qpx_reader_cancel_v1 cancel) { return number(first, 0, cancel); }
   template<class F> void strings(std::uint64_t first, std::size_t count, std::size_t text_limit,
                                  bool empty_allowed, F &&sink, qpx_reader_cancel_v1 cancel) {
-    valid(kind == Kind::Utf8 && rank == 1 && first <= shape[0] && count <= shape[0] - first,
+    valid(kind == Kind::Utf8 && rank <= 1 && first <= shape[0] && count <= shape[0] - first,
           "String page is outside array bounds");
     std::size_t done = 0;
     while (done < count) {

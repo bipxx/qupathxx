@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <mutex>
 #include <stdexcept>
@@ -313,6 +314,45 @@ const std::optional<PluginMatrixStoreSource>& MatrixPluginSession::store_source(
 std::uint64_t MatrixPluginSession::retained_work_bytes() const noexcept{return impl_->session.retained;}
 std::vector<PluginAxisRow> MatrixPluginSession::features(std::uint64_t first,std::uint64_t count,const std::atomic<bool>* c){return axis(impl_->session,impl_->metadata,QPX_FORMAT_FEATURE_AXIS,first,count,c);}
 std::vector<PluginAxisRow> MatrixPluginSession::observations(std::uint64_t first,std::uint64_t count,const std::atomic<bool>* c){return axis(impl_->session,impl_->metadata,QPX_FORMAT_OBSERVATION_AXIS,first,count,c);}
+std::vector<PluginMatrixLink> MatrixPluginSession::observation_links(std::uint64_t first,std::uint64_t count,const std::atomic<bool>* c) {
+    auto& session=impl_->session;
+    const auto callback=session.provider->matrix_link.links;
+    if(!callback)throw std::invalid_argument("Matrix provider does not support observation links");
+    const auto size=range(first,count,impl_->metadata.observations,QPX_MATRIX_LINK_PAGE_V1);
+    std::array<qpx_matrix_link_v1,QPX_MATRIX_LINK_PAGE_V1> rows{};
+    std::vector<char> regions(std::size_t(size)*QPX_MATRIX_LINK_REGION_BYTES_V1);
+    qpx_matrix_values_request_v1 request{sizeof(request),0,first,count};
+    qpx_matrix_link_buffer_v1 out{sizeof(out),0,rows.data(),size,0,{regions.data(),regions.size(),0}};
+    session.call(c,[&]{return invoke("matrix observation links",[&](auto* error){
+        return callback(session.handle,&request,&out,cancellation(c),error);
+    });});
+    if(request.struct_size!=sizeof(request) || request.reserved || request.first!=first || request.count!=count ||
+        out.struct_size!=sizeof(out) || out.reserved || out.rows!=rows.data() || out.capacity!=size || out.written!=size ||
+        out.text.data!=regions.data() || out.text.capacity!=regions.size() || out.text.size>regions.size())
+        malformed("matrix link page descriptor");
+    regions.resize(std::size_t(out.text.size));
+    std::vector<PluginMatrixLink> result;
+    result.reserve(std::size_t(size));
+    std::uint64_t offset=0;
+    for(std::size_t i=0;i<size;++i) {
+        const auto& row=rows[i];
+        if(row.index!=first+i || row.reserved || row.region_offset!=offset || row.region_size>QPX_MATRIX_LINK_REGION_BYTES_V1)
+            malformed("matrix link row descriptor");
+        auto region=field(regions,offset,row.region_size);
+        offset+=row.region_size;
+        std::string instance;
+        if(row.instance_type==QPX_MATRIX_LINK_SIGNED_V1) {
+            std::int64_t signed_id;
+            std::memcpy(&signed_id,&row.instance_bits,sizeof(signed_id));
+            instance=std::to_string(signed_id);
+        } else if(row.instance_type==QPX_MATRIX_LINK_UNSIGNED_V1) {
+            instance=std::to_string(row.instance_bits);
+        } else malformed("matrix link instance type");
+        result.push_back({row.index,std::move(region),std::move(instance)});
+    }
+    if(offset!=out.text.size)malformed("matrix link region text length");
+    return result;
+}
 std::string MatrixPluginSession::spatial_frame(const std::atomic<bool>* c) {
     auto& session=impl_->session;
     const auto callback=session.provider->matrix_spatial.frame;

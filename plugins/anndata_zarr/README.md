@@ -52,7 +52,7 @@ arbitrary object decoders remain outside this profile.
 ## Optional Zarr 3 build
 
 Supply `QUPATHXX_ANNDATA_ZARR_ZSTD_ARCHIVE` with the source-locked Zstandard
-1.5.7 archive to build provider 1.3.0 with contract `anndata-zarr-typed/2`.
+1.5.7 archive to build provider 1.4.0 with contract `anndata-zarr-typed/2`.
 Pass `zarr.json` as the primary key and select the physical table directory.
 The same matrix and axis options apply. The old `.zattrs` route remains
 available. Building without the archive keeps the Zarr 2-only product.
@@ -64,10 +64,16 @@ for the index and selected range, checks ranges and overlap, and reads at
 most 1 MiB of decoded data per inner chunk. Variable-length compressed
 strings need a frame content size. Storage transformers, inline consolidated
 metadata, and other codec chains are outside this profile. The existing
-positions-based matrix import uses the AnnData indices. SpatialData region
-and instance links require project-side association and are tracked in the
-[current delivery card](../../docs/current-task.md#in-progress---attach-spatialdata-expression-rows-to-saved-polygons).
+positions-based matrix import uses the AnnData indices.
 [Zarr sharding specification](https://zarr-specs.readthedocs.io/en/latest/v3/codecs/sharding-indexed/index.html)
+
+With `"spatialdata_links": true`, the optional ABI4 link callback reads
+SpatialData table 0.2 categorical region names and signed or unsigned integer
+instance IDs in observation order. It checks both metadata representations,
+encoded column membership, shape and category codes. The native host keeps
+region and instance separate from the original AnnData observation ID.
+Project-side association is tracked in the
+[current delivery card](../../docs/current-task.md#in-progress---attach-spatialdata-expression-rows-to-saved-polygons).
 
 Dense values are read in bounded pages and never retained as a whole matrix.
 CSR/CSC import builds a sparse coordinate index of exactly16 bytes per stored

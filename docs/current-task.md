@@ -210,14 +210,29 @@ key. Only the optional reader and its codec target built.
 The local module SHA-256 is
 `3cb4cf5d28549a085d2fcf7e21bf0e0bbb2b5224f3215f75c06645c051ec6124`.
 The linked Zstandard 1.5.7 archive is pinned in the provider's source lock.
-Next, decode typed `obs/region` and `obs/instance` values and persist their
-exact associations with the saved polygons. The current replay uses explicit
-test coordinates to exercise decoding. Verify saved links and refusal controls
-before admitting the linked table workflow.
+
+Reader 1.4.0 adds an optional ABI4 extension for linked observations. The
+host reads the categorical region and exact integer instance in the original
+observation order under the same store guard. Table attributes must agree
+with `uns/spatialdata_attrs`. All 11 native checks passed, including signed
+and unsigned extremes, single and multiple regions, inconsistent declarations,
+missing or out-of-range category codes, and non-integral instances. The C ABI
+header test and all 12 retained matrix CLI commands passed. The cached Windows
+host built with Python off. The previous tested provider was retained separately.
+The 1.4.0 local module SHA-256 is
+`6ff8f222cf76adb48480bd70cd537b6e6e9e956882503c34b1fb12af590e8394`.
+
+Next, resolve the `(region, instance)` pairs against guarded saved shape
+provenance and retain the observation-to-object associations with an owned
+matrix. Keep the original AnnData observation IDs and polygon geometry. The
+decisive check is reopening the saved project without the original store and
+recovering the same object IDs and exact counts. Refuse ambiguous provenance,
+duplicate links and omitted shape instances without publishing a project.
 
 [Paired fixture and expected links](../build/geo-shapes-producer/linked-fixture-03/expected.json) ·
 [Frozen provider refusal](../build/geo-shapes-producer/linked-fixture-01/matrix-baseline.log) ·
-[Zarr 3 matrix replay](../build/geo-shapes-producer/anndata-zarr3-replay-04/producer-default.log)
+[Zarr 3 matrix replay](../build/geo-shapes-producer/anndata-zarr3-replay-linked/producer-default.log) ·
+[Native observation links](../build/geo-shapes-producer/observation-links-replay-01/producer.log)
 
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 

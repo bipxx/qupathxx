@@ -14,6 +14,7 @@
 
 namespace qpx::detail {
 struct PluginAxisRow {std::uint64_t index=0;std::string id,name;};
+struct PluginMatrixLink {std::uint64_t index=0;std::string region,instance;};
 struct PluginMatrixMetadata {
     std::uint64_t features=0,observations=0;
     ExpressionValueDomain domain=ExpressionValueDomain::Counts;
@@ -75,6 +76,8 @@ public:
     std::vector<PluginAxisRow> features(std::uint64_t first,std::uint64_t count,
         const std::atomic<bool>* cancelled=nullptr);
     std::vector<PluginAxisRow> observations(std::uint64_t first,std::uint64_t count,
+        const std::atomic<bool>* cancelled=nullptr);
+    std::vector<PluginMatrixLink> observation_links(std::uint64_t first,std::uint64_t count,
         const std::atomic<bool>* cancelled=nullptr);
     std::string spatial_frame(const std::atomic<bool>* cancelled);
     std::vector<Point> spatial_positions(std::uint64_t first,std::uint64_t count,

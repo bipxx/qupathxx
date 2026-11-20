@@ -1,6 +1,7 @@
 // Direct C ABI plus independent native trust-boundary checks. The real parsers
 // run in their DLLs; literal expected arrays are authored by the fixture control.
 #include "qupathxx/format_plugin.h"
+#include "qupathxx/matrix_link_plugin.h"
 #include "qupathxx/format_plugins.hpp"
 #include "qupathxx/workflow.hpp"
 #include "../format_plugin_runtime.hpp"
@@ -158,7 +159,33 @@ void host(const std::string& which,const fs::path& manifest,const fs::path& fixt
     }
     std::cout<<"Native host case "<<which<<" passed\n";
 }
-int dispatch(int argc,char** argv){try{if(argc==5&&std::string(argv[1])=="--abi")abi(fs::u8path(argv[2]),fs::u8path(argv[3]),fs::u8path(argv[4]));else if(argc==5&&std::string(argv[1])=="--host-case")host(argv[2],fs::u8path(argv[3]),fs::u8path(argv[4]));else throw std::invalid_argument("Usage: --abi MATRIX_DLL POINT_DLL FIXTURES | --host-case CASE MANIFEST FIXTURES");return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+void observation_links(const std::string& manifest,const std::string& source,bool selected){
+    using namespace qpx;
+    configure_format_plugins(manifest);
+    Json options={{"matrix","X"},{"observation_ids","obs/_index"},{"feature_ids","var/_index"},
+                  {"domain","counts"},{"value_domain","raw-counts"}};
+    if(selected)options["spatialdata_links"]=true;
+    DirectoryStoreLimits inventory;inventory.inventory_bytes=2u*1024*1024;
+    const auto session=detail::MatrixPluginSession::open_store("org.qupathxx.anndata-zarr",source,"zarr.json",
+        options.dump(),16u*1024*1024,inventory,{},32u*1024*1024);
+    const auto count=session->metadata().observations;
+    std::atomic<bool> cancel{true};
+    refuses<WorkflowCancelled>([&]{session->observation_links(0,1,&cancel);});
+    refuses<std::invalid_argument>([&]{session->observation_links(0,QPX_MATRIX_LINK_PAGE_V1+1);});
+    Json result=Json::array();
+    for(std::uint64_t first=0;first<count;first+=2){
+        const auto rows=session->observation_links(first,2);
+        const auto axis=session->observations(first,2);
+        check(rows.size()==axis.size(),"Link page differs from observation axis");
+        for(std::size_t i=0;i<rows.size();++i){
+            check(rows[i].index==axis[i].index,"Link index differs from observation axis");
+            result.push_back({{"observation",axis[i].id},{"region",rows[i].region},{"instance",rows[i].instance}});
+        }
+    }
+    check(session->observation_links(count,2).empty(),"Terminal link page must be empty");
+    std::cout<<result.dump()<<'\n';
+}
+int dispatch(int argc,char** argv){try{if(argc==5&&std::string(argv[1])=="--abi")abi(fs::u8path(argv[2]),fs::u8path(argv[3]),fs::u8path(argv[4]));else if(argc==5&&std::string(argv[1])=="--host-case")host(argv[2],fs::u8path(argv[3]),fs::u8path(argv[4]));else if(argc==5&&std::string(argv[1])=="--observation-links")observation_links(argv[2],argv[3],std::string(argv[4])=="linked");else throw std::invalid_argument("Usage: --abi MATRIX_DLL POINT_DLL FIXTURES | --host-case CASE MANIFEST FIXTURES | --observation-links MANIFEST STORE linked|ordinary");return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
 }
 #ifdef _WIN32
 int wmain(int argc,wchar_t** argv){std::vector<std::string> owned;std::vector<char*> utf8;for(int i=0;i<argc;++i){const int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,argv[i],-1,nullptr,0,nullptr,nullptr);if(n<=0)return 2;std::string s(static_cast<std::size_t>(n),'\0');if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,argv[i],-1,s.data(),n,nullptr,nullptr))return 2;s.pop_back();owned.push_back(std::move(s));}for(auto& s:owned)utf8.push_back(s.data());return dispatch(argc,utf8.data());}

@@ -20,9 +20,9 @@ and all 22 selected fluorescence and spatial-omics contracts are complete.
   producer encoding, preserve matrix values and row order, and refuse duplicate,
   missing or wrong-region associations before saving. A paired Zarr 3 producer
   fixture now verifies exact UInt64 IDs and counts, including a shared ID
-  across two regions. Native polygon import, saved provenance and Zarr 3
-  matrix decoding pass. Typed region/instance decoding, association and project
-  replay remain open.
+  across two regions. Native polygon import, saved provenance, Zarr 3 matrix
+  decoding and typed region/instance reads pass. Native association and
+  saved-project replay remain open.
   [Active delivery card](current-task.md#in-progress---attach-spatialdata-expression-rows-to-saved-polygons)
 
 **Latest delivery.** SpatialData Shapes reader 1.2.0 registers polygon regions

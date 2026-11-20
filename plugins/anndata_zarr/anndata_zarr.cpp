@@ -3,6 +3,9 @@
 #include "format_plugin_profile.hpp"
 #include <chrono>
 #include <mutex>
+#ifdef QPX_ANNDATA_ZARR3
+#include <qupathxx/matrix_link_plugin.h>
+#endif
 
 static_assert(ZLIB_VERNUM == 0x1320, "Use the admitted paired zlib1.3.2 headers");
 #ifndef Z_PREFIX
@@ -47,6 +50,7 @@ bool child(std::string_view path, std::string_view parent) {
 struct Options {
   std::string matrix, observations, features, names, value_domain;
   std::uint32_t value_type = 0;
+  bool spatialdata_links = false;
 };
 Options options(qpx_reader_string_v1 input, qpx_reader_cancel_v1 cancel) {
   require(input.data && input.size && input.size <= 8192, "AnnData Zarr requires explicit bounded interpretation JSON");
@@ -54,7 +58,11 @@ Options options(qpx_reader_string_v1 input, qpx_reader_cancel_v1 cancel) {
     Arena arena(64u * 1024);
     json::Tree tree({input.data, std::size_t(input.size)}, &arena.memory, cancel, 8, 16, 2);
     const auto &root = tree.root();
-    tree.keys(root, {"matrix", "observation_ids", "feature_ids", "feature_names", "domain", "value_domain"});
+    tree.keys(root, {"matrix", "observation_ids", "feature_ids", "feature_names", "domain", "value_domain"
+#ifdef QPX_ANNDATA_ZARR3
+                     , "spatialdata_links"
+#endif
+    });
     Options result;
     result.matrix = json::string(tree.get(root, "matrix"));
     result.observations = json::string(tree.get(root, "observation_ids"));
@@ -64,6 +72,12 @@ Options options(qpx_reader_string_v1 input, qpx_reader_cancel_v1 cancel) {
       result.names = json::string(*names);
       require(!result.names.empty(), "AnnData feature_names must explicitly select a column");
     }
+#ifdef QPX_ANNDATA_ZARR3
+    if (const auto *links = tree.find(root, "spatialdata_links")) {
+      require(links->kind == json::Kind::Boolean && links->raw == "true", "Set spatialdata_links to true to select linked rows");
+      result.spatialdata_links = true;
+    }
+#endif
     for (const auto *value : {&result.matrix, &result.observations, &result.features, &result.names, &result.value_domain}) utf8(*value, cancel);
     require(result.matrix == "X" || child(result.matrix, "layers/"), "AnnData matrix must explicitly select X or layers/NAME");
     require(child(result.observations, "obs/") && child(result.features, "var/") &&
@@ -112,7 +126,8 @@ void encoding(zarr::Store &store, const std::string &prefix, std::string_view ty
       });
 }
 void dataframe(zarr::Store &store, const std::string &name, const std::string &selected,
-               const std::string &display, qpx_reader_cancel_v1 cancel) {
+               const std::string &display, qpx_reader_cancel_v1 cancel,
+               const std::array<std::string, 2> *required_columns = nullptr) {
   group(store, name, cancel);
   store.attributes(name, cancel, [&](const json::Tree &tree, const json::Node &root) {
     valid(json::string(tree.get(root, "encoding-type")) == "dataframe" &&
@@ -121,6 +136,7 @@ void dataframe(zarr::Store &store, const std::string &name, const std::string &s
     valid(child(name + "/" + std::string(index), name + "/") && selected == name + "/" + std::string(index),
           "Explicit catalog path differs from encoded dataframe index");
     bool named = display.empty() || display == selected;
+    std::array<bool, 2> found{};
     const auto &columns = tree.array(tree.get(root, "column-order"));
     for (std::size_t position = 0; position < columns.size(); ++position) {
       poll(cancel); const auto column = json::string(tree.nodes[columns[position]]);
@@ -128,19 +144,32 @@ void dataframe(zarr::Store &store, const std::string &name, const std::string &s
       for (std::size_t earlier = 0; earlier < position; ++earlier)
         valid(column != json::string(tree.nodes[columns[earlier]]), "Duplicate dataframe column-order key");
       if (!display.empty() && display == name + "/" + std::string(column)) named = true;
+      if (required_columns)
+        for (std::size_t i = 0; i < found.size(); ++i) found[i] |= column == (*required_columns)[i];
     }
     valid(named, "Explicit display-name column is absent from dataframe column-order");
+    valid(!required_columns || (found[0] && found[1]), "SpatialData linked columns are absent from obs column-order");
     return 0;
   });
 }
 
 using Entry = qpx_matrix_sparse_entry_v1;
 static_assert(sizeof(Entry) == 16, "Sparse index reservation differs");
+#ifdef QPX_ANNDATA_ZARR3
+constexpr std::size_t max_regions = 4096;
+struct LinkColumns {
+  std::vector<std::string> regions;
+  std::unique_ptr<zarr::Array> codes, instances;
+};
+#endif
 struct Data {
   zarr::Store store;
   Options selected;
   std::unique_ptr<zarr::Array> dense, data, indices, indptr, features, observations, names;
   std::unique_ptr<Entry[]> sparse;
+#ifdef QPX_ANNDATA_ZARR3
+  std::unique_ptr<LinkColumns> links;
+#endif
   std::uint64_t feature_count = 0, observation_count = 0, sparse_count = 0;
   std::timed_mutex mutex;
 
@@ -148,13 +177,22 @@ struct Data {
        Options chosen, qpx_reader_cancel_v1 cancel, bool v3)
       : store(path, file_bytes, cancel, v3), selected(std::move(chosen)) {
     group(store, "", cancel); encoding(store, "", "anndata", "0.1.0", cancel);
-    dataframe(store, "obs", selected.observations, "", cancel);
+#ifdef QPX_ANNDATA_ZARR3
+    if (selected.spatialdata_links) read_links(cancel);
+    else
+#endif
+      dataframe(store, "obs", selected.observations, "", cancel);
     dataframe(store, "var", selected.features, selected.names, cancel);
     observations = string_array(selected.observations, cancel);
     features = string_array(selected.features, cancel);
     observation_count = observations->shape[0]; feature_count = features->shape[0];
     valid(feature_count && observation_count && feature_count <= maximum_axis && observation_count <= maximum_axis,
           "AnnData matrix exceeds selected axis limits");
+#ifdef QPX_ANNDATA_ZARR3
+    if (links)
+      valid(links->codes->shape[0] == observation_count && links->instances->shape[0] == observation_count,
+            "SpatialData linked column lengths differ from the observation axis");
+#endif
     if (!selected.names.empty()) {
       names = string_array(selected.names, cancel);
       valid(names->shape[0] == feature_count, "Display-name column differs from feature catalog");
@@ -248,6 +286,82 @@ struct Data {
     auto result = std::make_unique<zarr::Array>(store, path, cancel);
     valid(result->kind != zarr::Kind::Utf8 && result->rank == 1, "Sparse storage requires numeric vectors"); return result;
   }
+#ifdef QPX_ANNDATA_ZARR3
+  void read_links(qpx_reader_cancel_v1 cancel) {
+    require(store.version3, "SpatialData linked rows require table 0.2 in Zarr3");
+    std::array<std::string, 2> columns;
+    std::vector<std::string> declared;
+    bool single_region = false;
+    store.attributes("", cancel, [&](const json::Tree &tree, const json::Node &root) {
+      valid(json::string(tree.get(root, "spatialdata-encoding-type")) == "ngff:regions_table" &&
+                json::string(tree.get(root, "version")) == "0.2", "Requires SpatialData linked table 0.2");
+      columns = {std::string(json::string(tree.get(root, "region_key"))),
+                 std::string(json::string(tree.get(root, "instance_key")))};
+      valid(child("obs/" + columns[0], "obs/") && child("obs/" + columns[1], "obs/") && columns[0] != columns[1],
+            "SpatialData table needs distinct bounded region and instance columns");
+      const auto &regions = tree.get(root, "region");
+      const auto add = [&](const json::Node &node) {
+        const auto name = json::string(node);
+        valid(!name.empty() && name.size() <= QPX_MATRIX_LINK_REGION_BYTES_V1, "SpatialData region name exceeds bounds");
+        declared.emplace_back(name);
+      };
+      single_region = regions.kind == json::Kind::String;
+      if (single_region) add(regions);
+      else {
+        const auto &names = tree.array(regions);
+        valid(!names.empty() && names.size() <= max_regions, "SpatialData declared region count exceeds bounds");
+        for (const auto i : names) { poll(cancel); add(tree.nodes[i]); }
+      }
+      return 0;
+    });
+    const std::string mirror = "uns/spatialdata_attrs";
+    group(store, "uns", cancel);
+    encoding(store, "uns", "dict", "0.1.0", cancel);
+    group(store, mirror, cancel);
+    encoding(store, mirror, "dict", "0.1.0", cancel);
+    const auto verify_mirror = [&](const std::string &key, const auto &expected, bool scalar) {
+      const auto path = mirror + "/" + key;
+      encoding(store, path, scalar ? "string" : "string-array", "0.2.0", cancel);
+      zarr::Array copy(store, path, cancel, scalar);
+      valid(copy.kind == zarr::Kind::Utf8 && copy.rank == (scalar ? 0 : 1) && copy.shape[0] == expected.size(),
+            "SpatialData table declares different linked keys or regions in uns");
+      copy.strings(0, expected.size(), QPX_MATRIX_LINK_REGION_BYTES_V1, false,
+          [&](std::size_t i, std::string_view name) {
+            valid(name == expected[i], "SpatialData table declares different linked keys or regions in uns");
+          }, cancel);
+    };
+    verify_mirror("region_key", std::array<std::string_view, 1>{columns[0]}, true);
+    verify_mirror("instance_key", std::array<std::string_view, 1>{columns[1]}, true);
+    verify_mirror("region", declared, single_region);
+    std::sort(declared.begin(), declared.end());
+    valid(std::adjacent_find(declared.begin(), declared.end()) == declared.end(), "Duplicate SpatialData declared region");
+    dataframe(store, "obs", selected.observations, "", cancel, &columns);
+    const auto region = "obs/" + columns[0], instance = "obs/" + columns[1];
+    group(store, region, cancel);
+    encoding(store, region, "categorical", "0.2.0", cancel);
+    encoding(store, region + "/codes", "array", "0.2.0", cancel);
+    encoding(store, instance, "array", "0.2.0", cancel);
+    links = std::make_unique<LinkColumns>();
+    links->codes = std::make_unique<zarr::Array>(store, region + "/codes", cancel);
+    links->instances = std::make_unique<zarr::Array>(store, instance, cancel);
+    for (const auto* row : {links->codes.get(), links->instances.get()})
+      valid(row->rank == 1 && (row->kind == zarr::Kind::Signed || row->kind == zarr::Kind::Unsigned),
+            "SpatialData link columns require one-dimensional integer arrays");
+    auto categories = string_array(region + "/categories", cancel);
+    valid(categories->shape[0] && categories->shape[0] <= declared.size(), "SpatialData region category count exceeds declarations");
+    links->regions.reserve(std::size_t(categories->shape[0]));
+    std::vector<bool> seen(declared.size());
+    categories->strings(0, std::size_t(categories->shape[0]), QPX_MATRIX_LINK_REGION_BYTES_V1, false,
+        [&](std::size_t, std::string_view name) {
+          const auto at = std::lower_bound(declared.begin(), declared.end(), name);
+          valid(at != declared.end() && *at == name, "SpatialData category names an undeclared region");
+          const auto index = std::size_t(at - declared.begin());
+          valid(!seen[index], "Duplicate SpatialData categorical region");
+          seen[index] = true;
+          links->regions.emplace_back(name);
+        }, cancel);
+  }
+#endif
   void clear_strings() { features->clear_cache(); observations->clear_cache(); if (names) names->clear_cache(); }
   void clear_numbers() {
     if (dense) dense->clear_cache();
@@ -438,6 +552,51 @@ qpx_reader_status_v1 QPX_FORMAT_CALL sparse_values(void *value, const qpx_matrix
     poll(cancel); output->written = count; return QPX_READER_OK;
   });
 }
+#ifdef QPX_ANNDATA_ZARR3
+qpx_reader_status_v1 QPX_FORMAT_CALL link_page(void *value, const qpx_matrix_values_request_v1 *request,
+    qpx_matrix_link_buffer_v1 *output, qpx_reader_cancel_v1 cancel, qpx_reader_text_v1 *error) noexcept {
+  return boundary(error, [&]() -> qpx_reader_status_v1 {
+    auto &data = handle(value); auto guard = lock(data, cancel);
+    require(output && output->struct_size >= sizeof(*output), "AnnData link output structure is invalid");
+    output->written = 0; output->text.size = 0;
+    require(request && request->struct_size >= sizeof(*request) && !request->reserved && !output->reserved &&
+                (!output->capacity || output->rows) && (!output->text.capacity || output->text.data),
+            "AnnData link page request or buffer is invalid");
+    if (!data.links) fail("SpatialData linked rows must be explicitly selected at open", QPX_READER_UNSUPPORTED);
+    const auto count = page(request->first, request->count, data.observation_count, QPX_MATRIX_LINK_PAGE_V1);
+    data.clear_strings(); data.clear_numbers();
+    auto &links = *data.links;
+    struct Clear {
+      LinkColumns &links;
+      ~Clear() { links.codes->clear_cache(); links.instances->clear_cache(); }
+    } clear{links};
+    std::array<qpx_matrix_link_v1, QPX_MATRIX_LINK_PAGE_V1> rows{};
+    std::array<std::string_view, QPX_MATRIX_LINK_PAGE_V1> names{};
+    std::uint64_t bytes = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+      poll(cancel);
+      const auto index = request->first + i;
+      const auto code = zarr::index(links.codes->number(index, cancel));
+      valid(code < links.regions.size(), "SpatialData categorical region code is outside its categories");
+      const auto instance = links.instances->number(index, cancel);
+      const auto type = instance.kind == zarr::Kind::Unsigned ? QPX_MATRIX_LINK_UNSIGNED_V1 : QPX_MATRIX_LINK_SIGNED_V1;
+      const auto bits = instance.kind == zarr::Kind::Unsigned ? instance.u : std::uint64_t(instance.i);
+      names[i] = links.regions[std::size_t(code)];
+      rows[i] = {index, bytes, names[i].size(), bits, type, 0};
+      bytes += names[i].size();
+    }
+    poll(cancel);
+    output->written = count; output->text.size = bytes;
+    if (output->capacity < count || output->text.capacity < bytes)
+      return too_small(error, "AnnData link host buffers are too small");
+    for (std::size_t i = 0; i < count; ++i) {
+      output->rows[i] = rows[i];
+      std::memcpy(output->text.data + rows[i].region_offset, names[i].data(), names[i].size());
+    }
+    return QPX_READER_OK;
+  });
+}
+#endif
 } // namespace
 
 extern "C" QPX_MATRIX_SPARSE_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
@@ -452,3 +611,14 @@ qpx_matrix_format_entry_v4(std::uint32_t requested, qpx_matrix_format_api_v4 *ou
     return QPX_READER_OK;
   });
 }
+#ifdef QPX_ANNDATA_ZARR3
+extern "C" __declspec(dllexport) qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_matrix_link_entry_v1(std::uint32_t requested, qpx_matrix_link_api_v1 *output, qpx_reader_text_v1 *error) {
+  return boundary(error, [&]() -> qpx_reader_status_v1 {
+    require(requested == QPX_MATRIX_LINK_ABI_V1 && output && output->struct_size >= sizeof(*output),
+            "AnnData Zarr link extension ABI is unsupported");
+    *output = {sizeof(*output), QPX_MATRIX_LINK_ABI_V1, link_page};
+    return QPX_READER_OK;
+  });
+}
+#endif
