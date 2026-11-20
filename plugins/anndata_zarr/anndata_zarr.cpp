@@ -16,7 +16,11 @@ using namespace qpx_binary;
 namespace zarr = qpx_zarr;
 namespace json = qpx_native_json;
 constexpr std::string_view provider_id = "org.qupathxx.anndata-zarr";
+#ifdef QPX_ANNDATA_ZARR3
+constexpr std::string_view contract = "anndata-zarr-typed/2";
+#else
 constexpr std::string_view contract = "anndata-zarr2-typed/1";
+#endif
 constexpr std::uint64_t maximum_file = UINT64_C(16) * 1024 * 1024 * 1024;
 constexpr std::uint64_t maximum_axis = 1000000;
 constexpr std::uint64_t maximum_logical = 100000000;
@@ -26,7 +30,9 @@ constexpr std::size_t maximum_work = 256u * zarr::mib;
 // for selected consolidated agreement; or at most
 // three1MiB caches, a replacement1MiB chunk,1MiB+64KiB encoded input,512KiB
 // explicitly bounded zlib allocations or at most ~3MiB single-threaded Blosc
-// scratch, paths/scalars/sort stack. Before axis
+// scratch, paths/scalars/sort stack. A Zarr3 shard lookup instead uses at most
+// two copies of the1MiB encoded index and two1MiB range tables, freed before
+// decoding the selected chunk with a fixed256KiB Zstandard context. Before axis
 // calls numeric caches are released; before value calls string caches release.
 // Text is measured first and then written directly to host buffers; no hidden
 // full catalog/name page or full dense matrix is retained by this module.
@@ -79,16 +85,25 @@ Options options(qpx_reader_string_v1 input, qpx_reader_cancel_v1 cancel) {
 }
 
 void group(zarr::Store &store, const std::string &prefix, qpx_reader_cancel_v1 cancel) {
-  store.metadata(prefix.empty() ? ".zgroup" : prefix + "/.zgroup", cancel,
+  store.metadata(store.member(prefix, ".zgroup"), cancel,
       [&](const json::Tree &tree, const json::Node &root) {
-        tree.keys(root, {"zarr_format"});
-        valid(json::integer(tree.get(root, "zarr_format")) == 2, "Requires a Zarr2 group");
+        if (store.version3) {
+          tree.keys(root, {"zarr_format", "node_type", "attributes", "consolidated_metadata"});
+          valid(json::integer(tree.get(root, "zarr_format")) == 3 &&
+                    json::string(tree.get(root, "node_type")) == "group", "Requires a Zarr3 group");
+          const auto *consolidated = tree.find(root, "consolidated_metadata");
+          valid(!consolidated || consolidated->kind == json::Kind::Null,
+                "Select a physical Zarr3 group without inline consolidated metadata");
+        } else {
+          tree.keys(root, {"zarr_format"});
+          valid(json::integer(tree.get(root, "zarr_format")) == 2, "Requires a Zarr2 group");
+        }
         return 0;
       });
 }
 void encoding(zarr::Store &store, const std::string &prefix, std::string_view type,
               std::string_view version, qpx_reader_cancel_v1 cancel) {
-  store.metadata(prefix.empty() ? ".zattrs" : prefix + "/.zattrs", cancel,
+  store.attributes(prefix, cancel,
       [&](const json::Tree &tree, const json::Node &root) {
         valid(json::string(tree.get(root, "encoding-type")) == type &&
                   json::string(tree.get(root, "encoding-version")) == version,
@@ -99,7 +114,7 @@ void encoding(zarr::Store &store, const std::string &prefix, std::string_view ty
 void dataframe(zarr::Store &store, const std::string &name, const std::string &selected,
                const std::string &display, qpx_reader_cancel_v1 cancel) {
   group(store, name, cancel);
-  store.metadata(name + "/.zattrs", cancel, [&](const json::Tree &tree, const json::Node &root) {
+  store.attributes(name, cancel, [&](const json::Tree &tree, const json::Node &root) {
     valid(json::string(tree.get(root, "encoding-type")) == "dataframe" &&
               json::string(tree.get(root, "encoding-version")) == "0.2.0", "Requires dataframe0.2.0 catalog");
     const auto index = json::string(tree.get(root, "_index"));
@@ -130,8 +145,8 @@ struct Data {
   std::timed_mutex mutex;
 
   Data(const std::filesystem::path &path, std::uint64_t file_bytes, std::size_t work,
-       Options chosen, qpx_reader_cancel_v1 cancel)
-      : store(path, file_bytes, cancel), selected(std::move(chosen)) {
+       Options chosen, qpx_reader_cancel_v1 cancel, bool v3)
+      : store(path, file_bytes, cancel, v3), selected(std::move(chosen)) {
     group(store, "", cancel); encoding(store, "", "anndata", "0.1.0", cancel);
     dataframe(store, "obs", selected.observations, "", cancel);
     dataframe(store, "var", selected.features, selected.names, cancel);
@@ -147,7 +162,7 @@ struct Data {
     if (selected.matrix != "X") { group(store, "layers", cancel); encoding(store, "layers", "dict", "0.1.0", cancel); }
     std::string kind;
     std::array<std::uint64_t, 2> shape{};
-    store.metadata(selected.matrix + "/.zattrs", cancel, [&](const json::Tree &tree, const json::Node &root) {
+    store.attributes(selected.matrix, cancel, [&](const json::Tree &tree, const json::Node &root) {
       kind = json::string(tree.get(root, "encoding-type"));
       const auto version = json::string(tree.get(root, "encoding-version"));
       if (kind == "array") valid(version == "0.2.0", "Requires dense array0.2.0");
@@ -223,7 +238,13 @@ struct Data {
   std::unique_ptr<zarr::Array> numeric_vector(const std::string &path, qpx_reader_cancel_v1 cancel) {
     // AnnData's sparse writer creates these internal vector arrays directly;
     // their standalone encoding attrs are optional, unlike X and catalogs.
-    if (store.exists(path + "/.zattrs", cancel)) encoding(store, path, "array", "0.2.0", cancel);
+    if (store.version3 || store.exists(path + "/.zattrs", cancel))
+      store.attributes(path, cancel, [&](const json::Tree &tree, const json::Node &root) {
+        if (!store.version3 || tree.find(root, "encoding-type") || tree.find(root, "encoding-version"))
+          valid(json::string(tree.get(root, "encoding-type")) == "array" &&
+                    json::string(tree.get(root, "encoding-version")) == "0.2.0", "Unsupported numeric vector encoding");
+        return 0;
+      });
     auto result = std::make_unique<zarr::Array>(store, path, cancel);
     valid(result->kind != zarr::Kind::Utf8 && result->rank == 1, "Sparse storage requires numeric vectors"); return result;
   }
@@ -278,15 +299,20 @@ qpx_reader_status_v1 QPX_FORMAT_CALL open(const qpx_matrix_open_v3 *request, voi
                 request->total_bytes && request->total_bytes <= maximum_file,
             "AnnData store work/file/total limits exceed admitted bounds");
     require(request->path.data && request->path.size && request->path.size <= 4096 &&
-                request->primary_key.data && request->primary_key.size == 7,
+                request->primary_key.data && (request->primary_key.size == 7 || request->primary_key.size == 9),
             "AnnData store path/primary metadata key is absent or too long");
     const std::string_view path(request->path.data, std::size_t(request->path.size));
     const std::string_view primary(request->primary_key.data, std::size_t(request->primary_key.size));
-    require(primary == ".zattrs", "AnnData primary metadata must explicitly select .zattrs");
+#ifdef QPX_ANNDATA_ZARR3
+    const bool version3 = primary == "zarr.json";
+#else
+    const bool version3 = false;
+#endif
+    require(primary == ".zattrs" || version3, "AnnData primary metadata must explicitly select a supported Zarr metadata key");
     utf8(path, request->cancel);
     auto selected = options(request->options, request->cancel);
     auto result = std::make_unique<Data>(std::filesystem::u8path(path), std::min(request->file_bytes, request->total_bytes),
-                                        std::size_t(request->work_bytes), std::move(selected), request->cancel);
+                                        std::size_t(request->work_bytes), std::move(selected), request->cancel, version3);
     poll(request->cancel); *output = result.release(); return QPX_READER_OK;
   });
 }

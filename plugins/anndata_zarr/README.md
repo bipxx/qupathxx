@@ -1,6 +1,6 @@
 # Native AnnData Zarr matrix provider
 
-Optional `org.qupathxx.anndata-zarr`, contract `anndata-zarr2-typed/1`, uses the
+Optional `org.qupathxx.anndata-zarr` uses the
 separately negotiated matrix ABI4 directory-store boundary. No Python/Java
 runtime, conversion process, application object or result publisher crosses
 the module interface. The native host owns full-store identity/currentness,
@@ -45,9 +45,29 @@ and spelling are retained. Unselected consolidated entries are not interpreted.
 The provider accepts raw, zlib, gzip and Blosc 1 with LZ4 or BloscLZ. This
 includes the default LZ4 output of the pinned AnnData/Zarr 2 writer. Blosc
 decodes one bounded, validated frame in memory on one thread. The zlib
-allocator caps its own allocations at 512 KiB. Zstd, Zarr 3, fixed-Unicode
-arrays, categorical ID columns and arbitrary object decoders remain outside
-this profile.
+allocator caps its own allocations at 512 KiB. The Zarr 2 contract is
+`anndata-zarr2-typed/1`. Fixed-Unicode arrays, categorical ID columns and
+arbitrary object decoders remain outside this profile.
+
+## Optional Zarr 3 build
+
+Supply `QUPATHXX_ANNDATA_ZARR_ZSTD_ARCHIVE` with the source-locked Zstandard
+1.5.7 archive to build provider 1.3.0 with contract `anndata-zarr-typed/2`.
+Pass `zarr.json` as the primary key and select the physical table directory.
+The same matrix and axis options apply. The old `.zattrs` route remains
+available. Building without the archive keeps the Zarr 2-only product.
+
+The Zarr 3 profile reads regular chunks with default chunk keys, a numeric
+bytes or VLenUTF8 serializer, and optional Zstandard. Indexed shards use a
+bytes index, with optional CRC32C, at either end. The reader holds one lease
+for the index and selected range, checks ranges and overlap, and reads at
+most 1 MiB of decoded data per inner chunk. Variable-length compressed
+strings need a frame content size. Storage transformers, inline consolidated
+metadata, and other codec chains are outside this profile. The existing
+positions-based matrix import uses the AnnData indices. SpatialData region
+and instance links require project-side association and are tracked in the
+[current delivery card](../../docs/current-task.md#in-progress---attach-spatialdata-expression-rows-to-saved-polygons).
+[Zarr sharding specification](https://zarr-specs.readthedocs.io/en/latest/v3/codecs/sharding-indexed/index.html)
 
 Dense values are read in bounded pages and never retained as a whole matrix.
 CSR/CSC import builds a sparse coordinate index of exactly16 bytes per stored

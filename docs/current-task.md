@@ -196,15 +196,28 @@ The fixture repeats an ID across regions and records the expected native IDs
 in table order. The first persistence check used the wrong SQLite column;
 querying `object_id` within image 1 passed. No native rebuild was needed.
 
-The current AnnData Zarr provider refused the producer's `zarr.json` primary
-key without publishing a matrix. The producer uses indexed shards with CRC32C
-indexes, Zstandard, numeric bytes and variable-length UTF-8. Next, add bounded
-reads for those arrays, reusing the validated shard index, then carry exact
-region and instance keys through the native project association. Verify the
-saved links and refusal controls before admitting the profile.
+The frozen Zarr 2 reader refused the producer's `zarr.json` primary key.
+Optional AnnData reader 1.3.0 now indexes the producer's Zarr 3 matrix through
+ABI4 on the unchanged Python-disabled Windows host. All 12 CLI replay commands
+passed. Independent QMX reads matched the observation and feature order and
+exact UInt64 values for dense, multi-chunk shard, CSR and CSC inputs. Corrupt
+indexes and Zstandard payloads refused without publication. Three retained
+Zarr 2 datasets matched the frozen provider. The first replay exposed a generic
+diagnostic for invalid shard indexes. The fixed reader reports the failed
+range/CRC32C check. The Zarr 2 replay then needed the nested fixture manifest
+key. Only the optional reader and its codec target built.
+
+The local module SHA-256 is
+`3cb4cf5d28549a085d2fcf7e21bf0e0bbb2b5224f3215f75c06645c051ec6124`.
+The linked Zstandard 1.5.7 archive is pinned in the provider's source lock.
+Next, decode typed `obs/region` and `obs/instance` values and persist their
+exact associations with the saved polygons. The current replay uses explicit
+test coordinates to exercise decoding. Verify saved links and refusal controls
+before admitting the linked table workflow.
 
 [Paired fixture and expected links](../build/geo-shapes-producer/linked-fixture-03/expected.json) ·
-[Current provider refusal](../build/geo-shapes-producer/linked-fixture-01/matrix-baseline.log)
+[Frozen provider refusal](../build/geo-shapes-producer/linked-fixture-01/matrix-baseline.log) ·
+[Zarr 3 matrix replay](../build/geo-shapes-producer/anndata-zarr3-replay-04/producer-default.log)
 
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 

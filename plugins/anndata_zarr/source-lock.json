@@ -110,6 +110,19 @@
     "integral_fills": "In-range JSON integer/null tokens only",
     "consolidated_metadata": "Optional .zmetadata consolidatedformat1; selected physical members must agree, exact numbertokens, bounded second1MiB input/4MiB arena, depth18; no unselected member interpretation"
   },
+  "optional_zarr3_profile": {
+    "provider_version": "1.3.0",
+    "contract": "anndata-zarr-typed/2",
+    "container": "Physical Zarr 3 table group; primary zarr.json; no inline consolidated metadata",
+    "codecs": "Regular numeric bytes or VLenUTF8; optional Zstandard; optional indexed shards with bounded bytes/CRC32C index",
+    "zstd": {
+      "version": "1.5.7",
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/facebook/zstd/releases/tag/v1.5.7",
+      "source_archive_sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3",
+      "source_build": "plugins/ngff05/Zstd.cmake"
+    }
+  },
   "qualification": "Source profile only; native module/compiler/material/workflow/deployment receipts retain their own exact identities",
   "additional_inspected_reference": {
     "url": "https://raw.githubusercontent.com/scverse/anndata/b796d59fea77f5e068d4c0ed8bb9d3f7c5316c19/src/anndata/_io/specs/methods.py",

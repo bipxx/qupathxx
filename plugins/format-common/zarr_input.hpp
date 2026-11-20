@@ -16,8 +16,12 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#ifdef QPX_ANNDATA_ZARR3
+#include "../ngff05/shard_index.hpp"
+#include "../ngff05/zstd_chunk.hpp"
+#endif
 
-// Module-private, bounded local Zarr2 array decoding. The native host owns the
+// Module-private, bounded local Zarr array decoding. The native host owns the
 // complete store inventory/content identity and checks it around every call.
 // This reader never publishes files, changes inputs or deserializes objects.
 namespace qpx_zarr {
@@ -111,8 +115,9 @@ class Store {
           "Store ancestors must be existing ordinary directories");
   }
 public:
-  Store(const fs::path &root, std::uint64_t file_limit, qpx_reader_cancel_v1 cancel)
-      : root_(root), file_limit_(file_limit) {
+  const bool version3;
+  Store(const fs::path &root, std::uint64_t file_limit, qpx_reader_cancel_v1 cancel, bool v3 = false)
+      : root_(root), file_limit_(file_limit), version3(v3) {
     require(root.is_absolute() && root.lexically_normal() == root &&
                 root.u8string().size() <= 4096,
             "Zarr store path must be absolute and lexically normalized");
@@ -153,8 +158,7 @@ public:
           "Zarr selected member must be an ordinary file");
     return true;
   }
-  Buffer read(std::string_view relative, std::size_t allowance,
-              qpx_reader_cancel_v1 cancel) const {
+  template<class F> auto read_file(std::string_view relative, qpx_reader_cancel_v1 cancel, F &&action) const {
     poll(cancel);
     const auto full = path(relative, cancel);
     for (auto parent = full.parent_path(); parent != root_;) {
@@ -178,30 +182,42 @@ public:
                                    int(final_root_.size()), TRUE) == CSTR_EQUAL,
           "Opened Zarr member is outside the selected directory");
     LARGE_INTEGER size{};
-    valid(GetFileSizeEx(file.value, &size) && size.QuadPart > 0 &&
-              std::uint64_t(size.QuadPart) <= file_limit_ &&
-              std::uint64_t(size.QuadPart) <= allowance,
-          "Zarr member exceeds selected file/decoded allowance");
-    Buffer result(std::size_t(size.QuadPart));
-    for (std::size_t at = 0; at < result.size;) {
-      poll(cancel);
-      const auto take = DWORD(std::min<std::size_t>(64u * 1024, result.size - at));
-      DWORD got = 0;
-      valid(ReadFile(file.value, result.data.get() + at, take, &got, nullptr) && got == take,
-            "Zarr member changed or became truncated during read");
-      at += got;
-    }
-    std::uint8_t extra = 0; DWORD got = 0;
-    valid(ReadFile(file.value, &extra, 1, &got, nullptr) && got == 0,
-          "Zarr member grew during read");
-    poll(cancel); return result;
+    valid(GetFileSizeEx(file.value, &size) && size.QuadPart > 0 && std::uint64_t(size.QuadPart) <= file_limit_,
+          "Zarr member exceeds selected file allowance");
+    const auto length = std::uint64_t(size.QuadPart);
+    auto read_range = [&](std::uint64_t offset, std::size_t bytes) {
+      valid(offset <= length && bytes <= length - offset, "Zarr byte range is outside its member");
+      LARGE_INTEGER start{}; start.QuadPart = LONGLONG(offset);
+      valid(SetFilePointerEx(file.value, start, nullptr, FILE_BEGIN), "Cannot seek within Zarr member");
+      Buffer result(bytes);
+      for (std::size_t at = 0; at < bytes;) {
+        poll(cancel);
+        const auto take = DWORD(std::min<std::size_t>(64u * 1024, bytes - at));
+        DWORD got = 0;
+        valid(ReadFile(file.value, result.data.get() + at, take, &got, nullptr) && got == take,
+              "Zarr member changed or became truncated during read");
+        at += got;
+      }
+      return result;
+    };
+    auto result = action(length, read_range);
+    LARGE_INTEGER after{};
+    valid(GetFileSizeEx(file.value, &after) && after.QuadPart == size.QuadPart, "Zarr member size changed during read");
+    poll(cancel);
+    return result;
+  }
+  Buffer read(std::string_view relative, std::size_t allowance, qpx_reader_cancel_v1 cancel) const {
+    return read_file(relative, cancel, [&](std::uint64_t length, const auto &read_range) {
+      valid(length <= allowance, "Zarr member exceeds selected decoded allowance");
+      return read_range(0, std::size_t(length));
+    });
   }
   template<class F> auto metadata(std::string_view relative, qpx_reader_cancel_v1 cancel,
                                   F &&action) const {
     const auto bytes = read(relative, metadata_limit, cancel);
     Arena arena(json_workspace);
     json::Tree tree(bytes.bytes().view(), &arena.memory, cancel, 4096, 8192, 16);
-    if (relative != ".zmetadata" && exists(".zmetadata", cancel)) {
+    if (!version3 && relative != ".zmetadata" && exists(".zmetadata", cancel)) {
       // Two bounded parse trees coexist only during this comparison. The
       // provider reserves12MiB fixed workspace before any sparse-index storage.
       // Never allow a stale consolidated view to disagree with selected member
@@ -219,6 +235,16 @@ public:
             "Selected consolidated metadata disagrees with physical member");
     }
     return action(tree, tree.root());
+  }
+  std::string member(const std::string &prefix, std::string_view v2_key) const {
+    return (prefix.empty() ? std::string{} : prefix + "/") + std::string(version3 ? "zarr.json" : v2_key);
+  }
+  template<class F> auto attributes(const std::string &prefix, qpx_reader_cancel_v1 cancel, F &&action) const {
+    return metadata(member(prefix, ".zattrs"), cancel, [&](const json::Tree &tree, const json::Node &root) {
+      const auto &attrs = version3 ? tree.get(root, "attributes") : root;
+      valid(attrs.kind == json::Kind::Object, "Zarr attributes must be an object");
+      return action(tree, attrs);
+    });
   }
 };
 
@@ -368,17 +394,233 @@ class Array {
   Number fill_;
   bool undefined_fill_ = false, fortran_ = false, big_ = false;
   std::size_t element_bytes_ = 0, chunk_elements_ = 0, decoded_bytes_ = 0;
-  void load(const std::array<std::uint64_t, 2> &coordinate, qpx_reader_cancel_v1 cancel) {
-    const auto relative = prefix_ + "/" + std::to_string(coordinate[0]) +
-        (rank == 2 ? separator_ + std::to_string(coordinate[1]) : std::string{});
-    if (cached_key_ == relative) return;
-    if (!store_.exists(relative, cancel)) {
-      valid(kind != Kind::Utf8 && !undefined_fill_, "Missing Zarr chunk has undefined fill");
-      cache_.clear(); cached_key_ = relative; return;
+  void dimensions(const json::Tree &tree, const json::Node &dims, const json::Node &block) {
+    const auto &extents = tree.array(dims), &edges = tree.array(block);
+    valid((extents.size() == 1 || extents.size() == 2) && edges.size() == extents.size(),
+          "Zarr array rank/chunk rank is unsupported");
+    rank = extents.size(); chunk_elements_ = 1;
+    for (std::size_t axis = 0; axis < rank; ++axis) {
+      shape[axis] = json::integer(tree.nodes[extents[axis]]);
+      chunks[axis] = json::integer(tree.nodes[edges[axis]]);
+      valid(shape[axis] <= INT64_MAX && chunks[axis] && chunks[axis] <= chunk_limit / chunk_elements_,
+            "Zarr dimensions/chunks exceed bounds");
+      chunk_elements_ *= std::size_t(chunks[axis]);
     }
-    auto next = decode_chunk(store_.read(relative, encoded_limit, cancel), codec_,
-                        kind == Kind::Utf8 ? chunk_limit : decoded_bytes_,
-                        kind == Kind::Utf8 ? 0 : decoded_bytes_, cancel);
+  }
+  void size_and_fill(const json::Node &fill) {
+    undefined_fill_ = fill.kind == json::Kind::Null;
+    fill_.kind = kind;
+    if (kind == Kind::Utf8) {
+      valid(rank == 1 && chunk_elements_ <= (chunk_limit - 4) / 4, "String index rank or chunk size exceeds bounds");
+      valid(undefined_fill_ || (fill.kind == json::Kind::Number && fill.raw == "0") ||
+                (fill.kind == json::Kind::String && fill.value.empty()), "Unsupported string-array fill metadata");
+    } else {
+      valid(chunk_elements_ <= chunk_limit / element_bytes_, "Decoded numeric chunk exceeds1MiB");
+      decoded_bytes_ = chunk_elements_ * element_bytes_;
+      if (!undefined_fill_) {
+        if (kind == Kind::Floating) {
+          fill_.f = json::real(fill);
+          if (element_bytes_ == 4) { fill_.f = float(fill_.f); valid(std::isfinite(fill_.f), "Float32 fill overflow"); }
+        } else {
+          fill_ = integer_fill(fill, kind);
+          if (kind == Kind::Unsigned && element_bytes_ < 8)
+            valid(fill_.u < (UINT64_C(1) << (8 * element_bytes_)), "Unsigned fill overflow");
+          if (kind == Kind::Signed && element_bytes_ < 8) {
+            const auto maximum = std::int64_t(UINT64_C(1) << (8 * element_bytes_ - 1));
+            valid(fill_.i >= -maximum && fill_.i < maximum, "Signed fill overflow");
+          }
+        }
+      }
+    }
+  }
+#ifdef QPX_ANNDATA_ZARR3
+  std::array<std::uint64_t, 2> chunks_per_shard_{1, 1};
+  std::size_t shard_entries_ = 0;
+  bool index_at_start_ = false, zstd_ = false, zstd_checksum_ = false;
+  qpx::detail::ShardIndexEncoding index_encoding_;
+
+  static std::string_view codec_name(const json::Tree &tree, const json::Node &codec) {
+    tree.keys(codec, {"name", "configuration"});
+    return json::string(tree.get(codec, "name"));
+  }
+  static bool endian(const json::Tree &tree, const json::Node &codec, bool required) {
+    const auto *settings = tree.find(codec, "configuration");
+    if (!required && !settings) return false;
+    valid(settings != nullptr, "Zarr bytes codec needs endian metadata");
+    tree.keys(*settings, {"endian"});
+    const auto *part = tree.find(*settings, "endian");
+    if (!required && !part) return false;
+    valid(part != nullptr, "Zarr bytes codec needs endian metadata");
+    const auto order = json::string(*part);
+    valid(order == "little" || order == "big", "Invalid Zarr bytes endian");
+    return order == "big";
+  }
+  static void empty_settings(const json::Tree &tree, const json::Node &codec) {
+    if (const auto *settings = tree.find(codec, "configuration")) tree.keys(*settings, {});
+  }
+  void decode_metadata3(const json::Tree &tree, const json::Node &root) {
+    tree.keys(root, {"zarr_format", "node_type", "shape", "data_type", "chunk_grid", "chunk_key_encoding",
+                     "fill_value", "codecs", "attributes", "storage_transformers", "dimension_names"});
+    valid(json::integer(tree.get(root, "zarr_format")) == 3 && json::string(tree.get(root, "node_type")) == "array",
+          "Requires Zarr3 array metadata");
+    if (const auto *transformers = tree.find(root, "storage_transformers"))
+      valid(tree.array(*transformers).empty(), "Zarr storage transformers are unsupported");
+    const auto dtype = json::string(tree.get(root, "data_type"));
+    if (dtype == "string") kind = Kind::Utf8;
+    else {
+      const auto digit = dtype.find_first_of("0123456789");
+      const auto name = dtype.substr(0, digit);
+      const auto width = digit == std::string_view::npos ? std::string_view{} : dtype.substr(digit);
+      valid(name == "uint" || name == "int" || name == "float", "Unsupported Zarr3 scalar type");
+      kind = name == "uint" ? Kind::Unsigned : name == "int" ? Kind::Signed : Kind::Floating;
+      valid(width == "32" || width == "64" || (kind != Kind::Floating && (width == "8" || width == "16")),
+            "Unsupported Zarr3 scalar precision");
+      element_bytes_ = width == "8" ? 1 : width == "16" ? 2 : width == "32" ? 4 : 8;
+    }
+    const auto &key_codec = tree.get(root, "chunk_key_encoding");
+    valid(codec_name(tree, key_codec) == "default", "Zarr3 requires default chunk keys");
+    separator_ = "/";
+    if (const auto *settings = tree.find(key_codec, "configuration")) {
+      tree.keys(*settings, {"separator"});
+      if (const auto *separator = tree.find(*settings, "separator")) separator_ = json::string(*separator);
+    }
+    valid(separator_ == "/" || separator_ == ".", "Unsupported Zarr3 chunk-key separator");
+    const auto &grid = tree.get(root, "chunk_grid");
+    valid(codec_name(tree, grid) == "regular", "Zarr3 requires a regular chunk grid");
+    const auto &grid_settings = tree.get(grid, "configuration");
+    tree.keys(grid_settings, {"chunk_shape"});
+    const auto &outer = tree.get(grid_settings, "chunk_shape");
+    const auto &outer_codecs = tree.array(tree.get(root, "codecs"));
+    valid(!outer_codecs.empty(), "Zarr3 requires an array serializer");
+    const auto *block = &outer;
+    const auto *codecs = &outer_codecs;
+    const auto &first = tree.nodes[outer_codecs[0]];
+    if (codec_name(tree, first) == "sharding_indexed") {
+      valid(outer_codecs.size() == 1, "Zarr3 outer shard codecs are unsupported");
+      const auto &shard = tree.get(first, "configuration");
+      tree.keys(shard, {"chunk_shape", "codecs", "index_codecs", "index_location"});
+      block = &tree.get(shard, "chunk_shape");
+      codecs = &tree.array(tree.get(shard, "codecs"));
+      const auto &index = tree.array(tree.get(shard, "index_codecs"));
+      valid((index.size() == 1 || index.size() == 2) && codec_name(tree, tree.nodes[index[0]]) == "bytes",
+            "Zarr3 shard indexes require bytes with optional CRC32C");
+      index_encoding_.big_endian = endian(tree, tree.nodes[index[0]], true);
+      index_encoding_.crc32c = index.size() == 2;
+      if (index_encoding_.crc32c) {
+        valid(codec_name(tree, tree.nodes[index[1]]) == "crc32c", "Unsupported Zarr3 shard index checksum");
+        empty_settings(tree, tree.nodes[index[1]]);
+      }
+      if (const auto *location = tree.find(shard, "index_location")) {
+        const auto value = json::string(*location);
+        valid(value == "start" || value == "end", "Unknown Zarr3 shard index location");
+        index_at_start_ = value == "start";
+      }
+      shard_entries_ = 1;
+    }
+    dimensions(tree, tree.get(root, "shape"), *block);
+    if (shard_entries_) {
+      const auto &extent = tree.array(outer);
+      valid(extent.size() == rank, "Zarr3 shard rank differs from chunk rank");
+      for (std::size_t axis = 0; axis < rank; ++axis) {
+        const auto edge = json::integer(tree.nodes[extent[axis]]);
+        const auto ratio = edge / chunks[axis];
+        valid(ratio && edge % chunks[axis] == 0 && ratio <= qpx::detail::shard_index_max_entries / shard_entries_,
+              "Zarr3 shard does not divide into bounded regular chunks");
+        chunks_per_shard_[axis] = ratio;
+        shard_entries_ *= std::size_t(ratio);
+      }
+    }
+    valid(codecs->size() == 1 || codecs->size() == 2, "Unsupported Zarr3 inner codec chain");
+    const auto &serializer = tree.nodes[(*codecs)[0]];
+    if (kind == Kind::Utf8) {
+      valid(codec_name(tree, serializer) == "vlen-utf8", "Zarr3 strings require VLenUTF8");
+      empty_settings(tree, serializer);
+    } else {
+      valid(codec_name(tree, serializer) == "bytes", "Zarr3 numbers require the bytes codec");
+      big_ = endian(tree, serializer, element_bytes_ > 1);
+    }
+    zstd_ = codecs->size() == 2;
+    if (zstd_) {
+      const auto &compressor = tree.nodes[(*codecs)[1]];
+      valid(codec_name(tree, compressor) == "zstd", "Unsupported Zarr3 chunk compressor");
+      const auto &settings = tree.get(compressor, "configuration");
+      tree.keys(settings, {"level", "checksum"});
+      const auto &checksum = tree.get(settings, "checksum");
+      valid(checksum.kind == json::Kind::Boolean, "Zarr3 Zstandard checksum must be boolean");
+      zstd_checksum_ = checksum.raw == "true";
+      (void)integer_fill(tree.get(settings, "level"), Kind::Signed);
+    }
+    const auto &fill = tree.get(root, "fill_value");
+    valid(kind != Kind::Utf8 || fill.kind == json::Kind::String, "Zarr3 string fill must be a string");
+    size_and_fill(fill);
+    valid(!undefined_fill_, "Zarr3 arrays require a typed fill");
+  }
+  Buffer read_chunk3(const std::string &relative, const std::array<std::uint64_t, 2> &coordinate,
+                     qpx_reader_cancel_v1 cancel) const {
+    if (!shard_entries_) return store_.read(relative, encoded_limit, cancel);
+    const auto index_size = qpx::detail::shard_index_encoded_bytes(shard_entries_, index_encoding_);
+    return store_.read_file(relative, cancel, [&](std::uint64_t length, const auto &read_range) {
+      valid(length >= index_size, "Zarr3 shard is shorter than the index");
+      const auto bytes = read_range(index_at_start_ ? 0 : length - index_size, index_size);
+      const auto *start = bytes.data.get();
+      std::vector<qpx::detail::ShardChunkRange> ranges;
+      try {
+        ranges = qpx::detail::decode_shard_index({start, start + bytes.size}, length, index_at_start_,
+                                                encoded_limit, index_encoding_);
+      } catch (const std::invalid_argument &) {
+        fail("Invalid Zarr3 shard index ranges or CRC32C");
+      }
+      const auto ordinal = (coordinate[0] % chunks_per_shard_[0]) * chunks_per_shard_[1] +
+                           coordinate[1] % chunks_per_shard_[1];
+      const auto &range = ranges[std::size_t(ordinal)];
+      return range.length ? read_range(range.offset, std::size_t(range.length)) : Buffer{};
+    });
+  }
+  Buffer decode_chunk3(Buffer encoded, qpx_reader_cancel_v1 cancel) const {
+    const auto maximum = kind == Kind::Utf8 ? chunk_limit : decoded_bytes_;
+    const auto expected = kind == Kind::Utf8 ? 0 : decoded_bytes_;
+    if (!zstd_) return decode_chunk(std::move(encoded), Codec::Raw, maximum, expected, cancel);
+    poll(cancel);
+    const auto size = expected ? expected : ZSTD_getFrameContentSize(encoded.data.get(), encoded.size);
+    valid(size > 0 && size <= maximum, "Invalid or oversized Zarr3 Zstandard content size");
+    Buffer decoded(static_cast<std::size_t>(size));
+    try {
+      valid(qpx::detail::decode_ngff05_zstd_frame(encoded.data.get(), encoded.size, decoded.data.get(), decoded.size,
+                                                 chunk_limit, zstd_checksum_), "Corrupt Zarr3 Zstandard payload");
+    } catch (const std::invalid_argument &) {
+      fail("Invalid Zarr3 Zstandard frame");
+    }
+    poll(cancel);
+    return decoded;
+  }
+#endif
+  void load(const std::array<std::uint64_t, 2> &coordinate, qpx_reader_cancel_v1 cancel) {
+    const auto cache_key = std::to_string(coordinate[0]) +
+        (rank == 2 ? separator_ + std::to_string(coordinate[1]) : std::string{});
+    if (cached_key_ == cache_key) return;
+    auto relative = prefix_ + "/" + cache_key;
+#ifdef QPX_ANNDATA_ZARR3
+    if (store_.version3) {
+      relative = prefix_ + "/c" + separator_ + std::to_string(coordinate[0] / chunks_per_shard_[0]);
+      if (rank == 2) relative += separator_ + std::to_string(coordinate[1] / chunks_per_shard_[1]);
+    }
+#endif
+    Buffer next;
+    if (store_.exists(relative, cancel)) {
+#ifdef QPX_ANNDATA_ZARR3
+      if (store_.version3) {
+        auto encoded = read_chunk3(relative, coordinate, cancel);
+        if (encoded.size) next = decode_chunk3(std::move(encoded), cancel);
+      } else
+#endif
+        next = decode_chunk(store_.read(relative, encoded_limit, cancel), codec_,
+                           kind == Kind::Utf8 ? chunk_limit : decoded_bytes_,
+                           kind == Kind::Utf8 ? 0 : decoded_bytes_, cancel);
+    }
+    if (!next.size) {
+      valid(kind != Kind::Utf8 && !undefined_fill_, "Missing Zarr chunk cannot supply an explicit string or typed fill");
+      cache_.clear(); cached_key_ = cache_key; return;
+    }
     if (kind == Kind::Utf8) {
       const auto bytes = next.bytes();
       valid(bytes.size >= 4 && bytes.le32(0) == chunk_elements_, "VLenUTF8 chunk item count differs");
@@ -393,7 +635,7 @@ class Array {
       }
       valid(at == bytes.size, "Trailing bytes after VLenUTF8 chunk");
     }
-    cache_ = std::move(next); cached_key_ = relative;
+    cache_ = std::move(next); cached_key_ = cache_key;
   }
 public:
   Kind kind = Kind::Unsigned;
@@ -401,20 +643,21 @@ public:
   std::array<std::uint64_t, 2> shape{}, chunks{};
   Array(Store &store, std::string prefix, qpx_reader_cancel_v1 cancel)
       : store_(store), prefix_(std::move(prefix)) {
+#ifdef QPX_ANNDATA_ZARR3
+    if (store_.version3) {
+      store_.metadata(store_.member(prefix_, ".zarray"), cancel, [&](const json::Tree &tree, const json::Node &root) {
+        decode_metadata3(tree, root);
+        return 0;
+      });
+      return;
+    }
+#endif
     store.metadata(prefix_ + "/.zarray", cancel, [&](const json::Tree &tree, const json::Node &root) {
       tree.keys(root, {"zarr_format", "shape", "chunks", "dtype", "compressor", "filters", "fill_value", "order", "dimension_separator"});
       valid(json::integer(tree.get(root, "zarr_format")) == 2, "Requires Zarr2 array metadata");
-      const auto &dims = tree.array(tree.get(root, "shape"));
-      const auto &block = tree.array(tree.get(root, "chunks"));
-      valid((dims.size() == 1 || dims.size() == 2) && block.size() == dims.size(), "Zarr array rank/chunk rank is unsupported");
-      rank = dims.size(); chunk_elements_ = 1;
-      for (std::size_t axis = 0; axis < rank; ++axis) {
-        shape[axis] = json::integer(tree.nodes[dims[axis]]); chunks[axis] = json::integer(tree.nodes[block[axis]]);
-        valid(shape[axis] <= INT64_MAX && chunks[axis] && chunks[axis] <= chunk_limit / chunk_elements_, "Zarr dimensions/chunks exceed bounds");
-        chunk_elements_ *= std::size_t(chunks[axis]);
-      }
+      dimensions(tree, tree.get(root, "shape"), tree.get(root, "chunks"));
       const auto dtype = json::string(tree.get(root, "dtype"));
-      if (dtype == "|O") { kind = Kind::Utf8; valid(rank == 1, "String index arrays must be one-dimensional"); }
+      if (dtype == "|O") kind = Kind::Utf8;
       else {
         valid(dtype.size() == 3 && (dtype[0] == '<' || dtype[0] == '>' || dtype[0] == '|'), "Unsupported Zarr numeric dtype");
         big_ = dtype[0] == '>';
@@ -432,35 +675,15 @@ public:
         const auto &filter = tree.nodes[filters.children[0]];
         tree.keys(filter, {"id"});
         valid(json::string(tree.get(filter, "id")) == "vlen-utf8", "Arbitrary object codecs are not admitted");
-        valid(chunk_elements_ <= (chunk_limit - 4) / 4, "String chunk has too many encoded items");
       } else {
         valid(filters.kind == json::Kind::Null || (filters.kind == json::Kind::Array && filters.children.empty()), "Numeric Zarr filters are unsupported");
-        valid(chunk_elements_ <= chunk_limit / element_bytes_, "Decoded numeric chunk exceeds1MiB");
-        decoded_bytes_ = chunk_elements_ * element_bytes_;
       }
       codec_ = parse_codec(tree, tree.get(root, "compressor"));
       const auto order = json::string(tree.get(root, "order"));
       valid(order == "C" || order == "F", "Unsupported Zarr chunk order"); fortran_ = order == "F";
       if (const auto *separator = tree.find(root, "dimension_separator")) separator_ = json::string(*separator);
       valid(separator_ == "." || separator_ == "/", "Unsupported Zarr chunk-key separator");
-      const auto &fill = tree.get(root, "fill_value"); undefined_fill_ = fill.kind == json::Kind::Null;
-      fill_.kind = kind;
-      if (kind == Kind::Utf8) {
-        valid(undefined_fill_ || (fill.kind == json::Kind::Number && fill.raw == "0") ||
-                  (fill.kind == json::Kind::String && fill.value.empty()), "Unsupported object-array fill metadata");
-      } else if (!undefined_fill_) {
-        if (kind == Kind::Floating) {
-          fill_.f = json::real(fill);
-          if (element_bytes_ == 4) { fill_.f = float(fill_.f); valid(std::isfinite(fill_.f), "Float32 fill overflow"); }
-        } else {
-          fill_ = integer_fill(fill, kind);
-          if (kind == Kind::Unsigned && element_bytes_ < 8) valid(fill_.u < (UINT64_C(1) << (8 * element_bytes_)), "Unsigned fill overflow");
-          if (kind == Kind::Signed && element_bytes_ < 8) {
-            const auto maximum = std::int64_t(UINT64_C(1) << (8 * element_bytes_ - 1));
-            valid(fill_.i >= -maximum && fill_.i < maximum, "Signed fill overflow");
-          }
-        }
-      }
+      size_and_fill(tree.get(root, "fill_value"));
       return 0;
     });
   }

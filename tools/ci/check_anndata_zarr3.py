@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Replay the paired SpatialData matrix through the native AnnData provider."""
+
+import argparse
+from contextlib import closing
+import json
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+
+from anndata.io import write_elem
+import numpy as np
+from scipy import sparse
+import zarr
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("cli", "manifest", "fixture", "legacy_manifest", "legacy_fixtures", "output"):
+        parser.add_argument(name, type=lambda value: Path(value).resolve())
+    args = parser.parse_args()
+    args.output.mkdir()
+    table = args.fixture / "linked.zarr/tables/expr"
+    project = args.fixture / "with-inner.qpx"
+    expected = json.loads((args.fixture / "expected.json").read_bytes())
+    positions = args.output / "decoder-test-positions.tsv"
+    positions.write_text("observation_id\tx_px\ty_px\n" + "".join(
+        f"{row['observation']}\t{index}\t0\n" for index, row in enumerate(expected)), encoding="utf8")
+    options = dict(matrix="X", observation_ids="obs/_index", feature_ids="var/_index",
+                   domain="counts", value_domain="raw-counts")
+
+    def index(label, source, metadata="zarr.json", coordinates=positions, selected=options,
+              manifest=args.manifest, refusal=None):
+        qmx = args.output / f"{label}.qmx"
+        command = [args.cli, "--format-plugins", manifest, "matrix-project-store-index", "org.qupathxx.anndata-zarr",
+                   source, metadata, coordinates, project, 1, qmx, "--plugin-options-json", json.dumps(selected)]
+        completed = subprocess.run(list(map(str, command)), capture_output=True, encoding="utf8", timeout=90)
+        log = completed.stdout + completed.stderr
+        (args.output / f"{label}.log").write_text(log, encoding="utf8")
+        assert completed.returncode == (2 if refusal else 0), (label, log)
+        if refusal:
+            assert refusal in log and not qmx.exists(), (label, log)
+            return None
+        assert qmx.is_file()
+        return qmx
+
+    def catalog_and_values(qmx):
+        with closing(sqlite3.connect(qmx.as_uri() + "?mode=ro", uri=True)) as db:
+            return ([row[0] for row in db.execute("SELECT id FROM observations ORDER BY idx")],
+                    list(db.execute("SELECT id, name, type FROM features ORDER BY idx")),
+                    {(row, column): int.from_bytes(value, "little") for row, column, value in db.execute(
+                        "SELECT observation, feature, value FROM counts")})
+
+    expected_ids = [row["observation"] for row in expected]
+    expected_counts = {(row, column): value for row, item in enumerate(expected)
+                       for column, value in enumerate(item["counts"])}
+    reference = catalog_and_values(index("producer-default", table))
+    assert reference[0] == expected_ids and [row[0] for row in reference[1]] == ["gene-1", "gene-2"]
+    assert reference[2] == expected_counts
+
+    multi = args.output / "multiple-inner-chunks.zarr"
+    shutil.copytree(table, multi)
+    group = zarr.open_group(multi, mode="r+")
+    counts = np.array([row["counts"] for row in expected], dtype="uint64")
+    # A padded edge shard and an entirely fill-valued inner chunk must replay.
+    group.create_array("X", data=counts, chunks=(1, 1), shards=(2, 2), overwrite=True,
+                       attributes={"encoding-type": "array", "encoding-version": "0.2.0"})
+    assert catalog_and_values(index("multiple-inner-chunks", multi)) == reference
+
+    for name, constructor in (("csr", sparse.csr_matrix), ("csc", sparse.csc_matrix)):
+        source = args.output / f"{name}.zarr"
+        shutil.copytree(table, source)
+        group = zarr.open_group(source, mode="r+")
+        del group["X"]
+        write_elem(group, "X", constructor(counts))
+        observations, features, values = catalog_and_values(index(name, source))
+        assert (observations, features) == reference[:2]
+        assert values == {coordinate: value for coordinate, value in expected_counts.items() if value}
+
+    corrupt = args.output / "corrupt-shard.zarr"
+    shutil.copytree(table, corrupt)
+    shard = corrupt / "X/c/0/0"
+    original = shard.read_bytes()
+    checksum = bytearray(original)
+    checksum[-1] ^= 1
+    shard.write_bytes(checksum)
+    index("corrupt-index", corrupt, refusal="Invalid Zarr3 shard index ranges or CRC32C")
+    payload = bytearray(original)
+    payload[0] ^= 1
+    shard.write_bytes(payload)
+    index("corrupt-payload", corrupt, refusal="Zstandard")
+
+    # Compare the old and new provider through the same CLI and independent SQL readback.
+    report = json.loads((args.legacy_fixtures / "producer-report.json").read_bytes())["fixtures"]
+    for name in ("tiny-counts", "default-blosc", "moderate-csr"):
+        source = args.legacy_fixtures / f"{name}.zarr"
+        coordinates = args.legacy_fixtures / f"{name}.positions.tsv"
+        selected = report[name]["options"]
+        baseline = index(f"legacy-{name}", source, ".zattrs", coordinates, selected, args.legacy_manifest)
+        actual = index(f"retained-{name}", source, ".zattrs", coordinates, selected)
+        assert catalog_and_values(actual) == catalog_and_values(baseline)
+    print("Native Zarr 3 dense, CSR, CSC and integrity checks passed with Zarr 2 replay")
+
+
+if __name__ == "__main__":
+    main()

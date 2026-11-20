@@ -4,10 +4,14 @@ The first-party native provider and private Zarr reader retain AGPL-3.0-only.
 The package must retain the complete repository LICENSE and matching source.
 This notice does not replace component license texts or corresponding sources.
 
-The only linked decoder dependency is the exact frozen prefixed zlib1.3.2
-static library under the Zlib license. Its full original LICENSE and matching
-source archive/build configuration accompany or remain explicit required
-companions of a distribution. No system or external codec fallback is used.
+The exact frozen prefixed zlib 1.3.2 static library uses the Zlib license.
+The admitted C-Blosc 1.21.6 static product has its own source lock and notices
+in plugins/blosc-bytes, including LZ4. The optional Zarr 3 build also links
+the Zstandard 1.5.7 decoder under BSD-3-Clause from the same pinned archive
+as the NGFF reader. Retain the original licenses and notices and make the
+matching sources and build configuration available with any distribution.
+The decoder target installs the Zstandard license under licenses/zstd.
+No system or external codec fallback is used.
 
 Nonexecuted, unmodified schema/reference context, retained separately:
 
