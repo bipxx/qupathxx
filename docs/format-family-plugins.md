@@ -212,6 +212,12 @@ matrix inputs, format plugin or image pixels.
 
 ### Saved matrix exports
 
+The optional [native H5AD writer](../plugins/h5ad_writer/README.md)
+exports an attached QMX as AnnData CSR, including exact stored entries,
+axis IDs and embedded coordinates with their native frame. The CLI requires
+the writer manifest and a new destination. The matching local Windows
+host has relocation evidence.
+
 Export selected features from an associated QMX in the requested column order:
 
 ```text

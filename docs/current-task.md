@@ -17,13 +17,23 @@ boundaries, UTF-8 axis fields, supplied XY, UInt64 maximum, signed binary64
 zero, explicit stored zeros and empty observation rows. The ABI probe also
 verified duplicate/nonfinite refusal, cancellation and exclusive creation.
 
-The first compile exposed a C row type and function name collision. Renaming
-the row reused the cache. The spatial callback then supplied the XY required
-by the native reimport workflow. The build reused the admitted HDF5 and
-prefixed zlib libraries. Next, connect manifest admission, saved QMX pages,
-explicit coordinate-frame provenance and protected publication through the
-native host. The prototype still uses an absolute ASCII staging path.
-[Writer validation](../build/gui-aggregation/catalogue-closure/h5ad-writer/receipt.json)
+The matching native CLI now admits the relocated writer by manifest digest,
+transposes verified stored QMX entries in bounded scratch storage, and
+publishes a protected new file. Counts and continuous exports from owned QMX
+reopened in AnnData with exact axis order, sparse entries, XY and frame JSON.
+The unframed case preserved its empty row and explicit zero. Unicode paths,
+existing and protected destinations, bad module digests, wrong provider
+selection, and cleanup after a staging refusal passed. The host built with
+Python disabled. The updated module also passed both native probes.
+
+The first two project checks used a channel selector unsupported by the PPM
+fixture and the wrong matrix-info report key. Both corrections reused the
+host and writer. Next, stage the matching Windows host and writer with exact
+corresponding source and notices, then test offline rebuild, install and
+selective removal. The original standalone receipt remains historical.
+[Standalone encoder receipt](../build/gui-aggregation/catalogue-closure/h5ad-writer/receipt.json) ·
+[Independent updated encoder check](../build/gui-aggregation/catalogue-closure/h5ad-writer/independent-admitted.json) ·
+[Relocated saved-project checks](../build/gui-aggregation/catalogue-closure/h5ad-writer/project-check-05.json)
 
 ## Verified locally - stage the native OME ROI writer and host
 

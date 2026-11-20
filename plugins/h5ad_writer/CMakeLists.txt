@@ -42,6 +42,13 @@ target_compile_options(qpx_h5ad_writer PRIVATE /utf-8 /W4 /permissive-)
 target_include_directories(qpx_h5ad_writer PRIVATE ../../cpp/include "${HDF5_INCLUDE}"
   "${HDF5_GENERATED_INCLUDE}" "${HDF5_INCLUDE}/H5FDsubfiling" "${ZLIB_INCLUDE}")
 target_link_libraries(qpx_h5ad_writer PRIVATE qupathxx::core)
+add_custom_command(TARGET qpx_h5ad_writer POST_BUILD COMMAND "${CMAKE_COMMAND}"
+  "-DMODULE_FILE=$<TARGET_FILE:qpx_h5ad_writer>" "-DMODULE_NAME=qpx_h5ad_writer.dll"
+  "-DPROVIDER_ID=org.qupathxx.h5ad-writer" "-DFORMAT_ID=h5ad"
+  "-DDOMAIN=matrix-write" "-DDISPLAY_NAME=AnnData H5AD writer"
+  "-DCONTRACT=anndata-csr-writer/1" "-DPROFILE=windows-x64-msvc1944-release-md"
+  "-DOUTPUT=$<TARGET_FILE_DIR:qpx_h5ad_writer>/h5ad-writer-plugins.json"
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/../format-common/write_manifest.cmake" VERBATIM)
 
 option(QUPATHXX_TEST_H5AD_WRITER "Build native H5AD writer ABI probe" OFF)
 if(QUPATHXX_TEST_H5AD_WRITER)

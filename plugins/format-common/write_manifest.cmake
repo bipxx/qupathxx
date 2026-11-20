@@ -5,7 +5,7 @@ foreach(required MODULE_FILE MODULE_NAME PROVIDER_ID FORMAT_ID DOMAIN DISPLAY_NA
   endif()
 endforeach()
 if(NOT PROFILE STREQUAL "windows-x64-msvc1944-release-md" OR
-   NOT DOMAIN MATCHES "^(matrix|annotation|annotation-write)$")
+   NOT DOMAIN MATCHES "^(matrix|annotation|annotation-write|matrix-write)$")
   message(FATAL_ERROR "Unexpected typed TSV plugin profile or family")
 endif()
 if(NOT DEFINED ABI)
@@ -18,7 +18,7 @@ if(NOT PROVIDER_VERSION MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
   message(FATAL_ERROR "Invalid typed provider version")
 endif()
 if(NOT ABI MATCHES "^[123456]$" OR (DOMAIN STREQUAL "matrix" AND ABI GREATER 5) OR
-   (DOMAIN STREQUAL "annotation-write" AND NOT ABI STREQUAL "1"))
+   (DOMAIN MATCHES "-write$" AND NOT ABI STREQUAL "1"))
   message(FATAL_ERROR "Unsupported typed provider ABI")
 endif()
 get_filename_component(module_name "${MODULE_FILE}" NAME)

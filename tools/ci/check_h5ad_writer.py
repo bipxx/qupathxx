@@ -27,6 +27,9 @@ def main():
         assert list(adata.var["feature_type"]) == ["Probe", "Gene"] * 2050
         positions = np.column_stack((np.arange(300) + 0.25, -np.arange(300) - 0.5))
         np.testing.assert_array_equal(adata.obsm["spatial"], positions)
+        assert json.loads(adata.uns["qpx_coordinate_frame"]) == {
+            "id": "authored", "unit": "pixel", "c": 0, "z": 0, "t": 0
+        }
         with h5py.File(path) as raw:
             assert raw.attrs["encoding-type"] == "anndata"
             assert raw["X"].attrs["encoding-type"] == "csr_matrix"

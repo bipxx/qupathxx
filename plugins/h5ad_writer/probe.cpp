@@ -73,7 +73,7 @@ int main(int argc, char** argv) {
         std::array<char, 512> message{};
         qpx_reader_text_v1 error{message.data(), message.size(), 0};
         check(entry(2, &api, &error) == QPX_READER_UNSUPPORTED, "Unimplemented H5AD writer ABI was admitted");
-        check(entry(1, &api, &error) == QPX_READER_OK && api.abi_version == 1 && api.encode,
+        check(entry(1, &api, &error) == QPX_READER_OK && api.abi_version == 1 && api.describe && api.encode,
               "Native H5AD writer table differs");
         const auto output = std::filesystem::absolute(std::filesystem::u8path(argv[2]));
         check(std::filesystem::create_directories(output), "Output directory must be new");
@@ -88,16 +88,22 @@ int main(int argc, char** argv) {
         data.entries.push_back({299,0,15});
         data.entries.push_back({299,4099,2});
         const auto emit = [&](const char* file, std::uint32_t kind, const std::string& domain,
-                              qpx_reader_status_v1 expected=QPX_READER_OK, bool cancel=false) {
-            const auto path = (output/file).u8string();
+                              qpx_reader_status_v1 expected=QPX_READER_OK, bool cancel=false, bool framed=true) {
+            const auto path = (output/std::filesystem::u8path(file)).u8string();
+            const std::string frame = framed ? R"({"id":"authored","unit":"pixel","c":0,"z":0,"t":0})" : "";
             const qpx_matrix_writer_request_v1 request{sizeof(request),kind,data.observations.size(),
-                data.features.size(),data.entries.size(),text(path),text(domain),{cancel?stop:nullptr,nullptr},
+                data.features.size(),data.entries.size(),text(path),text(domain),text(frame),{cancel?stop:nullptr,nullptr},
                 &data,axis,stored,spatial};
             const auto result=api.encode(&request,&error);
             if (result!=expected)
                 throw std::runtime_error(file+std::string(": ")+std::string(message.data(),std::size_t(error.size)));
         };
         emit("counts.h5ad", QPX_FORMAT_COUNTS_UINT64, "");
+        emit(u8"回転.h5ad", QPX_FORMAT_COUNTS_UINT64, "");
+        check(std::filesystem::is_regular_file(output/std::filesystem::u8path(u8"回転.h5ad")),
+              "Unicode path did not name the staged H5AD");
+        emit("missing-frame.h5ad", QPX_FORMAT_COUNTS_UINT64, "", QPX_READER_INVALID_REQUEST, false, false);
+        check(!std::filesystem::exists(output/"missing-frame.h5ad"), "Unframed coordinates created a file");
         emit("counts.h5ad", QPX_FORMAT_COUNTS_UINT64, "", QPX_READER_INVALID_REQUEST);
         emit("cancelled.h5ad", QPX_FORMAT_COUNTS_UINT64, "", QPX_READER_CANCELLED, true);
         check(!std::filesystem::exists(output/"cancelled.h5ad"), "Cancelled writer created a file");

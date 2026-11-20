@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <qupathxx/matrix_writer_plugin.h>
 #include "../format-common/hdf5_input.hpp"
+#include <cstdlib>
 
 namespace {
 using namespace qpx_binary;
@@ -177,7 +178,8 @@ void write_sparse(hid_t file, const Request& request, hid_t strings) {
     flush_offsets();
 }
 
-void write_anndata(hid_t file, const Request& request, const std::string& domain) {
+void write_anndata(hid_t file, const Request& request, const std::string& domain,
+                   const std::string& frame) {
     const auto strings = variable_utf8();
     encoding(file, "anndata", "0.1.0", strings);
     write_axis(file, "obs", request, QPX_FORMAT_OBSERVATION_AXIS, request.observations, strings);
@@ -208,14 +210,19 @@ void write_anndata(hid_t file, const Request& request, const std::string& domain
             first += page;
         }
     }
-    if (!domain.empty()) {
+    if (!domain.empty() || !frame.empty()) {
         auto uns = group(file, "uns");
         encoding(uns, "dict", "0.1.0", strings);
         Handle scalar(H5Screate(H5S_SCALAR));
-        Handle value(H5Dcreate2(uns, "qpx_matrix_domain", strings, scalar, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT));
-        encoding(value, "string", "0.2.0", strings);
-        const auto data = domain.c_str();
-        status(H5Dwrite(value, strings, H5S_ALL, H5S_ALL, H5P_DEFAULT, &data), "Cannot write H5AD continuous domain");
+        const auto store = [&](const char* key, const std::string& metadata) {
+            if (metadata.empty()) return;
+            Handle value(H5Dcreate2(uns, key, strings, scalar, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT));
+            encoding(value, "string", "0.2.0", strings);
+            const auto data = metadata.c_str();
+            status(H5Dwrite(value, strings, H5S_ALL, H5S_ALL, H5P_DEFAULT, &data), "Cannot write H5AD provenance");
+        };
+        store("qpx_matrix_domain", domain);
+        store("qpx_coordinate_frame", frame);
     }
     status(H5Fflush(file, H5F_SCOPE_GLOBAL), "Cannot flush staged H5AD file");
 }
@@ -232,19 +239,39 @@ qpx_reader_status_v1 QPX_FORMAT_CALL encode(const Request* request, qpx_reader_t
         require(continuous || request->value_type == QPX_FORMAT_COUNTS_UINT64, "Unsupported H5AD writer value type");
         const auto domain = copy_string(request->continuous_domain, 256, request->cancel, !continuous);
         require(continuous || domain.empty(), "H5AD counts must not declare a continuous value domain");
+        const auto frame = copy_string(request->coordinate_frame_json, 4096, request->cancel, !request->spatial);
+        require(bool(request->spatial) == !frame.empty(), "H5AD coordinates and frame provenance must be supplied together");
         const auto path = copy_string(request->staging_path, 4096, request->cancel);
-        require(std::filesystem::u8path(path).is_absolute() &&
-                std::all_of(path.begin(), path.end(), [](unsigned char byte) {return byte < 128;}),
-                "H5AD writer staging path must be absolute ASCII");
+        require(std::filesystem::u8path(path).is_absolute(), "H5AD writer staging path must be absolute");
+        if (!std::all_of(path.begin(), path.end(), [](unsigned char byte) {return byte < 128;})) {
+            const auto* code_page = std::getenv("HDF5_PREFER_WINDOWS_CODE_PAGE");
+            require(!code_page || !*code_page, "Unicode H5AD staging requires HDF5's default UTF-8 path handling");
+        }
         auto lock = qpx_hdf5::library_lock(request->cancel);
         qpx_hdf5::Errors quiet;
         const hid_t file = H5Fcreate(path.c_str(), H5F_ACC_EXCL, H5P_DEFAULT, H5P_DEFAULT);
         require(file >= 0, "Cannot create a new H5AD staging file");
-        try { write_anndata(file, *request, domain); }
+        try { write_anndata(file, *request, domain, frame); }
         catch (...) { H5Fclose(file); throw; }
         status(H5Fclose(file), "Cannot close staged H5AD file");
         poll(request->cancel);
         return QPX_READER_OK;
+    });
+}
+
+qpx_reader_status_v1 QPX_FORMAT_CALL describe(qpx_format_info_v1* out, qpx_reader_text_v1* error) {
+    return boundary(error, [&]() -> qpx_reader_status_v1 {
+        require(out && out->struct_size == sizeof(*out), "Invalid H5AD writer descriptor");
+        out->abi_version = QPX_MATRIX_WRITER_ABI_V1;
+        out->domain = QPX_FORMAT_MATRIX_WRITER;
+        out->reserved = 0;
+        bool fit = text(out->provider_id, "org.qupathxx.h5ad-writer");
+        fit = text(out->format_id, "h5ad") && fit;
+        fit = text(out->display_name, "AnnData H5AD writer") && fit;
+        fit = text(out->version, "1.0.0") && fit;
+        fit = text(out->contract, "anndata-csr-writer/1") && fit;
+        fit = text(out->profile, "windows-x64-msvc1944-release-md") && fit;
+        return fit ? QPX_READER_OK : QPX_READER_BUFFER_TOO_SMALL;
     });
 }
 }
@@ -255,7 +282,7 @@ qpx_matrix_writer_entry_v1(std::uint32_t requested_abi, qpx_matrix_writer_api_v1
         require(out && out->struct_size == sizeof(*out), "Invalid matrix writer table");
         if (requested_abi != QPX_MATRIX_WRITER_ABI_V1)
             return QPX_READER_UNSUPPORTED;
-        *out = {sizeof(*out), QPX_MATRIX_WRITER_ABI_V1, encode};
+        *out = {sizeof(*out), QPX_MATRIX_WRITER_ABI_V1, describe, encode};
         return QPX_READER_OK;
     });
 }

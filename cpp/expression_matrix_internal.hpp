@@ -92,5 +92,6 @@ inline ExpressionFeature feature(Statement& s,bool complete=true){ExpressionFeat
 inline void range(std::uint64_t first,std::size_t n,std::uint64_t size){if(n>10000 || first>size || n>size-first)throw std::out_of_range("Expression catalogue page exceeds range/10000 records");}
 void store_meta(Database&,const ExpressionMatrixMetadata&);
 ExpressionMatrixMetadata load_meta(Database&);
+std::string frame_text(const CoordinateFrame&);
 }
 #endif

@@ -38,7 +38,7 @@ if(QUPATHXX_BUILD_FORMAT_PLUGINS)
     "set(QUPATHXX_FORMAT_PLUGIN_ANNOTATION_MAX_ABI_VERSION 6)\n"
     "set(QUPATHXX_FORMAT_PLUGIN_PROFILE_ID \"${QUPATHXX_FORMAT_PLUGIN_PROFILE_ID}\")\n")
   install(FILES cpp/include/qupathxx/reader_plugin.h cpp/include/qupathxx/format_plugin.h
-    cpp/include/qupathxx/annotation_writer_plugin.h
+    cpp/include/qupathxx/annotation_writer_plugin.h cpp/include/qupathxx/matrix_writer_plugin.h
     DESTINATION include/qupathxx COMPONENT FormatPluginKit)
   install(FILES "${CMAKE_CURRENT_BINARY_DIR}/generated/format-plugin-profile.cmake"
     DESTINATION "${qpx_format_kit}" RENAME profile.cmake COMPONENT FormatPluginKit)

@@ -5,11 +5,11 @@
 #ifdef QUPATHXX_HAS_PROJECT
 #include <nlohmann/json.hpp>
 namespace qpx::detail::matrix {
-namespace {
 std::string frame_text(const CoordinateFrame& f){
     f.validate();nlohmann::json j={{"id",f.id},{"source_id",f.source_id},{"unit",f.unit==CoordinateUnit::Pixel?"pixel":"micrometre"},{"c",f.plane.c},{"z",f.plane.z},{"t",f.plane.t},{"width",f.width},{"height",f.height},{"image_level_zero",f.image_level_zero},{"micrometres_per_pixel",nullptr}};
     if(f.micrometres_per_pixel)j["micrometres_per_pixel"]=*f.micrometres_per_pixel;const auto s=j.dump();bounded_utf8(s,4096);return s;
 }
+namespace {
 CoordinateFrame frame_value(const std::string& s){
     const auto j=nlohmann::json::parse(s);if(!j.is_object() || j.size()!=10)throw std::invalid_argument("Expression coordinate frame shape differs");
     CoordinateFrame f;f.id=j.at("id").get<std::string>();f.source_id=j.at("source_id").get<std::string>();const auto unit=j.at("unit").get<std::string>();if(unit!="pixel" && unit!="micrometre")throw std::invalid_argument("Expression coordinate unit unsupported");f.unit=unit=="pixel"?CoordinateUnit::Pixel:CoordinateUnit::Micrometre;

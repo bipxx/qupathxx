@@ -59,7 +59,8 @@ std::uint64_t image_id(const std::string& value){
 json provider_json(const qpx::FormatPluginInfo& p){
     json dependencies=json::array();for(const auto& d:p.dependencies)dependencies.push_back({{"name",d.name},{"sha256",d.sha256}});
     const auto domain=p.domain==qpx::FormatPluginDomain::Matrix?"matrix":
-        (p.domain==qpx::FormatPluginDomain::AnnotationWriter?"annotation-write":"annotation");
+        (p.domain==qpx::FormatPluginDomain::AnnotationWriter?"annotation-write":
+        (p.domain==qpx::FormatPluginDomain::MatrixWriter?"matrix-write":"annotation"));
     return {{"domain",domain},{"provider_id",p.provider_id},{"format_id",p.format_id},{"display_name",p.display_name},{"version",p.version},{"contract",p.contract},{"profile",p.profile},{"abi",p.abi},{"module_sha256",p.module_sha256},{"implementation_sha256",p.implementation_sha256},{"dependencies",std::move(dependencies)},{"default_options",p.default_options}};
 }
 std::map<std::string,std::string> class_map(const std::string& value){
@@ -452,6 +453,7 @@ int project_matrix_export(const std::vector<std::string>& args) {
     const bool positions=args[0]=="project-matrix-export-positions";
     const bool backup=args[0]=="project-matrix-backup";
     const bool market=args[0]=="project-matrix-export-mtx";
+    const bool plugin=args[0]=="project-matrix-export";
     const bool saved_frame=positions && args.size()>5;
     qpx::ObjectPlane plane;
     if(positions && (args.size()<5 || (saved_frame && (args.size()<7 || (args.size()-7)%2 ||
@@ -467,10 +469,12 @@ int project_matrix_export(const std::vector<std::string>& args) {
     const bool real=market && args.size()==6 && args[5]=="--real";
     if(market && args.size()!=5 && !real)
         throw std::invalid_argument("project-matrix-export-mtx requires INPUT_PROJECT IMAGE_ID ASSOCIATION_ID NEW_ZIP [--real]");
-    if(!positions && !backup && !market && (args.size()<7 || (args.size()-5)%2))
+    if(plugin && args.size()!=6)
+        throw std::invalid_argument("project-matrix-export requires INPUT_PROJECT IMAGE_ID ASSOCIATION_ID NEW_FILE WRITER_ID");
+    if(!positions && !backup && !market && !plugin && (args.size()<7 || (args.size()-5)%2))
         throw std::invalid_argument("project-matrix-export-csv requires INPUT_PROJECT IMAGE_ID ASSOCIATION_ID NEW_CSV --feature ID [...]");
     std::vector<std::string> features;
-    for(std::size_t at=5;!positions && !market && at<args.size();at+=2) {
+    for(std::size_t at=5;!positions && !market && !plugin && at<args.size();at+=2) {
         if(args[at]!="--feature")throw std::invalid_argument("Expected --feature ID");
         features.push_back(args[at+1]);
     }
@@ -485,6 +489,7 @@ int project_matrix_export(const std::vector<std::string>& args) {
     };
     std::size_t bytes;
     std::optional<qpx::CoordinateFrame> position_frame;
+    std::string writer_identity;
     if(backup)bytes=backup_expression_matrix(*source,output,&cancelled,protect);
     else if(saved_frame) {
         if(source->metadata().observations>qpx::SpatialPositionOptions{}.max_observations)
@@ -503,6 +508,11 @@ int project_matrix_export(const std::vector<std::string>& args) {
         position_frame=source->metadata().spatial_frame;
     }
     else if(market)bytes=export_expression_matrix_market(*source,output,&cancelled,protect,real);
+    else if(plugin) {
+        const auto result=export_expression_matrix_plugin(*source,args[5],output,&cancelled,protect);
+        bytes=result.bytes;
+        writer_identity=result.implementation_sha256;
+    }
     else bytes=export_expression_matrix_csv(*source,output,features,&cancelled,protect);
     const auto& metadata=source->metadata();
     json report{{"schema","qpx.format-import-cli/1"},{"state","exported"},{"command",args[0]},
@@ -514,10 +524,15 @@ int project_matrix_export(const std::vector<std::string>& args) {
         report["frame_sha256"]=frame.sha256();
         if(saved_frame)report["coordinate_frame"]=frame.id;
         report["plane"]={{"channel",frame.plane.c},{"z",frame.plane.z},{"time",frame.plane.t}};
-    } else if(market) {
+    } else if(market || plugin) {
         report["features"]=metadata.features;
         report["entries"]=metadata.entries;
         report["value_domain"]=metadata.value_domain;
+        if(plugin) {
+            report["writer_id"]=args[5];
+            report["writer_implementation_sha256"]=writer_identity;
+            if(metadata.spatial_frame)report["frame_sha256"]=metadata.spatial_frame->sha256();
+        }
     } else if(!backup) {
         report["feature_ids"]=features;
         report["value_domain"]=metadata.value_domain;
@@ -645,6 +660,7 @@ void help(){
         "       qupathxx_format_import [bootstrap options] project-matrix-export-csv INPUT_PROJECT IMAGE_ID ASSOCIATION_ID NEW_CSV --feature ID [...]\n"
         "       qupathxx_format_import [bootstrap options] project-matrix-export-positions INPUT_PROJECT IMAGE_ID ASSOCIATION_ID NEW_TSV [--frame-id ID [--frame-channel N] [--frame-z N] [--frame-time N]]\n"
         "       qupathxx_format_import [bootstrap options] project-matrix-export-mtx INPUT_PROJECT IMAGE_ID ASSOCIATION_ID NEW_ZIP [--real]\n"
+        "       qupathxx_format_import [bootstrap options] project-matrix-export INPUT_PROJECT IMAGE_ID ASSOCIATION_ID NEW_FILE WRITER_ID\n"
         "       qupathxx_format_import [bootstrap options] project-matrix-backup INPUT_PROJECT IMAGE_ID ASSOCIATION_ID NEW_QMX\n"
         "       qupathxx_format_import [bootstrap options] project-matrix-restore INPUT_PROJECT IMAGE_ID ASSOCIATION_ID BACKUP_QMX\n"
         "       qupathxx_format_import [bootstrap options] project-matrix-relink INPUT_PROJECT IMAGE_ID ASSOCIATION_ID EXACT_QMX NEW_PROJECT\n"
@@ -717,7 +733,7 @@ int execute(std::vector<std::string> args){
         if(args[0]=="matrix-market-index" || args[0]=="matrix-market-index-zip")return matrix_market_index(args);
         if(args[0]=="project-matrix-import-positions")return project_matrix_import_positions(args);
         if(args[0]=="project-matrix-export-csv" || args[0]=="project-matrix-export-positions" || args[0]=="project-matrix-export-mtx" ||
-           args[0]=="project-matrix-backup")
+           args[0]=="project-matrix-backup" || args[0]=="project-matrix-export")
             return project_matrix_export(args);
         if(args[0]=="project-matrix-restore") {
             if(args.size()!=5)

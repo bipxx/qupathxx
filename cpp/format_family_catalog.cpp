@@ -30,10 +30,13 @@ std::string format_family_catalog_json() {
         Json row{{"provider_id",value.provider_id},{"display_name",value.display_name},
             {"available",true},{"unavailable_reason",""},{"format_id",value.format_id},
             {"version",value.version},{"contract",value.contract},{"implementation_sha256",value.implementation_sha256}};
-        if(value.domain==FormatPluginDomain::Matrix) {
+        if(value.domain==FormatPluginDomain::Matrix || value.domain==FormatPluginDomain::MatrixWriter) {
+            const bool writer=value.domain==FormatPluginDomain::MatrixWriter;
             row["available"]=has_expression_matrix_storage();
             row["unavailable_reason"]=has_expression_matrix_storage()?"":"Native project/SQLite storage is disabled";
-            row["can_open"]=false;row["can_import"]=true;matrices.push_back(std::move(row));
+            row["can_open"]=false;row["can_import"]=!writer;
+            if(writer)row["can_export"]=has_expression_matrix_storage();
+            matrices.push_back(std::move(row));
         } else {
             const bool writer=value.domain==FormatPluginDomain::AnnotationWriter;
             row["import_text"]=false;row["import_file"]=!writer;row["export_text"]=false;row["export_file"]=writer;

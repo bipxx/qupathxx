@@ -1,5 +1,6 @@
 #include "expression_matrix_internal.hpp"
 #include "expression_matrix_export.hpp"
+#include "format_plugin_loader.hpp"
 #include "reader_file_guard.hpp"
 #include "stored_zip_write.hpp"
 #include "qupathxx/file_fingerprint.hpp"
@@ -7,6 +8,9 @@
 #include "qupathxx/spatial_counts.hpp"
 #include <algorithm>
 #include <charconv>
+#include <exception>
+#include <fstream>
+#include <thread>
 namespace qpx {
 #ifdef QUPATHXX_HAS_PROJECT
 namespace {
@@ -322,5 +326,235 @@ std::size_t detail::export_expression_matrix_market(
     protect_matrix_output(source,destination,cancelled,protect_output);
     file.commit(false);
     return file.bytes();
+}
+
+#ifdef QUPATHXX_HAS_PROJECT
+namespace {
+constexpr std::size_t writer_work = 128u * 1024 * 1024;
+constexpr std::size_t writer_output_limit = 4ull * 1024 * 1024 * 1024;
+namespace fs = std::filesystem;
+
+class MatrixWriterStage {
+    fs::path directory_;
+public:
+    explicit MatrixWriterStage(const std::string& output) {
+        const auto parent=fs::u8path(output).parent_path();
+        std::string name=".qpx-matrix-";
+        std::random_device random;
+        for(unsigned i=0;i<24;++i)name+="0123456789abcdef"[random()&15];
+        directory_=parent/name;
+        if(!fs::create_directory(directory_))
+            throw std::runtime_error("Cannot create a new matrix writer staging directory");
+    }
+    MatrixWriterStage(const MatrixWriterStage&)=delete;
+    ~MatrixWriterStage() {
+        std::error_code error;
+        fs::remove(directory_/"matrix-stage",error);
+        fs::remove(directory_/"order.sqlite",error);
+        fs::remove(directory_,error);
+    }
+    fs::path encoded() const { return directory_/"matrix-stage"; }
+    std::string order() const { return (directory_/"order.sqlite").u8string(); }
+};
+
+void transpose_stored_rows(const ExpressionMatrixSource& source,detail::matrix::Database& db,
+                           const std::atomic<bool>* cancelled) {
+    using namespace detail::matrix;
+    // The staging database is disposable. Cap its storage and avoid a second copy in a rollback journal.
+    db.exec("PRAGMA page_size=4096; PRAGMA max_page_count=524288; PRAGMA journal_mode=OFF;"
+            "BEGIN; CREATE TABLE ordered(observation INTEGER,feature INTEGER,value BLOB,"
+            "PRIMARY KEY(observation,feature)) WITHOUT ROWID;");
+    std::array<unsigned char,8> value{};
+    Statement insert(db,"INSERT INTO ordered VALUES(?,?,?)");
+    const auto& meta=source.metadata();
+    const auto page=std::clamp<std::uint64_t>(262144/meta.observations,1,128);
+    std::uint64_t seen=0;
+    for(std::uint64_t first=0;first<meta.features;) {
+        workflow_checkpoint(cancelled);
+        ExpressionMatrixSelection selection;
+        const auto end=first+std::min(page,meta.features-first);
+        for(auto feature=first;feature<end;++feature)selection.features.push_back(feature);
+        const auto rows=source.read(selection,writer_work,cancelled);
+        for(std::size_t f=0;f<rows.features.size();++f) {
+            insert.number(2,rows.features[f]);
+            for(auto at=rows.offsets[f];at<rows.offsets[f+1];++at) {
+                if((seen&4095)==0) {
+                    workflow_checkpoint(cancelled);
+                    db.admit(0);
+                }
+                if(seen==meta.entries)throw WorkflowInputChanged("Matrix writer stored entry count exceeds source metadata");
+                ++seen;
+                insert.number(1,rows.observation_indices[at]);
+                value=rows.domain==ExpressionValueDomain::Counts?encoded(rows.counts[at]):encoded(real_bits(rows.continuous[at]));
+                insert.value(3,value);insert.step();insert.reset();
+            }
+        }
+        first=end;
+    }
+    if(seen!=meta.entries)throw WorkflowInputChanged("Matrix writer stored entry count differs");
+    db.exec("COMMIT");
+}
+
+qpx_reader_string_v1 writer_text(const std::string& value) { return {value.data(),value.size()}; }
+
+struct MatrixWriterPages {
+    const ExpressionMatrixSource& source;
+    detail::matrix::Database& db;
+    detail::matrix::Statement cursor{db,"SELECT observation,feature,value FROM ordered ORDER BY observation,feature"};
+    const std::atomic<bool>* cancelled;
+    const std::thread::id thread=std::this_thread::get_id();
+    std::atomic<bool> wrong_thread{false};
+    std::vector<ExpressionFeature> features;
+    std::vector<std::string> observations;
+    std::exception_ptr failure;
+    std::uint64_t next_entry=0,next_feature=0,next_observation=0,next_spatial=0;
+
+    MatrixWriterPages(const ExpressionMatrixSource& input,detail::matrix::Database& order,
+                      const std::atomic<bool>* cancel) : source(input),db(order),cancelled(cancel) {}
+
+    template<class Read>
+    qpx_reader_status_v1 page(Read read) noexcept {
+        if(std::this_thread::get_id()!=thread) {
+            wrong_thread.store(true,std::memory_order_relaxed);
+            return QPX_READER_INVALID_REQUEST;
+        }
+        if(failure)return QPX_READER_INVALID_REQUEST;
+        try {workflow_checkpoint(cancelled);read();return QPX_READER_OK;}
+        catch(const WorkflowCancelled&) {failure=std::current_exception();return QPX_READER_CANCELLED;}
+        catch(...) {failure=std::current_exception();return QPX_READER_INVALID_REQUEST;}
+    }
+    static void require_page(std::uint64_t count,std::uint64_t limit,bool valid) {
+        if(!count || count>limit || !valid)
+            throw std::invalid_argument("Invalid matrix writer page request");
+    }
+    static qpx_reader_status_v1 QPX_FORMAT_CALL axis(void* context,std::uint32_t type,std::uint64_t first,
+            std::uint64_t count,qpx_matrix_writer_axis_v1* rows) noexcept {
+        auto& self=*static_cast<MatrixWriterPages*>(context);
+        return self.page([&]{
+            if(type==QPX_FORMAT_FEATURE_AXIS) {
+                require_page(count,256,rows && first==self.next_feature);
+                self.features=self.source.feature_page(first,std::size_t(count),writer_work,self.cancelled);
+                for(std::size_t i=0;i<count;++i) {
+                    const auto& f=self.features[i];
+                    rows[i]={writer_text(f.id),writer_text(f.name),writer_text(f.type)};
+                }
+                self.next_feature+=count;
+            } else {
+                require_page(count,256,rows && type==QPX_FORMAT_OBSERVATION_AXIS && first==self.next_observation);
+                self.observations=self.source.observation_page(first,std::size_t(count),writer_work,self.cancelled);
+                for(std::size_t i=0;i<count;++i)rows[i]={writer_text(self.observations[i]),{},{}};
+                self.next_observation+=count;
+            }
+        });
+    }
+    static qpx_reader_status_v1 QPX_FORMAT_CALL stored(void* context,std::uint64_t first,
+            std::uint64_t count,qpx_matrix_writer_stored_v1* rows) noexcept {
+        auto& self=*static_cast<MatrixWriterPages*>(context);
+        return self.page([&]{
+            require_page(count,4096,rows && first==self.next_entry && count<=self.source.metadata().entries-first);
+            for(std::size_t i=0;i<count;++i) {
+                if(!self.cursor.step())throw WorkflowInputChanged("Matrix writer ordered rows are incomplete");
+                rows[i]={self.cursor.number(0),self.cursor.number(1),self.cursor.value(2)};
+            }
+            self.next_entry+=count;
+        });
+    }
+    static qpx_reader_status_v1 QPX_FORMAT_CALL spatial(void* context,std::uint64_t first,
+            std::uint64_t count,double* xy) noexcept {
+        auto& self=*static_cast<MatrixWriterPages*>(context);
+        return self.page([&]{
+            require_page(count,256,xy && first==self.next_spatial);
+            const auto rows=self.source.spatial_page(first,std::size_t(count),writer_work,self.cancelled);
+            for(std::size_t i=0;i<count;++i) {
+                xy[2*i]=rows[i].position.x;
+                xy[2*i+1]=rows[i].position.y;
+            }
+            self.next_spatial+=count;
+        });
+    }
+    static std::int32_t QPX_FORMAT_CALL cancellation(void* context) noexcept {
+        const auto* flag=static_cast<const std::atomic<bool>*>(context);
+        return flag && flag->load(std::memory_order_relaxed);
+    }
+};
+}
+#endif
+
+detail::ExportedMatrix detail::export_expression_matrix_plugin(
+    const ExpressionMatrixSource& source,const std::string& provider_id,const std::string& output,
+    const std::atomic<bool>* cancelled,const std::function<void()>& protect_output) {
+#ifdef QUPATHXX_HAS_PROJECT
+    const auto& providers=format_plugin_catalog().providers;
+    const auto found=std::find_if(providers.begin(),providers.end(),[&](const auto& entry) {
+        return entry->info.domain==FormatPluginDomain::MatrixWriter && entry->info.provider_id==provider_id;
+    });
+    if(found==providers.end())throw std::invalid_argument("Matrix writer provider is not admitted: "+provider_id);
+    const auto& provider=**found;
+    const auto& meta=source.metadata();
+    if(!meta.observations || meta.observations>2'000'000 || !meta.features || meta.features>2'000'000 ||
+       meta.entries>50'000'000 || meta.entries>meta.observations*meta.features)
+        throw WorkflowCaptureLimit("Matrix writer dimensions or stored entries exceed the export profile");
+    const bool real=meta.domain==ExpressionValueDomain::Continuous;
+    const auto frame=meta.spatial_frame?matrix::frame_text(*meta.spatial_frame):std::string{};
+    const auto destination=export_path(output);
+    protect_matrix_output(source,destination,cancelled,protect_output);
+    if(fs::exists(fs::u8path(destination)))throw WorkflowOutputExists("Matrix writer destination already exists");
+    MatrixWriterStage stage(destination);
+    {
+        matrix::Database order(stage.order(),true,16u*1024*1024,cancelled);
+        transpose_stored_rows(source,order,cancelled);
+        MatrixWriterPages pages(source,order,cancelled);
+        const auto staging_path=stage.encoded().u8string();
+        const auto value_type=real?QPX_FORMAT_CONTINUOUS_FLOAT64:QPX_FORMAT_COUNTS_UINT64;
+        const qpx_matrix_writer_request_v1 request{sizeof(request),value_type,meta.observations,meta.features,
+            meta.entries,writer_text(staging_path),real?writer_text(meta.value_domain):qpx_reader_string_v1{},
+            writer_text(frame),{MatrixWriterPages::cancellation,const_cast<std::atomic<bool>*>(cancelled)},
+            &pages,MatrixWriterPages::axis,MatrixWriterPages::stored,meta.spatial_frame?MatrixWriterPages::spatial:nullptr};
+        std::array<char,4096> message{};
+        qpx_reader_text_v1 error{message.data(),message.size(),0};
+        qpx_reader_status_v1 status;
+        {
+            std::lock_guard<std::mutex> lock(provider.calls);
+            workflow_checkpoint(cancelled);
+            try {status=provider.matrix_writer.encode(&request,&error);}
+            catch(...) {throw std::runtime_error("Matrix writer threw across its C ABI");}
+        }
+        workflow_checkpoint(cancelled);
+        if(pages.wrong_thread.load(std::memory_order_relaxed))
+            throw std::runtime_error("Matrix writer called its page source from a different thread");
+        if(pages.failure)std::rethrow_exception(pages.failure);
+        if(error.data!=message.data() || error.capacity!=message.size() || error.size>message.size())
+            throw std::runtime_error("Matrix writer returned an invalid error buffer");
+        if(status!=QPX_READER_OK) {
+            const std::string reason(message.data(),std::size_t(error.size));
+            bounded_utf8(reason,message.size());
+            throw std::runtime_error("Matrix writer refused export: "+reason);
+        }
+        if(pages.next_entry!=meta.entries || pages.next_feature!=meta.features ||
+           pages.next_observation!=meta.observations || pages.next_spatial!=(meta.spatial_frame?meta.observations:0))
+            throw std::runtime_error("Matrix writer did not consume the complete matrix");
+    }
+    const auto staged_path=stage.encoded();
+    if(!fs::is_regular_file(fs::symlink_status(staged_path)))
+        throw std::runtime_error("Matrix writer did not create a regular staging file");
+    ReaderFileGuard staged(staged_path.u8string());
+    if(!staged.version()->bytes || staged.version()->bytes>writer_output_limit)
+        throw WorkflowCaptureLimit("Matrix writer output is empty or exceeds 4 GiB");
+    std::ifstream input(staged_path,std::ios::binary);
+    if(!input)throw std::runtime_error("Cannot read staged matrix export");
+    AtomicExportFile file(destination,writer_output_limit,cancelled);
+    std::array<char,65536> buffer{};
+    while(input.read(buffer.data(),buffer.size()) || input.gcount())
+        file.write(buffer.data(),std::size_t(input.gcount()));
+    if(!input.eof() || input.bad() || file.bytes()!=staged.version()->bytes)
+        throw WorkflowInputChanged("Staged matrix export changed during publication");
+    staged.verify();
+    protect_matrix_output(source,destination,cancelled,protect_output);
+    file.commit(false);
+    return {file.bytes(),provider.info.implementation_sha256};
+#else
+    (void)source;(void)provider_id;(void)output;(void)cancelled;(void)protect_output;
+    throw std::runtime_error("Matrix export requires native project/SQLite support");
+#endif
 }
 }

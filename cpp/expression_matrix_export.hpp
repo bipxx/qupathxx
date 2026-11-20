@@ -21,5 +21,12 @@ std::size_t export_expression_matrix_positions(
 std::size_t export_expression_matrix_market(
     const ExpressionMatrixSource&, const std::string& output, const std::atomic<bool>* cancelled,
     const std::function<void()>& protect_output,bool real=false);
+struct ExportedMatrix {
+    std::size_t bytes;
+    std::string implementation_sha256;
+};
+ExportedMatrix export_expression_matrix_plugin(
+    const ExpressionMatrixSource&, const std::string& provider_id, const std::string& output,
+    const std::atomic<bool>* cancelled, const std::function<void()>& protect_output);
 }
 }
