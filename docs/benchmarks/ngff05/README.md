@@ -19,6 +19,11 @@ exact field export, XY calibration, project replay and whole-store
 change checks. [Producer receipt](../../../build/gui-aggregation/catalogue-closure/ngff05/plate-producer-01/producer.json) ·
 [Validation receipt](../../../build/gui-aggregation/catalogue-closure/ngff05/plate-receipt.json)
 
+The [local Windows screening ZIP](../../../build/gui-aggregation/catalogue-closure/ngff05/plate-handoff/qupathxx-ngff05-hcs-1.0.0-windows-x64.zip)
+includes the module, matching source kit and notices. Use it with the pinned
+native host named in `SOURCE.json`. The relocated ZIP and the module
+rebuilt from packaged source each passed all 14 cases. [Local replay and removal receipts](../../current-task.md#verified-locally---stage-the-ngff-05-screening-field-module)
+
 ## NGFF 0.5 label mask producer baseline
 
 The [synthetic generator](../../../tools/ci/make_ngff05_labels_fixture.py)

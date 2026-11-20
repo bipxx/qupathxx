@@ -32,9 +32,71 @@ KIT_PREFIX = "build/gui-aggregation/catalogue-closure/ngff-labels/reader-kit/"
 ZSTD_SHA = "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
 ZSTD_NOTICE_SHA = "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
 
+NGFF05_MODULE_RECIPES = (
+    "plugins/ngff05/CMakeLists.txt", "plugins/ngff05/Blosc.cmake",
+    "plugins/ngff05/BloscDecoder.cmake", "plugins/ngff05/Snappy.cmake", "plugins/ngff05/Zstd.cmake",
+    "plugins/image-common/plugin_build.cmake", "plugins/image-common/reader_plugin_profile.hpp.in",
+    "plugins/image-common/stage_sdk_runtime.cmake", "plugins/image-common/write_manifest.cmake",
+    "plugins/blosc-bytes/source-lock.json", "plugins/parquet_matrix/decoder-sources.json",
+)
+ABI_HEADER = "build/format-family-plugins/sdk/include/qupathxx/sdk_abi.hpp"
+
 
 class ImagePackage(NgffPackage):
     material_prefix = "ngff05"
+
+
+def build_inputs(cache, targets):
+    paths, sources, _, commands = msvc_inputs(ROOT, cache, targets.__contains__)
+    assert set(sources) == set(commands) == targets and all(sources.values())
+    return paths, {"targets": sources, "compile_command_sha256": {k: v["sha256"] for k, v in commands.items()}}
+
+
+def borrow_as(package, source, admission, name, destination):
+    record = admission["members"][name]
+    data = checked(source / name, record["sha256"])
+    assert len(data) == record["bytes"]
+    package._member(destination, data, record["material_id"])
+    return record["material_id"]
+
+
+def module_source_inputs(package, cache, target, image, image_admission, availability, prefix):
+    targets = {target, "ngff05_zstd", "ngff05_blosc", "snappy"}
+    paths, receipt = build_inputs(cache, targets)
+    paths.update({path: file_sha(ROOT / path) for path in NGFF05_MODULE_RECIPES})
+    original_inputs = (PACKET / "chunk-keys/Relocated 1.18/source").relative_to(ROOT).as_posix() + "/"
+    generated_prefix = cache.relative_to(ROOT).as_posix() + "/"
+    parents = []
+    mapping = {}
+    for path, digest in sorted(paths.items()):
+        if path.startswith(original_inputs):
+            suffix = path.removeprefix(original_inputs)
+            original = "source/" + suffix
+            assert image_admission["members"][original]["sha256"] == digest
+            staged = prefix + suffix
+            ident = borrow_as(package, image, image_admission, original, staged)
+        elif path.startswith(("cpp/", "plugins/")):
+            staged = prefix + path
+            ident = package.add(staged, checked(ROOT / path, digest), path)
+        elif path == ABI_HEADER or path.startswith(generated_prefix):
+            if path == ABI_HEADER:
+                assert digest == availability["required_external_abi_header"]["sha256"]
+            else:
+                relative = path.removeprefix(generated_prefix)
+                assert relative.startswith(("zstd-inputs/", "blosc-inputs/", "snappy-inputs/", "snappy-build/")) or relative in (
+                    "reader_plugin_profile.hpp", "ngff05_blosc.c"), relative
+            mapping[path] = {"sha256": digest, "recipe_input": True}
+            continue
+        else:
+            raise ValueError("Unexpected NGFF 0.5 compile input: " + path)
+        parents.append(ident)
+        mapping[path] = {"sha256": digest, "member": staged}
+    for suffix in ("LICENSE", "reader-plugin-kit/share/qupathxx/reader-plugin/profile.cmake",
+                   "reader-plugin-kit/share/qupathxx/reader-plugin/LICENSE", "third_party/zstd-1.5.7.tar.gz",
+                   "third_party/c-blosc-v1.21.6.tar.gz", "third_party/snappy-1.2.2.tar.gz"):
+        parents.append(borrow_as(package, image, image_admission, "source/" + suffix, prefix + suffix))
+    receipt["inputs"] = mapping
+    return parents, receipt
 
 
 def compiled_inputs(package, admission, *, module_only=False, blosc_sources=False, snappy_archive=None):

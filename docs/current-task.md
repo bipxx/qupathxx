@@ -8,6 +8,23 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - stage the NGFF 0.5 screening field module
+
+The Windows x64 ZIP contains 139 admitted files and pairs the optional
+module with its exact source and notices. SHA-256 is
+`e996119e9d07d9cea818111acb429aff9aef06148a7ea054c42d8a05e0103975`.
+The existing native host matched the pinned handoff archive. The relocated
+ZIP and offline rebuild from its source each passed all 14 field checks.
+The rebuilt module refused replay of a project that required the packaged
+reader's exact identity. Selective removal deleted 138 package files and
+preserved the native executables, three shared DLLs, saved project and raw
+export. Matching host reuse avoided any host or binding rebuild. Next,
+select the next eligible workflow from the active catalogue.
+[Archive admission](../build/gui-aggregation/catalogue-closure/ngff05/plate-handoff/qupathxx-ngff05-hcs-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ngff05/plate-handoff/relocated-replay.log) ·
+[Offline replay](../build/gui-aggregation/catalogue-closure/ngff05/plate-handoff/offline-replay.log) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ngff05/plate-handoff/removal/receipt.json)
+
 ## Verified locally - open a named NGFF 0.5 high-content screening field
 
 Select a declared well and field from the plate root in the native region and
@@ -25,7 +42,7 @@ covered invalid or undeclared selections, invalid row or acquisition
 metadata, and changes to the plate, selected well or sibling well after
 capture. Requiring a declared field also refused a viable but unlisted
 image directory. The new module built once against the admitted SDK and
-local codec archives. Next, stage its corresponding source and notices.
+local codec archives. The matching Windows ZIP has its own receipt above.
 [Producer and validation](benchmarks/ngff05/README.md#ngff-05-screening-plate-fields)
 
 ## Verified locally - stage the NGFF 0.5 label mask Windows package

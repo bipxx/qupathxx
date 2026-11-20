@@ -7,35 +7,14 @@ from pathlib import Path
 import zipfile
 
 from check_material_staging import check_archive, inventory
-from native_build_inputs import msvc_inputs
-from stage_ngff05 import ImagePackage, INVENTORY, LABELS, PACKET
+from stage_ngff05 import (ABI_HEADER, ImagePackage, INVENTORY, LABELS, PACKET, borrow_as,
+                          build_inputs, module_source_inputs)
 from stage_ngff_labels import ROOT, checked, file_sha, load
 
 
 PROVIDER = "org.qupathxx.ngff05-labels"
 MODULE = "qpx_ngff05_labels_plugin.dll"
 HOST = "qupathxx_labels.exe"
-LABEL_RECIPES = (
-    "plugins/ngff05/CMakeLists.txt", "plugins/ngff05/Blosc.cmake",
-    "plugins/ngff05/BloscDecoder.cmake", "plugins/ngff05/Snappy.cmake", "plugins/ngff05/Zstd.cmake",
-    "plugins/image-common/plugin_build.cmake", "plugins/image-common/reader_plugin_profile.hpp.in",
-    "plugins/image-common/stage_sdk_runtime.cmake", "plugins/image-common/write_manifest.cmake",
-    "plugins/blosc-bytes/source-lock.json", "plugins/parquet_matrix/decoder-sources.json",
-)
-
-
-def build_inputs(cache, targets):
-    paths, sources, _, commands = msvc_inputs(ROOT, cache, targets.__contains__)
-    assert set(sources) == set(commands) == targets and all(sources.values())
-    return paths, {"targets": sources, "compile_command_sha256": {k: v["sha256"] for k, v in commands.items()}}
-
-
-def borrow_as(package, source, admission, name, destination):
-    record = admission["members"][name]
-    data = checked(source / name, record["sha256"])
-    assert len(data) == record["bytes"]
-    package._member(destination, data, record["material_id"])
-    return record["material_id"]
 
 
 def main():
@@ -92,9 +71,8 @@ def main():
     host_parents = [ident for name, ident in package.members.items()
                     if name.startswith(("native/label-objects/", "bin/"))]
     host_staged = {}
-    abi_path = "build/format-family-plugins/sdk/include/qupathxx/sdk_abi.hpp"
     for path, digest in sorted(host_paths.items()):
-        if path == abi_path:
+        if path == ABI_HEADER:
             assert digest == availability["required_external_abi_header"]["sha256"]
             host_staged[path] = {"sha256": digest, "external": True}
             continue
@@ -117,41 +95,8 @@ def main():
                 borrow_as(package, legacy, legacy_admission, original, staged)
     host_inputs["inputs"] = host_staged
 
-    label_paths, label_inputs = build_inputs(label_cache, {"qpx_ngff05_labels_plugin", "ngff05_zstd",
-                                                          "ngff05_blosc", "snappy"})
-    label_paths.update({path: file_sha(ROOT / path) for path in LABEL_RECIPES})
-    original_inputs = (PACKET / "chunk-keys/Relocated 1.18/source").relative_to(ROOT).as_posix() + "/"
-    generated_prefix = label_cache.relative_to(ROOT).as_posix() + "/"
-    label_parents = []
-    label_staged = {}
-    for path, digest in sorted(label_paths.items()):
-        if path.startswith(original_inputs):
-            suffix = path.removeprefix(original_inputs)
-            original = "source/" + suffix
-            assert image_admission["members"][original]["sha256"] == digest
-            staged = "source/label/" + suffix
-            ident = borrow_as(package, image, image_admission, original, staged)
-        elif path.startswith(("cpp/", "plugins/")):
-            staged = "source/label/" + path
-            ident = package.add(staged, checked(ROOT / path, digest), path)
-        elif path == abi_path or path.startswith(generated_prefix):
-            if path == abi_path:
-                assert digest == availability["required_external_abi_header"]["sha256"]
-            else:
-                relative = path.removeprefix(generated_prefix)
-                assert relative.startswith(("zstd-inputs/", "blosc-inputs/", "snappy-inputs/", "snappy-build/")) or relative in (
-                    "reader_plugin_profile.hpp", "ngff05_blosc.c"), relative
-            label_staged[path] = {"sha256": digest, "recipe_input": True}
-            continue
-        else:
-            raise ValueError("Unexpected label compile input: " + path)
-        label_parents.append(ident)
-        label_staged[path] = {"sha256": digest, "member": staged}
-    for suffix in ("LICENSE", "reader-plugin-kit/share/qupathxx/reader-plugin/profile.cmake",
-                   "reader-plugin-kit/share/qupathxx/reader-plugin/LICENSE", "third_party/zstd-1.5.7.tar.gz",
-                   "third_party/c-blosc-v1.21.6.tar.gz", "third_party/snappy-1.2.2.tar.gz"):
-        label_parents.append(borrow_as(package, image, image_admission, "source/" + suffix, "source/label/" + suffix))
-    label_inputs["inputs"] = label_staged
+    label_parents, label_inputs = module_source_inputs(
+        package, label_cache, "qpx_ngff05_labels_plugin", image, image_admission, availability, "source/label/")
     for name in ("tools/ci/make_ngff05_labels_fixture.py", "cpp/tests/ngff_label_workflow_tests.cpp",
                  "docs/benchmarks/ngff05/README.md", "docs/label-analysis.md"):
         package.add("source/verification/" + name, (ROOT / name).read_bytes(), name)
