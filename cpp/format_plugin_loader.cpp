@@ -69,12 +69,18 @@ struct DuplicateKeys {
         return true;
     }
 };
+bool supported_family_abi(FormatPluginDomain domain,std::uint64_t abi) {
+    return abi==1 ||
+           (domain==FormatPluginDomain::Matrix && abi>=2 && abi<=QPX_MATRIX_ABI_V5) ||
+           (domain==FormatPluginDomain::Annotation && abi>=2 && abi<=QPX_ANNOTATION_ABI_V6) ||
+           (domain==FormatPluginDomain::AnnotationWriter && abi==QPX_ANNOTATION_WRITER_ABI_V2);
+}
 Json implementation_json(const FormatPluginInfo& info) {
     if(info.domain!=FormatPluginDomain::Matrix && info.domain!=FormatPluginDomain::Annotation &&
        info.domain!=FormatPluginDomain::AnnotationWriter && info.domain!=FormatPluginDomain::MatrixWriter &&
        info.domain!=FormatPluginDomain::LabelWriter && info.domain!=FormatPluginDomain::ImageWriter)refuse("invalid domain");
-    if((info.abi!=1 && !((info.abi>=2 && info.abi<=QPX_MATRIX_ABI_V5) && info.domain==FormatPluginDomain::Matrix) &&
-        !((info.abi>=2 && info.abi<=QPX_ANNOTATION_ABI_V6) && info.domain==FormatPluginDomain::Annotation)) || !valid_reader_plugin_id(info.provider_id))refuse("invalid provider identity");
+    if(!supported_family_abi(info.domain,info.abi) || !valid_reader_plugin_id(info.provider_id))
+        refuse("invalid provider identity");
     clean(info.format_id,64);clean(info.display_name,256);clean(info.version,256);clean(info.contract,256);clean(info.profile,256);
     if(info.format_id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-")!=std::string::npos)refuse("invalid format ID");
     if(!sha(info.module_sha256))refuse("invalid module digest");
@@ -120,8 +126,7 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
     else if(domain=="image-write")info.domain=FormatPluginDomain::ImageWriter;
     else refuse("unsupported domain");
     const auto& abi=descriptor.at("abi");
-    if(!abi.is_number_unsigned() || (abi!=1 && !((abi==2 || abi==3 || abi==4 || abi==QPX_MATRIX_ABI_V5) && info.domain==FormatPluginDomain::Matrix) &&
-        !((abi==2 || abi==3 || abi==4 || abi==5 || abi==QPX_ANNOTATION_ABI_V6) && info.domain==FormatPluginDomain::Annotation)) ||
+    if(!abi.is_number_unsigned() || !supported_family_abi(info.domain,abi.get<std::uint64_t>()) ||
         info.profile!=format_plugin_profile())refuse("ABI/compiler/CRT profile mismatch");
     info.abi=abi.get<std::uint32_t>();
     if(info.domain==FormatPluginDomain::Matrix && info.abi>=2 && duplicate_options)
@@ -133,7 +138,7 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
     if((info.domain==FormatPluginDomain::MatrixWriter || info.domain==FormatPluginDomain::AnnotationWriter ||
        info.domain==FormatPluginDomain::LabelWriter || info.domain==FormatPluginDomain::ImageWriter) &&
        descriptor.contains("options"))
-        refuse("format writer ABI1 does not take default options");
+        refuse("format writer does not take default options");
     const auto file=[](const Json& item){return NativePluginFile{field(item,"path",32768),field(item,"sha256",64)};};
     std::vector<NativePluginFile> dependencies;
     const auto& list=descriptor.at("dependencies");if(!list.is_array() || list.size()>63)refuse("invalid dependency count");
@@ -169,13 +174,19 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
         if(api.struct_size!=sizeof(api) || api.abi_version!=info.abi)refuse("matrix writer API table mismatch");
         result->module->callback(api.describe);result->module->callback(api.encode);
     } else if(info.domain==FormatPluginDomain::AnnotationWriter) {
-        auto entry=reinterpret_cast<decltype(&qpx_annotation_writer_entry_v1)>(
-            result->module->symbol("qpx_annotation_writer_entry_v1"));
-        auto& api=result->annotation_writer;api.struct_size=sizeof(api);
-        try{status=entry(info.abi,&api,&error);}catch(...){refuse("annotation writer entry threw across C ABI");}
-        returned(error,errors.data(),errors.size(),status);
-        if(api.struct_size!=sizeof(api) || api.abi_version!=info.abi)refuse("annotation writer API table mismatch");
-        result->module->callback(api.describe);result->module->callback(api.encode);
+        const auto bind=[&](auto& api,auto entry) {
+            api.struct_size=sizeof(api);
+            try{status=entry(info.abi,&api,&error);}catch(...){refuse("annotation writer entry threw across C ABI");}
+            returned(error,errors.data(),errors.size(),status);
+            if(api.struct_size!=sizeof(api) || api.abi_version!=info.abi)refuse("annotation writer API table mismatch");
+            result->module->callback(api.describe);result->module->callback(api.encode);
+        };
+        if(info.abi==QPX_ANNOTATION_WRITER_ABI_V2)
+            bind(result->annotation_canvas_writer,reinterpret_cast<decltype(&qpx_annotation_writer_entry_v2)>(
+                result->module->symbol("qpx_annotation_writer_entry_v2")));
+        else
+            bind(result->annotation_writer,reinterpret_cast<decltype(&qpx_annotation_writer_entry_v1)>(
+                result->module->symbol("qpx_annotation_writer_entry_v1")));
     } else if(info.domain==FormatPluginDomain::Matrix && matrix_directory_abi(info.abi)) {
         auto& api=result->matrix_store;api.struct_size=sizeof(api);
         if(info.abi==4) {
@@ -266,7 +277,9 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
         else if(info.domain==FormatPluginDomain::MatrixWriter)
             status=result->matrix_writer.describe(&actual,&error);
         else if(info.domain==FormatPluginDomain::AnnotationWriter)
-            status=result->annotation_writer.describe(&actual,&error);
+            status=info.abi==QPX_ANNOTATION_WRITER_ABI_V2?
+                result->annotation_canvas_writer.describe(&actual,&error):
+                result->annotation_writer.describe(&actual,&error);
         else if(info.domain==FormatPluginDomain::Matrix)
             status=matrix_directory_abi(info.abi)?result->matrix_store.describe(&actual,&error):
                 (info.abi>=2?result->matrix_typed.describe(&actual,&error):result->matrix.describe(&actual,&error));

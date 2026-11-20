@@ -632,7 +632,7 @@ Channel `-1` applies to all channels. Z and time are zero-based concrete
 indices. The default remains C=-1/Z0/T0. ROI aggregation can use the stored
 frame and requires an area annotation on that plane.
 
-ABI3–5 `annotations-import` also accepts `--unpositioned-z INDEX`,
+ABI3–6 `annotations-import` also accepts `--unpositioned-z INDEX`,
 `--unpositioned-time INDEX` (native zero-based) and
 `--legacy-position-axis channel|z|time`. Ambiguous planes refuse without a choice.
 `--plugin-options-json JSON` forwards native normalized provider options through
@@ -645,6 +645,12 @@ The matching M05 host also forwards `--plugin-options-json` for `matrix-index`.
 When the QMX has coordinates, its `spatial_frame` report includes the frame ID,
 source ID, unit, channel/Z/time plane, dimensions and available calibration.
 Format-CLI errors, including existing-output refusal, return exit code 2.
+
+The [optional SVG annotation writer](../plugins/svg_annotations/writer/README.md)
+uses annotation writer ABI2 to receive the saved level-zero canvas as well as
+the existing typed shape and sink request. The SVG importer checks this
+canvas on reimport. Canvas-aware export and ABI1 writers use the same native
+geometry projection, loss reporting and protected file publication.
 
 Plain CMake keeps Python OFF. Enable `QUPATHXX_BUILD_FORMAT_PLUGINS=ON` for the
 Windows x64 MSVC Release `/MD` host. Host configuration needs no prebuilt kit.

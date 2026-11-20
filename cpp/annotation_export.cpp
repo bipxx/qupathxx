@@ -204,13 +204,25 @@ AnnotationPluginExportReport save_project_annotations_with_plugin(
     qpx_reader_cancel_v1 cancel{cancelled?cancel_writer:nullptr,const_cast<std::atomic<bool>*>(cancelled)};
     const qpx_annotation_writer_request_v1 request{sizeof(request),0,projection.rows.data(),
         projection.rows.size(),max_output,cancel,OutputSink::write,&sink};
+    const auto& metadata=document->metadata();
+    const auto canvas_abi=plugin.info.abi==QPX_ANNOTATION_WRITER_ABI_V2;
+    if(canvas_abi && (metadata.width<=0 || metadata.height<=0))
+        throw std::invalid_argument("Annotation export requires positive image dimensions");
     std::array<char,4096> message{};
     qpx_reader_text_v1 error{message.data(),message.size(),0};
     qpx_reader_status_v1 status;
     {
         std::lock_guard<std::mutex> lock(plugin.calls);
         workflow_checkpoint(cancelled);
-        try {status=plugin.annotation_writer.encode(&request,&error);}
+        try {
+            if(canvas_abi) {
+                const qpx_annotation_writer_request_v2 frame{sizeof(frame),0,
+                    std::uint64_t(metadata.width),std::uint64_t(metadata.height),request};
+                status=plugin.annotation_canvas_writer.encode(&frame,&error);
+            } else {
+                status=plugin.annotation_writer.encode(&request,&error);
+            }
+        }
         catch(...) {throw std::runtime_error("Annotation writer threw across C ABI");}
     }
     workflow_checkpoint(cancelled);

@@ -28,6 +28,7 @@ struct AdmittedFormatPlugin {
     qpx_matrix_writer_api_v1 matrix_writer{};
     qpx_label_writer_api_v1 label_writer{};
     qpx_image_writer_api_v1 image_writer{};
+    qpx_annotation_writer_api_v2 annotation_canvas_writer{};
 };
 inline bool matrix_directory_abi(std::uint32_t abi) noexcept {
     return abi==QPX_MATRIX_ABI_V3 || abi==QPX_MATRIX_ABI_V4;

@@ -13,10 +13,9 @@ roadmaps retain individual profiles and acceptance criteria. G01–G05 below
 and all 22 selected fluorescence and spatial-omics contracts are complete.
 [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
 
-**Latest delivery.** The optional Windows x64 crop archive reader opens
-default Zarr-Python ZipStores with Zstandard chunks and exact typed fills,
-including archives made entirely of fill values. QuPathxx-authored crops
-retain complete-grid verification. [Default producer receipt](current-task.md#verified-locally---read-default-zarr-python-crop-archives)
+**Latest delivery.** The optional Windows x64 SVG writer exports saved
+annotations with exact supported geometry and the level-zero image canvas.
+[SVG delivery receipt](current-task.md#verified-locally---stage-the-native-svg-annotation-writer-and-host)
 
 ### Format and integration candidates
 

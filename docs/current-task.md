@@ -8,6 +8,47 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - stage the native SVG annotation writer and host
+
+Select X03's round-trip exchange with vector tools. The existing SVG reader
+checks the image canvas, but the frozen annotation writer ABI carries only
+shapes. Add the canvas to a versioned writer request and keep ABI1 entry
+points. Use saved level-zero dimensions and the existing project projection,
+loss admission and protected output.
+
+The selected native SVG writer covers 2D pixel rectangles, ellipses, lines,
+polylines and simple polygons on the default plane. Check exact decimal
+coordinates, canvas, Unicode names and stroke colors using XML readback and
+the existing SVG importer. Refuse unrepresentable shapes or plane state.
+Build the standalone writer and only the changed format host. Check ABI1
+writer compatibility on that host.
+
+The standalone writer compiled. The first catalogue check exposed a second
+family ABI test in manifest admission. Use one version check for admission
+and implementation identity. Rebuild the changed loader and export units
+and reuse the writer.
+
+The 94-member Windows x64 ZIP has SHA-256
+`df7ff8ea036a3cd318d2128af36ce728beb26c50e413971d853f35f1c1d90306`.
+The relocated package and independent offline writer rebuild each passed
+all 15 checks and emitted byte-identical overlays. The SVG and native
+reimport retain five shapes, the 61 by 37 pixel canvas, exact coordinates,
+Unicode titles and explicit stroke colors. The importer refuses the same
+overlay on a different canvas. The existing ImageJ ABI1 writer passed all
+12 checks on the same host.
+
+Selective removal deleted 91 owned files and preserved 17 protected files.
+The exact reconstructed host source configured offline with Python disabled.
+The multi-plane test used existing unpositioned import selectors. The writer
+also enforces the importer's node and points attribute limits.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/svg-writer/handoff/qupathxx-svg-annotation-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/svg-writer/handoff/relocated-replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/svg-writer/handoff/rebuilt-replay.json) ·
+[Offline host configuration](../build/gui-aggregation/catalogue-closure/svg-writer/handoff/offline-host.json) ·
+[ABI1 regression](../build/gui-aggregation/catalogue-closure/svg-writer/abi1-regression.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/svg-writer/handoff/relocated%20and%20removed/receipt.json)
+
 ## Verified locally - read default Zarr-Python crop archives
 
 The independent Zarr-Python 3.1.6 default producer writes Zstandard chunks

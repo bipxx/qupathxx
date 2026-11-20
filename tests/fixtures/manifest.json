@@ -162394,5 +162394,687 @@
         }
       }
     }
+  },
+  "svg_annotation_writer": {
+    "scope": "Native SVG annotation writer and matching Windows format CLI",
+    "members": [
+      {
+        "filename": "annotation_export.cpp",
+        "source": "cpp/annotation_export.cpp",
+        "bytes": 11822,
+        "sha256": "e7c4054d62a59b5b57edac6a2c6da59cae2e980539596511fe3cc84123bca553",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-e7c4054d62a59b5b57edac6a",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_plugin_loader.cpp",
+        "source": "cpp/format_plugin_loader.cpp",
+        "bytes": 30886,
+        "sha256": "e978657bd86a0217eb36f0ab58f39913f0da90988dbfafe3185f34c3d2ab145b",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-e978657bd86a0217eb36f0ab",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_plugin_loader.hpp",
+        "source": "cpp/format_plugin_loader.hpp",
+        "bytes": 1953,
+        "sha256": "4a1430790be1ca9c00cab63c6d230e352b0e4bf2ede52d2bdba1e5e04416a814",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-4a1430790be1ca9c00cab63c",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "annotation_writer_plugin.h",
+        "source": "cpp/include/qupathxx/annotation_writer_plugin.h",
+        "bytes": 3062,
+        "sha256": "f6bb0bff3b7beeb25a8e49e54a4661154d8a73ee909ecb2e3c41666509650196",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-f6bb0bff3b7beeb25a8e49e5",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr.cpp",
+        "source": "cpp/ome_zarr.cpp",
+        "bytes": 22628,
+        "sha256": "2a0f965c96e464e651c58d9e0f179e76e5262a6b8f5cdaa8a96677964e819582",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-2a0f965c96e464e651c58d9e",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr_internal.hpp",
+        "source": "cpp/ome_zarr_internal.hpp",
+        "bytes": 4600,
+        "sha256": "b40994f977b3b7246750ede0d7efd2783933ae3ce1c8739245e1652ac6017b37",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-b40994f977b3b7246750ede0",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr_metadata.cpp",
+        "source": "cpp/ome_zarr_metadata.cpp",
+        "bytes": 36781,
+        "sha256": "f1f10524f661f4e451240bdcd2fb3a39a176f181c655d344c557f463fdf8edc9",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-f1f10524f661f4e451240bdc",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr_server.cpp",
+        "source": "cpp/ome_zarr_server.cpp",
+        "bytes": 13621,
+        "sha256": "57f910e6e52cd3ff694f62025f1d5785b5c21a3ad9176c9a55cd85c9ddaf9571",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-57f910e6e52cd3ff694f6202",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr_store.cpp",
+        "source": "cpp/ome_zarr_store.cpp",
+        "bytes": 7840,
+        "sha256": "834677ab1f4b340976d3633b1ceda64613232fdc5851cf943b901ce9ffdac48f",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-834677ab1f4b340976d3633b",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "stored_zip_read.hpp",
+        "source": "cpp/stored_zip_read.hpp",
+        "bytes": 11247,
+        "sha256": "540d9a40332544c2296be01e8796a05df1a6a8ade171f397c3169c9c6bfcd248",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-540d9a40332544c2296be01e",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "zarr_zip_store.cpp",
+        "source": "cpp/zarr_zip_store.cpp",
+        "bytes": 5586,
+        "sha256": "e2ab6c6a1a9ac17deba05b66e1c846bd7e47e14cebbac79798038f2135187654",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-e2ab6c6a1a9ac17deba05b66",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "zarr_zip_store.hpp",
+        "source": "cpp/zarr_zip_store.hpp",
+        "bytes": 956,
+        "sha256": "8a87daa3211a5fa311a8b6c5156d7a7ee5877ab3d25fe556166ae7728b19840d",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-8a87daa3211a5fa311a8b6c5",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "HOST-SOURCE-INPUTS.sha256",
+        "source": "Exact native host source inputs",
+        "bytes": 103692,
+        "sha256": "f8e9e232daac47d875584c065acbd19fb25963025eaa3679f3c4712253172bbd",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-f8e9e232daac47d875584c06",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 35184,
+        "sha256": "e0eedba615d5cd1b986afb6c5b3a4b1ae33713e7e9dc74d19daec5e3221f9d2e",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-e0eedba615d5cd1b986afb6c",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_plugin.h",
+        "source": "cpp/include/qupathxx/format_plugin.h",
+        "bytes": 26540,
+        "sha256": "fa6082ee0d4961574bc580d3e784a481544f3a551aeb73479d3c9a85b95f77a0",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-fa6082ee0d4961574bc580d3",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "reader_plugin.h",
+        "source": "cpp/include/qupathxx/reader_plugin.h",
+        "bytes": 11255,
+        "sha256": "503cdf136ae6267268f072f334a1076d20a20fb7137a6ad1e228645a5a99ac5d",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "reader_input.hpp",
+        "source": "plugins/format-common/reader_input.hpp",
+        "bytes": 6693,
+        "sha256": "d28699dcfd9f86b1a2481205686883ab791837545c3e97d17dbe025c010ee24b",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-d28699dcfd9f86b1a2481205",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "write_manifest.cmake",
+        "source": "plugins/format-common/write_manifest.cmake",
+        "bytes": 1859,
+        "sha256": "adfff0e14229514bce466a5f658821d9fdd5a003541f6d62afc28ab9b7288228",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-adfff0e14229514bce466a5f",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "CMakeLists.txt",
+        "source": "plugins/svg_annotations/writer/CMakeLists.txt",
+        "bytes": 1722,
+        "sha256": "93116d7c37ce6d1fc25ea54b107fcf1dd20b4e1455595e37397b2ec1b1f15512",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-93116d7c37ce6d1fc25ea54b",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "writer.cpp",
+        "source": "plugins/svg_annotations/writer/writer.cpp",
+        "bytes": 9813,
+        "sha256": "500745161c38f9a02f5bc895bfa2c00bc0b9b5846e5a4debb6e550d55b30c64a",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-500745161c38f9a02f5bc895",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "check_svg_annotation_writer.py",
+        "source": "tools/ci/check_svg_annotation_writer.py",
+        "bytes": 7352,
+        "sha256": "866e078b2f55df0625140ce9c24445d5d2c346e7e69f00d788b187a1b0a02b0d",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-code-866e078b2f55df0625140ce9",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "qpx_svg_annotation_writer.dll",
+        "source": "Qualified SVG annotation writer",
+        "bytes": 159744,
+        "sha256": "4c6a7cf977de3a8099e40875b790dbc2f69935c7dbf5f898bd60adecfa12ff5e",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-derived_asset-4c6a7cf977de3a8099e40875-8e5d440c0bfb",
+          "category": "admitted_open",
+          "kind": "derived_asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "svg-annotation-writer-AGPL-3.0-only-code-e0eedba615d5cd1b986afb6c",
+            "svg-annotation-writer-AGPL-3.0-only-code-f6bb0bff3b7beeb25a8e49e5",
+            "svg-annotation-writer-AGPL-3.0-only-code-fa6082ee0d4961574bc580d3",
+            "svg-annotation-writer-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+            "svg-annotation-writer-AGPL-3.0-only-code-d28699dcfd9f86b1a2481205",
+            "svg-annotation-writer-AGPL-3.0-only-code-adfff0e14229514bce466a5f",
+            "svg-annotation-writer-AGPL-3.0-only-code-93116d7c37ce6d1fc25ea54b",
+            "svg-annotation-writer-AGPL-3.0-only-code-500745161c38f9a02f5bc895",
+            "svg-annotation-writer-AGPL-3.0-only-code-866e078b2f55df0625140ce9"
+          ]
+        }
+      },
+      {
+        "filename": "qupathxx_format_import.exe",
+        "source": "qupathxx_format_import.exe",
+        "bytes": 9502720,
+        "sha256": "0aca47e7ee6d55b14a4f717f6bcb0eb61e8c4a5c8f7b733397ffb39e29eb8625",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-derived_asset-0aca47e7ee6d55b14a4f717f-2201bbe97e1a",
+          "category": "admitted_open",
+          "kind": "derived_asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "native-output-9bff21e1082b57e9914909a156ad121d508d2203a8c6ab4d8d41eb74cc19fa0e",
+            "native-output-64c8a686deccd9e3d5ae66f96ba1276c23faf6ab00564feee421ae91f552b7d6",
+            "native-output-dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635",
+            "molecular-desktop-notice-beb8e42e9d6b4284e03304d0",
+            "native-output-dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+            "native-notice-qpx_hdf5-src-LICENSE",
+            "project-notice-imagej-shape-NOTICE-txt",
+            "openslide-notice-libtiff-LICENSE-md",
+            "lodepng-LICENSE",
+            "native-output-46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+            "opencv-notice-LICENSE",
+            "opencv-notice-softfloat-notice-txt",
+            "opencv-notice-SOURCE-NOTICES-txt",
+            "opencv-notice-zlib-notice-txt",
+            "png-plugin-AGPL-3-0-only-e0eedba615d5cd1b986afb6c",
+            "molecular-desktop-notice-f6d54bedc1907c4fed5c3e6c",
+            "native-notice-qpx_jpeg-src-LICENSE-md",
+            "molecular-desktop-notice-9a38bbdd1dee9e405feb1e4b",
+            "openslide-notice-libjpeg-turbo-README-ijg",
+            "native-notice-qpx_zlib-src-LICENSE",
+            "native-notice-qpx_xml-src-LICENSE-txt",
+            "openslide-notice-cairo-COPYING",
+            "openslide-notice-cairo-COPYING-LGPL-2-1",
+            "openslide-notice-cairo-COPYING-MPL-1-1",
+            "openslide-notice-glib-COPYING",
+            "openslide-notice-libdicom-LICENSE",
+            "openslide-notice-libffi-LICENSE",
+            "openslide-notice-libjpeg-turbo-LICENSE-md",
+            "openslide-notice-libpng-LICENSE",
+            "openslide-notice-libxml2-Copyright",
+            "openslide-notice-openjpeg-LICENSE",
+            "openslide-notice-openslide-COPYING-LESSER",
+            "openslide-notice-pixman-COPYING",
+            "openslide-notice-proxy-libintl-COPYING",
+            "openslide-notice-sqlite-PUBLIC-DOMAIN-txt",
+            "openslide-notice-uthash-LICENSE",
+            "openslide-notice-zlib-ng-LICENSE-md",
+            "openslide-notice-zstandard-LICENSE",
+            "tiff-label-writer-AGPL-3.0-only-code-98a46076419ad1bffbbf1758",
+            "tiff-label-writer-AGPL-3.0-only-code-aaa9e2baa0b3a3a0b0ed39cd",
+            "tiff-label-writer-AGPL-3.0-only-code-0df4316b3a95ea00d66012b2",
+            "tiff-label-writer-AGPL-3.0-only-code-8a463b32178aecd64025049e",
+            "tiff-label-writer-AGPL-3.0-only-code-e6045201e4fc067785985fef",
+            "tiff-label-writer-AGPL-3.0-only-code-63faade838903e4cf86e0ba5",
+            "tiff-label-writer-AGPL-3.0-only-code-a820e84a29ff5113911e81b8",
+            "tiff-label-writer-AGPL-3.0-only-code-eca9f208bb2a584326067270",
+            "tiff-label-writer-AGPL-3.0-only-code-d5ef394de2a9f1fb7780a311",
+            "tiff-label-writer-AGPL-3.0-only-code-5923e5bff768051912964df6",
+            "tiff-label-writer-AGPL-3.0-only-code-4ef18803969fb6de75cd6bf7",
+            "tiff-label-writer-AGPL-3.0-only-code-0ed879bd6d6827dc348b386e",
+            "tiff-label-writer-AGPL-3.0-only-code-16203e7c6ac48dd86627cbc4",
+            "tiff-label-writer-AGPL-3.0-only-code-7fac8471ea8d6e797f56d2f9",
+            "tiff-label-writer-AGPL-3.0-only-code-804da0d1cc8901591a5f9467",
+            "tiff-label-writer-AGPL-3.0-only-asset-3184ad798825c9366115de63",
+            "ome-tiff-writer-AGPL-3.0-only-code-8363243bd46f54cf23a9d7e4",
+            "ome-tiff-writer-AGPL-3.0-only-code-cc1509e53f495d2acf9d21ff",
+            "ome-tiff-writer-AGPL-3.0-only-code-69b1488a63d185447613621c",
+            "ome-tiff-writer-AGPL-3.0-only-code-36897495d91c3466db990916",
+            "ome-tiff-writer-AGPL-3.0-only-code-6fd5d08ae92c12dbea9887b1",
+            "ome-tiff-writer-AGPL-3.0-only-code-c0005b2411271fec6bad95a0",
+            "ome-tiff-writer-AGPL-3.0-only-code-4c76cfad857d13c3a89acdcd",
+            "ome-tiff-writer-AGPL-3.0-only-code-339e93eeafad764f1016ce53",
+            "ome-tiff-writer-AGPL-3.0-only-code-90130c202e1c1b9f88b952ae",
+            "svg-annotation-writer-AGPL-3.0-only-code-e7c4054d62a59b5b57edac6a",
+            "svg-annotation-writer-AGPL-3.0-only-code-e978657bd86a0217eb36f0ab",
+            "svg-annotation-writer-AGPL-3.0-only-code-4a1430790be1ca9c00cab63c",
+            "svg-annotation-writer-AGPL-3.0-only-code-f6bb0bff3b7beeb25a8e49e5",
+            "svg-annotation-writer-AGPL-3.0-only-code-2a0f965c96e464e651c58d9e",
+            "svg-annotation-writer-AGPL-3.0-only-code-b40994f977b3b7246750ede0",
+            "svg-annotation-writer-AGPL-3.0-only-code-f1f10524f661f4e451240bdc",
+            "svg-annotation-writer-AGPL-3.0-only-code-57f910e6e52cd3ff694f6202",
+            "svg-annotation-writer-AGPL-3.0-only-code-834677ab1f4b340976d3633b",
+            "svg-annotation-writer-AGPL-3.0-only-code-540d9a40332544c2296be01e",
+            "svg-annotation-writer-AGPL-3.0-only-code-e2ab6c6a1a9ac17deba05b66",
+            "svg-annotation-writer-AGPL-3.0-only-code-8a87daa3211a5fa311a8b6c5",
+            "svg-annotation-writer-AGPL-3.0-only-code-f8e9e232daac47d875584c06"
+          ]
+        }
+      },
+      {
+        "filename": "svg-annotation-writer-plugins.json",
+        "source": "Digest-bound writer manifest",
+        "bytes": 548,
+        "sha256": "f793105d3106122695982babb4cb6c45c5ad8bfcd917d8b51e2c0bfd48b6cf38",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-asset-f793105d3106122695982bab-3daa64edf180",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "svg-annotation-writer-AGPL-3.0-only-derived_asset-4c6a7cf977de3a8099e40875-8e5d440c0bfb"
+          ]
+        }
+      },
+      {
+        "filename": "results.json",
+        "source": "Exact SVG overlay verification receipt",
+        "bytes": 537,
+        "sha256": "2ebc5d4e44fd0e1fd835cdf3dfb4dd80ac73bac4b9b6c58b080d8358ea432e8c",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-asset-2ebc5d4e44fd0e1fd835cdf3-a51d144ba32e",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "svg-annotation-writer-AGPL-3.0-only-derived_asset-4c6a7cf977de3a8099e40875-8e5d440c0bfb",
+            "svg-annotation-writer-AGPL-3.0-only-derived_asset-0aca47e7ee6d55b14a4f717f-2201bbe97e1a"
+          ]
+        }
+      },
+      {
+        "filename": "README.md",
+        "source": "Install and offline build instructions",
+        "bytes": 2540,
+        "sha256": "527d03a03aca9c3d3a8276967b487dab90fa861a2ed45016fa5c0ff550843d2f",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-asset-527d03a03aca9c3d3a827696",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "SOURCE.json",
+        "source": "Exact per-provider and reused-native identities",
+        "bytes": 5873,
+        "sha256": "0bf588ee57bd30971a84da113031e9ed9c3fb43bde119d0c667a1bf2daf2124c",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-asset-0bf588ee57bd30971a84da11",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "PACKAGE.json",
+        "source": "Exact owned paths and member digests",
+        "bytes": 26909,
+        "sha256": "b57ecdf53451f20852b75efeebc4986832f232b3df3a32ac8e47a5b0ed6cacea",
+        "material": {
+          "id": "svg-annotation-writer-AGPL-3.0-only-asset-b57ecdf53451f20852b75efe",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      }
+    ],
+    "deliveries": {
+      "4c6a7cf977de3a8099e40875b790dbc2f69935c7dbf5f898bd60adecfa12ff5e": {
+        "providers": {
+          "org.qupathxx.svg-annotation-writer": {
+            "provider_id": "org.qupathxx.svg-annotation-writer",
+            "format_id": "svg-pixel-overlay",
+            "domain": "annotation-write",
+            "display_name": "SVG pixel annotation writer",
+            "version": "1.0.0",
+            "contract": "svg-pixel-overlay-writer/1",
+            "abi": 2,
+            "profile": "windows-x64-msvc1944-release-md",
+            "module": {
+              "path": "qpx_svg_annotation_writer.dll",
+              "sha256": "4c6a7cf977de3a8099e40875b790dbc2f69935c7dbf5f898bd60adecfa12ff5e"
+            },
+            "dependencies": []
+          }
+        },
+        "members": {
+          "bin/geos.dll": "native-output-9bff21e1082b57e9914909a156ad121d508d2203a8c6ab4d8d41eb74cc19fa0e",
+          "bin/geos_c.dll": "native-output-64c8a686deccd9e3d5ae66f96ba1276c23faf6ab00564feee421ae91f552b7d6",
+          "bin/libopenslide-1.dll": "native-output-dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635",
+          "licenses/boost-math/LICENSE_1_0.txt": "molecular-desktop-notice-beb8e42e9d6b4284e03304d0",
+          "licenses/geos/COPYING": "native-output-dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+          "licenses/hdf5/LICENSE": "native-notice-qpx_hdf5-src-LICENSE",
+          "licenses/imagej-shape/NOTICE.txt": "project-notice-imagej-shape-NOTICE-txt",
+          "licenses/libtiff/LICENSE.md": "openslide-notice-libtiff-LICENSE-md",
+          "licenses/lodepng/LICENSE": "lodepng-LICENSE",
+          "licenses/nlohmann-json/LICENSE.MIT": "native-output-46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+          "licenses/opencv/LICENSE": "opencv-notice-LICENSE",
+          "licenses/opencv/softfloat-notice.txt": "opencv-notice-softfloat-notice-txt",
+          "licenses/opencv/SOURCE-NOTICES.txt": "opencv-notice-SOURCE-NOTICES-txt",
+          "licenses/opencv/zlib-notice.txt": "opencv-notice-zlib-notice-txt",
+          "licenses/qupathxx/LICENSE": "png-plugin-AGPL-3-0-only-e0eedba615d5cd1b986afb6c",
+          "licenses/sqlite/sqlite-LICENSE.txt": "molecular-desktop-notice-f6d54bedc1907c4fed5c3e6c",
+          "licenses/tiff-jpeg/LICENSE.md": "native-notice-qpx_jpeg-src-LICENSE-md",
+          "licenses/tiff-jpeg/NOTICE.txt": "molecular-desktop-notice-9a38bbdd1dee9e405feb1e4b",
+          "licenses/tiff-jpeg/README.ijg": "openslide-notice-libjpeg-turbo-README-ijg",
+          "licenses/tiff-zlib/LICENSE": "native-notice-qpx_zlib-src-LICENSE",
+          "licenses/tinyxml2/LICENSE.txt": "native-notice-qpx_xml-src-LICENSE-txt",
+          "licenses/openslide-sdk/cairo/COPYING": "openslide-notice-cairo-COPYING",
+          "licenses/openslide-sdk/cairo/COPYING-LGPL-2.1": "openslide-notice-cairo-COPYING-LGPL-2-1",
+          "licenses/openslide-sdk/cairo/COPYING-MPL-1.1": "openslide-notice-cairo-COPYING-MPL-1-1",
+          "licenses/openslide-sdk/glib/COPYING": "openslide-notice-glib-COPYING",
+          "licenses/openslide-sdk/libdicom/LICENSE": "openslide-notice-libdicom-LICENSE",
+          "licenses/openslide-sdk/libffi/LICENSE": "openslide-notice-libffi-LICENSE",
+          "licenses/openslide-sdk/libjpeg-turbo/LICENSE.md": "openslide-notice-libjpeg-turbo-LICENSE-md",
+          "licenses/openslide-sdk/libjpeg-turbo/README.ijg": "openslide-notice-libjpeg-turbo-README-ijg",
+          "licenses/openslide-sdk/libpng/LICENSE": "openslide-notice-libpng-LICENSE",
+          "licenses/openslide-sdk/libtiff/LICENSE.md": "openslide-notice-libtiff-LICENSE-md",
+          "licenses/openslide-sdk/libxml2/Copyright": "openslide-notice-libxml2-Copyright",
+          "licenses/openslide-sdk/OpenJPEG/LICENSE": "openslide-notice-openjpeg-LICENSE",
+          "licenses/openslide-sdk/OpenSlide/COPYING.LESSER": "openslide-notice-openslide-COPYING-LESSER",
+          "licenses/openslide-sdk/pixman/COPYING": "openslide-notice-pixman-COPYING",
+          "licenses/openslide-sdk/proxy-libintl/COPYING": "openslide-notice-proxy-libintl-COPYING",
+          "licenses/openslide-sdk/SQLite/PUBLIC-DOMAIN.txt": "openslide-notice-sqlite-PUBLIC-DOMAIN-txt",
+          "licenses/openslide-sdk/uthash/LICENSE": "openslide-notice-uthash-LICENSE",
+          "licenses/openslide-sdk/zlib-ng/LICENSE.md": "openslide-notice-zlib-ng-LICENSE-md",
+          "licenses/openslide-sdk/Zstandard/LICENSE": "openslide-notice-zstandard-LICENSE",
+          "source/host-delta/cpp/batch_main.cpp": "tiff-label-writer-AGPL-3.0-only-code-98a46076419ad1bffbbf1758",
+          "source/host-delta/cpp/expression_matrix.cpp": "tiff-label-writer-AGPL-3.0-only-code-aaa9e2baa0b3a3a0b0ed39cd",
+          "source/host-delta/cpp/expression_matrix_export.hpp": "tiff-label-writer-AGPL-3.0-only-code-0df4316b3a95ea00d66012b2",
+          "source/host-delta/cpp/expression_matrix_internal.hpp": "tiff-label-writer-AGPL-3.0-only-code-8a463b32178aecd64025049e",
+          "source/host-delta/cpp/expression_matrix_metadata.cpp": "tiff-label-writer-AGPL-3.0-only-code-e6045201e4fc067785985fef",
+          "source/host-delta/cpp/include/qupathxx/annotation_export.hpp": "tiff-label-writer-AGPL-3.0-only-code-63faade838903e4cf86e0ba5",
+          "source/host-delta/cpp/include/qupathxx/label_workflow.hpp": "tiff-label-writer-AGPL-3.0-only-code-a820e84a29ff5113911e81b8",
+          "source/host-delta/cpp/include/qupathxx/label_writer_plugin.h": "tiff-label-writer-AGPL-3.0-only-code-eca9f208bb2a584326067270",
+          "source/host-delta/cpp/include/qupathxx/matrix_writer_plugin.h": "tiff-label-writer-AGPL-3.0-only-code-d5ef394de2a9f1fb7780a311",
+          "source/host-delta/cpp/label_cli.cpp": "tiff-label-writer-AGPL-3.0-only-code-5923e5bff768051912964df6",
+          "source/host-delta/cpp/label_main.cpp": "tiff-label-writer-AGPL-3.0-only-code-4ef18803969fb6de75cd6bf7",
+          "source/host-delta/cpp/label_workflow.cpp": "tiff-label-writer-AGPL-3.0-only-code-0ed879bd6d6827dc348b386e",
+          "source/host-delta/cpp/ngff_label_mask.cpp": "tiff-label-writer-AGPL-3.0-only-code-16203e7c6ac48dd86627cbc4",
+          "source/host-delta/cpp/reader_plugin_cli.hpp": "tiff-label-writer-AGPL-3.0-only-code-7fac8471ea8d6e797f56d2f9",
+          "source/host-delta/cpp/tests/ngff_label_workflow_tests.cpp": "tiff-label-writer-AGPL-3.0-only-code-804da0d1cc8901591a5f9467",
+          "HOST-SOURCE-BASE.json": "tiff-label-writer-AGPL-3.0-only-asset-3184ad798825c9366115de63",
+          "source/host-delta/cmake/FormatPlugins.cmake": "ome-tiff-writer-AGPL-3.0-only-code-8363243bd46f54cf23a9d7e4",
+          "source/host-delta/cpp/format_family_catalog.cpp": "ome-tiff-writer-AGPL-3.0-only-code-cc1509e53f495d2acf9d21ff",
+          "source/host-delta/cpp/format_import_main.cpp": "ome-tiff-writer-AGPL-3.0-only-code-69b1488a63d185447613621c",
+          "source/host-delta/cpp/include/qupathxx/format_plugins.hpp": "ome-tiff-writer-AGPL-3.0-only-code-36897495d91c3466db990916",
+          "source/host-delta/cpp/include/qupathxx/image_writer_plugin.h": "ome-tiff-writer-AGPL-3.0-only-code-6fd5d08ae92c12dbea9887b1",
+          "source/host-delta/cpp/include/qupathxx/region_export.hpp": "ome-tiff-writer-AGPL-3.0-only-code-c0005b2411271fec6bad95a0",
+          "source/host-delta/cpp/raw_cli.cpp": "ome-tiff-writer-AGPL-3.0-only-code-4c76cfad857d13c3a89acdcd",
+          "source/host-delta/cpp/region_export.cpp": "ome-tiff-writer-AGPL-3.0-only-code-339e93eeafad764f1016ce53",
+          "source/host-delta/cpp/region_main.cpp": "ome-tiff-writer-AGPL-3.0-only-code-90130c202e1c1b9f88b952ae",
+          "source/host-delta/cpp/annotation_export.cpp": "svg-annotation-writer-AGPL-3.0-only-code-e7c4054d62a59b5b57edac6a",
+          "source/host-delta/cpp/format_plugin_loader.cpp": "svg-annotation-writer-AGPL-3.0-only-code-e978657bd86a0217eb36f0ab",
+          "source/host-delta/cpp/format_plugin_loader.hpp": "svg-annotation-writer-AGPL-3.0-only-code-4a1430790be1ca9c00cab63c",
+          "source/host-delta/cpp/include/qupathxx/annotation_writer_plugin.h": "svg-annotation-writer-AGPL-3.0-only-code-f6bb0bff3b7beeb25a8e49e5",
+          "source/host-delta/cpp/ome_zarr.cpp": "svg-annotation-writer-AGPL-3.0-only-code-2a0f965c96e464e651c58d9e",
+          "source/host-delta/cpp/ome_zarr_internal.hpp": "svg-annotation-writer-AGPL-3.0-only-code-b40994f977b3b7246750ede0",
+          "source/host-delta/cpp/ome_zarr_metadata.cpp": "svg-annotation-writer-AGPL-3.0-only-code-f1f10524f661f4e451240bdc",
+          "source/host-delta/cpp/ome_zarr_server.cpp": "svg-annotation-writer-AGPL-3.0-only-code-57f910e6e52cd3ff694f6202",
+          "source/host-delta/cpp/ome_zarr_store.cpp": "svg-annotation-writer-AGPL-3.0-only-code-834677ab1f4b340976d3633b",
+          "source/host-delta/cpp/stored_zip_read.hpp": "svg-annotation-writer-AGPL-3.0-only-code-540d9a40332544c2296be01e",
+          "source/host-delta/cpp/zarr_zip_store.cpp": "svg-annotation-writer-AGPL-3.0-only-code-e2ab6c6a1a9ac17deba05b66",
+          "source/host-delta/cpp/zarr_zip_store.hpp": "svg-annotation-writer-AGPL-3.0-only-code-8a87daa3211a5fa311a8b6c5",
+          "source/HOST-SOURCE-INPUTS.sha256": "svg-annotation-writer-AGPL-3.0-only-code-f8e9e232daac47d875584c06",
+          "source/writer/LICENSE": "svg-annotation-writer-AGPL-3.0-only-code-e0eedba615d5cd1b986afb6c",
+          "source/writer/cpp/include/qupathxx/annotation_writer_plugin.h": "svg-annotation-writer-AGPL-3.0-only-code-f6bb0bff3b7beeb25a8e49e5",
+          "source/writer/cpp/include/qupathxx/format_plugin.h": "svg-annotation-writer-AGPL-3.0-only-code-fa6082ee0d4961574bc580d3",
+          "source/writer/cpp/include/qupathxx/reader_plugin.h": "svg-annotation-writer-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+          "source/writer/plugins/format-common/reader_input.hpp": "svg-annotation-writer-AGPL-3.0-only-code-d28699dcfd9f86b1a2481205",
+          "source/writer/plugins/format-common/write_manifest.cmake": "svg-annotation-writer-AGPL-3.0-only-code-adfff0e14229514bce466a5f",
+          "source/writer/plugins/svg_annotations/writer/CMakeLists.txt": "svg-annotation-writer-AGPL-3.0-only-code-93116d7c37ce6d1fc25ea54b",
+          "source/writer/plugins/svg_annotations/writer/writer.cpp": "svg-annotation-writer-AGPL-3.0-only-code-500745161c38f9a02f5bc895",
+          "source/writer/tools/ci/check_svg_annotation_writer.py": "svg-annotation-writer-AGPL-3.0-only-code-866e078b2f55df0625140ce9",
+          "bin/qpx_svg_annotation_writer.dll": "svg-annotation-writer-AGPL-3.0-only-derived_asset-4c6a7cf977de3a8099e40875-8e5d440c0bfb",
+          "bin/qupathxx_format_import.exe": "svg-annotation-writer-AGPL-3.0-only-derived_asset-0aca47e7ee6d55b14a4f717f-2201bbe97e1a",
+          "bin/svg-annotation-writer-plugins.json": "svg-annotation-writer-AGPL-3.0-only-asset-f793105d3106122695982bab-3daa64edf180",
+          "verification/results.json": "svg-annotation-writer-AGPL-3.0-only-asset-2ebc5d4e44fd0e1fd835cdf3-a51d144ba32e",
+          "README.md": "svg-annotation-writer-AGPL-3.0-only-asset-527d03a03aca9c3d3a827696",
+          "SOURCE.json": "svg-annotation-writer-AGPL-3.0-only-asset-0bf588ee57bd30971a84da11",
+          "PACKAGE.json": "svg-annotation-writer-AGPL-3.0-only-asset-b57ecdf53451f20852b75efe"
+        }
+      }
+    }
   }
 }

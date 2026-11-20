@@ -1,5 +1,8 @@
 # SVG pixel annotation import
 
+The optional [SVG writer](writer/README.md) exports selected saved annotations
+with their level-zero canvas for vector exchange and reimport.
+
 Use the optional `org.qupathxx.svg-annotations` provider to import a vector
 overlay into a saved image. Version 1.1 requires a format host with annotation
 ABI6. Root width and height must be whole pixels, written unitless or with a

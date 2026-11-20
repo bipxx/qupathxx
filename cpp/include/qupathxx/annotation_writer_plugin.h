@@ -4,6 +4,7 @@
 #include <qupathxx/format_plugin.h>
 
 #define QPX_ANNOTATION_WRITER_ABI_V1 1u
+#define QPX_ANNOTATION_WRITER_ABI_V2 2u
 #define QPX_FORMAT_ANNOTATION_WRITER 3u
 #define QPX_WRITER_POINT 1u
 #define QPX_WRITER_LINE 2u
@@ -52,6 +53,21 @@ typedef struct qpx_annotation_writer_api_v1 {
 
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_annotation_writer_entry_v1(uint32_t requested_abi,qpx_annotation_writer_api_v1*,qpx_reader_text_v1*);
+
+typedef struct qpx_annotation_writer_request_v2 {
+    uint32_t struct_size,reserved;
+    uint64_t canvas_width,canvas_height; /* Level-zero pixels, top-left origin. */
+    qpx_annotation_writer_request_v1 vectors; /* Identical row and sink contract. */
+} qpx_annotation_writer_request_v2;
+
+typedef struct qpx_annotation_writer_api_v2 {
+    uint32_t struct_size,abi_version;
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *describe)(qpx_format_info_v1*,qpx_reader_text_v1*);
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_annotation_writer_request_v2*,qpx_reader_text_v1*);
+} qpx_annotation_writer_api_v2;
+
+QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_annotation_writer_entry_v2(uint32_t requested_abi,qpx_annotation_writer_api_v2*,qpx_reader_text_v1*);
 
 #ifdef __cplusplus
 }
