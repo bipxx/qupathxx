@@ -37,6 +37,7 @@ constexpr std::size_t maximum_work = 256u * zarr::mib;
 // two copies of the1MiB encoded index and two1MiB range tables, freed before
 // decoding the selected chunk with a fixed256KiB Zstandard context. Before axis
 // calls numeric caches are released; before value calls string caches release.
+// At most two string columns can stay hot, each with an optional 1MiB mask.
 // Text is measured first and then written directly to host buffers; no hidden
 // full catalog/name page or full dense matrix is retained by this module.
 constexpr std::size_t fixed_workspace = 12u * zarr::mib;
@@ -155,6 +156,26 @@ void dataframe(zarr::Store &store, const std::string &name, const std::string &s
 
 using Entry = qpx_matrix_sparse_entry_v1;
 static_assert(sizeof(Entry) == 16, "Sparse index reservation differs");
+struct StringColumn {
+  std::unique_ptr<zarr::Array> values, mask;
+  std::uint64_t size() const { return values->shape[0]; }
+  void clear_cache() {
+    values->clear_cache();
+    if (mask) mask->clear_cache();
+  }
+  template<class F> void strings(std::uint64_t first, std::size_t count, std::size_t text_limit,
+                                 bool empty_allowed, F &&sink, qpx_reader_cancel_v1 cancel) {
+    values->strings(first, count, text_limit, empty_allowed || bool(mask),
+        [&](std::size_t index, std::string_view item) {
+          if (mask && mask->number(first + index, cancel).u) {
+            valid(empty_allowed, "AnnData required string identifier is missing");
+            item = {};
+          }
+          valid(empty_allowed || !item.empty(), "AnnData required string identifier is empty");
+          sink(index, item);
+        }, cancel, bool(mask));
+  }
+};
 #ifdef QPX_ANNDATA_ZARR3
 constexpr std::size_t max_regions = 4096;
 struct LinkColumns {
@@ -165,7 +186,8 @@ struct LinkColumns {
 struct Data {
   zarr::Store store;
   Options selected;
-  std::unique_ptr<zarr::Array> dense, data, indices, indptr, features, observations, names;
+  std::unique_ptr<zarr::Array> dense, data, indices, indptr;
+  std::unique_ptr<StringColumn> features, observations, names;
   std::unique_ptr<Entry[]> sparse;
 #ifdef QPX_ANNDATA_ZARR3
   std::unique_ptr<LinkColumns> links;
@@ -185,7 +207,7 @@ struct Data {
     dataframe(store, "var", selected.features, selected.names, cancel);
     observations = string_array(selected.observations, cancel);
     features = string_array(selected.features, cancel);
-    observation_count = observations->shape[0]; feature_count = features->shape[0];
+    observation_count = observations->size(); feature_count = features->size();
     valid(feature_count && observation_count && feature_count <= maximum_axis && observation_count <= maximum_axis,
           "AnnData matrix exceeds selected axis limits");
 #ifdef QPX_ANNDATA_ZARR3
@@ -195,7 +217,7 @@ struct Data {
 #endif
     if (!selected.names.empty()) {
       names = string_array(selected.names, cancel);
-      valid(names->shape[0] == feature_count, "Display-name column differs from feature catalog");
+      valid(names->size() == feature_count, "Display-name column differs from feature catalog");
     }
     if (selected.matrix != "X") { group(store, "layers", cancel); encoding(store, "layers", "dict", "0.1.0", cancel); }
     std::string kind;
@@ -268,10 +290,33 @@ struct Data {
     }
     poll(cancel);
   }
-  std::unique_ptr<zarr::Array> string_array(const std::string &path, qpx_reader_cancel_v1 cancel) {
-    encoding(store, path, "string-array", "0.2.0", cancel);
-    auto result = std::make_unique<zarr::Array>(store, path, cancel);
-    valid(result->kind == zarr::Kind::Utf8 && result->rank == 1, "Catalog requires a VLenUTF8 string-array"); return result;
+  std::unique_ptr<StringColumn> string_array(const std::string &path, qpx_reader_cancel_v1 cancel) {
+    const bool nullable = store.attributes(path, cancel, [&](const json::Tree &tree, const json::Node &root) {
+      const auto type = json::string(tree.get(root, "encoding-type"));
+      const auto version = json::string(tree.get(root, "encoding-version"));
+#ifdef QPX_ANNDATA_ZARR3
+      if (type == "nullable-string-array" && version == "0.1.0") {
+        if (const auto *na = tree.find(root, "na-value")) (void)json::string(*na);
+        return true;
+      }
+#endif
+      valid(type == "string-array" && version == "0.2.0", "Unsupported AnnData element encoding/version");
+      return false;
+    });
+    auto result = std::make_unique<StringColumn>();
+    if (nullable) {
+      group(store, path, cancel);
+      encoding(store, path + "/values", "string-array", "0.2.0", cancel);
+      encoding(store, path + "/mask", "array", "0.2.0", cancel);
+      result->mask = std::make_unique<zarr::Array>(store, path + "/mask", cancel);
+    }
+    result->values = std::make_unique<zarr::Array>(store, nullable ? path + "/values" : path, cancel);
+    valid(result->values->kind == zarr::Kind::Utf8 && result->values->rank == 1,
+          "Catalog requires a VLenUTF8 string-array");
+    if (nullable)
+      valid(result->mask->kind == zarr::Kind::Boolean && result->mask->rank == 1 &&
+                result->mask->shape[0] == result->size(), "AnnData nullable string mask must be boolean with matching shape");
+    return result;
   }
   std::unique_ptr<zarr::Array> numeric_vector(const std::string &path, qpx_reader_cancel_v1 cancel) {
     // AnnData's sparse writer creates these internal vector arrays directly;
@@ -284,7 +329,8 @@ struct Data {
         return 0;
       });
     auto result = std::make_unique<zarr::Array>(store, path, cancel);
-    valid(result->kind != zarr::Kind::Utf8 && result->rank == 1, "Sparse storage requires numeric vectors"); return result;
+    valid(result->kind != zarr::Kind::Utf8 && result->kind != zarr::Kind::Boolean && result->rank == 1,
+          "Sparse storage requires numeric vectors"); return result;
   }
 #ifdef QPX_ANNDATA_ZARR3
   void read_links(qpx_reader_cancel_v1 cancel) {
@@ -348,10 +394,10 @@ struct Data {
       valid(row->rank == 1 && (row->kind == zarr::Kind::Signed || row->kind == zarr::Kind::Unsigned),
             "SpatialData link columns require one-dimensional integer arrays");
     auto categories = string_array(region + "/categories", cancel);
-    valid(categories->shape[0] && categories->shape[0] <= declared.size(), "SpatialData region category count exceeds declarations");
-    links->regions.reserve(std::size_t(categories->shape[0]));
+    valid(categories->size() && categories->size() <= declared.size(), "SpatialData region category count exceeds declarations");
+    links->regions.reserve(std::size_t(categories->size()));
     std::vector<bool> seen(declared.size());
-    categories->strings(0, std::size_t(categories->shape[0]), QPX_MATRIX_LINK_REGION_BYTES_V1, false,
+    categories->strings(0, std::size_t(categories->size()), QPX_MATRIX_LINK_REGION_BYTES_V1, false,
         [&](std::size_t, std::string_view name) {
           const auto at = std::lower_bound(declared.begin(), declared.end(), name);
           valid(at != declared.end() && *at == name, "SpatialData category names an undeclared region");
@@ -458,6 +504,8 @@ qpx_reader_status_v1 QPX_FORMAT_CALL axis(void *value, const qpx_matrix_axis_req
     auto &ids = feature ? *data.features : *data.observations;
     const bool named = feature && data.names;
     data.clear_numbers();
+    if (feature) data.observations->clear_cache();
+    else { data.features->clear_cache(); if (data.names) data.names->clear_cache(); }
     std::uint64_t bytes = 0;
     ids.strings(request->first, std::size_t(count), 256, false,
                 [&](std::size_t, std::string_view text) { bytes += text.size(); }, cancel);

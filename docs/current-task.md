@@ -312,6 +312,25 @@ Use a compatible native host with the matrix observation-link extension.
 [Local plugin ZIP](../build/geo-shapes-producer/qupathxx-anndata-zarr-1.4.0-windows-x64-local.zip) ·
 [Source and binary receipt](../build/geo-shapes-producer/ann-source-handoff-receipt.json)
 
+## Verified locally - import AnnData nullable string axes after a resave
+
+AnnData 0.13.4 re-encoded loaded SpatialData table indices as nullable strings.
+The preserved 1.4.0 module refused the resaved fixture. Provider 1.5.0 reads
+the values and boolean masks in Zarr 2 and Zarr 3. Missing IDs refuse before
+publication. Missing feature labels use their feature IDs, including when the
+producer omits every values chunk because it contains only empty fills.
+
+All 21 matrix commands and 18 resaved linked-project commands passed. The
+checks retain original axis order, exact UInt64 counts, optional label handling
+and offline polygon identities. Invalid mask bytes and mismatched mask shapes
+refused. Only the optional provider relinked against the cached codecs. The old
+Windows ZIP retains its 1.4.0 identity. The locally verified 1.5.0 module SHA-256
+is `fcf401f4443eefdc4a56875e66cad9000ee30df1628302413da1d999238e9d70`.
+
+[Frozen provider refusal](../build/geo-shapes-producer/nullable-linked-replay/frozen-provider-refusal.log) ·
+[Nullable Zarr 3 replay](../build/geo-shapes-producer/nullable-catalogue-replay/nullable-v3.log) ·
+[Offline linked project replay](../build/geo-shapes-producer/nullable-linked-replay/offline-page-0.log)
+
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 
 Stack writer 1.3.0 copies an aligned level-zero crop across selected stored

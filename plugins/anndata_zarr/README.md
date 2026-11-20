@@ -52,10 +52,16 @@ arbitrary object decoders remain outside this profile.
 ## Optional Zarr 3 build
 
 Supply `QUPATHXX_ANNDATA_ZARR_ZSTD_ARCHIVE` with the source-locked Zstandard
-1.5.7 archive to build provider 1.4.0 with contract `anndata-zarr-typed/2`.
+1.5.7 archive to build provider 1.5.0 with contract `anndata-zarr-typed/2`.
 Pass `zarr.json` as the primary key and select the physical table directory.
 The same matrix and axis options apply. The old `.zattrs` route remains
 available. Building without the archive keeps the Zarr 2-only product.
+
+Provider 1.5.0 accepts nullable string arrays (version 0.1.0) for selected
+Zarr 2 and Zarr 3 IDs and feature labels. IDs must be present and nonempty.
+Missing optional labels fall back to the feature ID. The mask must be a
+shape-matched boolean array, with only 0 and 1 allowed in stored chunks.
+[AnnData on-disk format](https://anndata.readthedocs.io/en/stable/fileformat-prose.html#nullable-string-specifications-v0-1-0)
 
 ### Offline source handoff
 

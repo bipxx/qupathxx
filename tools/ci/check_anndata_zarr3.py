@@ -9,8 +9,10 @@ import shutil
 import sqlite3
 import subprocess
 
+from anndata import read_zarr, settings
 from anndata.io import write_elem
 import numpy as np
+import pandas as pd
 from scipy import sparse
 import zarr
 
@@ -58,6 +60,47 @@ def main():
     reference = catalog_and_values(index("producer-default", table))
     assert reference[0] == expected_ids and [row[0] for row in reference[1]] == ["gene-1", "gene-2"]
     assert reference[2] == expected_counts
+
+    resumed = read_zarr(table)
+    resumed.var["feature_name"] = pd.array(["Marker β", pd.NA], dtype="string")
+    nullable_options = dict(options, feature_names="var/feature_name")
+    for version, primary in ((2, ".zattrs"), (3, "zarr.json")):
+        source = args.output / f"resaved-v{version}.zarr"
+        group = zarr.open_group(source, mode="w", zarr_format=version)
+        with settings.override(allow_write_nullable_strings=True):
+            write_elem(group, "expr", resumed)
+        data = group["expr"]
+        assert data["obs/_index"].attrs["encoding-type"] == "nullable-string-array"
+        assert data["var/_index"].attrs["encoding-type"] == "nullable-string-array"
+        assert data["var/feature_name"].attrs["encoding-type"] == "nullable-string-array"
+        observations, features, values = catalog_and_values(index(f"nullable-v{version}", source / "expr", primary,
+                                                                 selected=nullable_options))
+        assert observations == expected_ids and values == expected_counts
+        assert features == [("gene-1", "Marker β", "feature"), ("gene-2", "gene-2", "feature")]
+        with settings.override(allow_write_nullable_strings=True):
+            write_elem(data["var"], "feature_name", pd.array([pd.NA, pd.NA], dtype="string"))
+        observations, features, values = catalog_and_values(index(f"all-labels-missing-v{version}", source / "expr", primary,
+                                                                 selected=nullable_options))
+        assert observations == expected_ids and features == reference[1] and values == expected_counts
+        data["obs/_index/mask"][1] = True
+        index(f"missing-id-v{version}", source / "expr", primary, selected=nullable_options,
+              refusal="required string identifier is missing")
+        data["obs/_index/mask"][1] = False
+        write_elem(data["var/_index"], "mask", np.array([False], dtype="bool"))
+        index(f"wrong-shape-v{version}", source / "expr", primary, selected=nullable_options,
+              refusal="mask must be boolean with matching shape")
+
+    source = args.output / "resaved-v2.zarr/expr"
+    data = zarr.open_group(source, mode="r+")
+    write_elem(data["var/_index"], "mask", np.zeros(2, dtype="bool"))
+    mask = source / "obs/_index/mask"
+    metadata = mask / ".zarray"
+    desc = json.loads(metadata.read_bytes())
+    desc.update(compressor=None, chunks=[3])
+    metadata.write_text(json.dumps(desc), encoding="utf8")
+    (mask / "0").write_bytes(bytes([0, 2, 0]))
+    index("invalid-mask-byte", source, ".zattrs", selected=nullable_options,
+          refusal="boolean mask byte must be 0 or 1")
 
     multi = args.output / "multiple-inner-chunks.zarr"
     shutil.copytree(table, multi)

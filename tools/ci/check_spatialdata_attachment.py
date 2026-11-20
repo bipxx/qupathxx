@@ -11,7 +11,7 @@ import shutil
 import sqlite3
 import subprocess
 
-from anndata import AnnData
+from anndata import AnnData, read_zarr, settings
 from anndata.io import write_elem
 import numpy as np
 import pandas as pd
@@ -30,6 +30,7 @@ def main():
     for name in ("cli", "matrix_manifest", "shape_manifest", "fixture", "output"):
         parser.add_argument(name, type=lambda value: Path(value).resolve())
     parser.add_argument("--legacy-identical-fixture", type=lambda value: Path(value).resolve())
+    parser.add_argument("--resave-table", action="store_true")
     args = parser.parse_args()
     root = args.output
     root.mkdir()
@@ -40,6 +41,15 @@ def main():
     expected = json.loads((args.fixture / "expected.json").read_bytes())
     options = dict(matrix="X", observation_ids="obs/_index", feature_ids="var/_index",
                    domain="counts", value_domain="raw-counts")
+    if args.resave_table:
+        tables = zarr.open_group(store / "tables", mode="r+")
+        attrs = tables["expr"].attrs.asdict()
+        table = read_zarr(store / "tables/expr")
+        del tables["expr"]
+        with settings.override(allow_write_nullable_strings=True):
+            write_elem(tables, "expr", table)
+        tables["expr"].attrs.update(attrs)
+        assert tables["expr/obs/_index"].attrs["encoding-type"] == "nullable-string-array"
 
     def run(label, *command, plugins=True, refusal=None):
         manifests = ("--format-plugins", args.matrix_manifest, "--format-plugins", args.shape_manifest) if plugins else ()

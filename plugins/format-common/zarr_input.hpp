@@ -248,7 +248,7 @@ public:
   }
 };
 
-enum class Kind { Unsigned, Signed, Floating, Utf8 };
+enum class Kind { Unsigned, Signed, Floating, Utf8, Boolean };
 struct Number { Kind kind = Kind::Unsigned; std::uint64_t u = 0; std::int64_t i = 0; double f = 0; };
 inline std::uint64_t index(const Number &n) {
   if (n.kind == Kind::Unsigned) return n.u;
@@ -392,7 +392,7 @@ class Array {
   Codec codec_ = Codec::Raw;
   Buffer cache_;
   Number fill_;
-  bool undefined_fill_ = false, fortran_ = false, big_ = false;
+  bool undefined_fill_ = false, empty_string_fill_ = false, fortran_ = false, big_ = false;
   std::size_t element_bytes_ = 0, chunk_elements_ = 0, decoded_bytes_ = 0;
   void dimensions(const json::Tree &tree, const json::Node &dims, const json::Node &block, bool allow_scalar = false) {
     const auto &extents = tree.array(dims), &edges = tree.array(block);
@@ -412,14 +412,18 @@ class Array {
     undefined_fill_ = fill.kind == json::Kind::Null;
     fill_.kind = kind;
     if (kind == Kind::Utf8) {
+      empty_string_fill_ = fill.kind == json::Kind::String && fill.value.empty();
       valid(rank <= 1 && chunk_elements_ <= (chunk_limit - 4) / 4, "String index rank or chunk size exceeds bounds");
       valid(undefined_fill_ || (fill.kind == json::Kind::Number && fill.raw == "0") ||
-                (fill.kind == json::Kind::String && fill.value.empty()), "Unsupported string-array fill metadata");
+                empty_string_fill_, "Unsupported string-array fill metadata");
     } else {
       valid(chunk_elements_ <= chunk_limit / element_bytes_, "Decoded numeric chunk exceeds1MiB");
       decoded_bytes_ = chunk_elements_ * element_bytes_;
       if (!undefined_fill_) {
-        if (kind == Kind::Floating) {
+        if (kind == Kind::Boolean) {
+          valid(fill.kind == json::Kind::Boolean, "Zarr boolean mask requires a typed fill");
+          fill_.u = fill.raw == "true";
+        } else if (kind == Kind::Floating) {
           fill_.f = json::real(fill);
           if (element_bytes_ == 4) { fill_.f = float(fill_.f); valid(std::isfinite(fill_.f), "Float32 fill overflow"); }
         } else {
@@ -468,6 +472,7 @@ class Array {
       valid(tree.array(*transformers).empty(), "Zarr storage transformers are unsupported");
     const auto dtype = json::string(tree.get(root, "data_type"));
     if (dtype == "string") kind = Kind::Utf8;
+    else if (dtype == "bool") { kind = Kind::Boolean; element_bytes_ = 1; }
     else {
       const auto digit = dtype.find_first_of("0123456789");
       const auto name = dtype.substr(0, digit);
@@ -595,7 +600,7 @@ class Array {
     return decoded;
   }
 #endif
-  void load(const std::array<std::uint64_t, 2> &coordinate, qpx_reader_cancel_v1 cancel) {
+  void load(const std::array<std::uint64_t, 2> &coordinate, qpx_reader_cancel_v1 cancel, bool permit_empty_fill = false) {
     const auto cache_key = std::to_string(coordinate[0]) +
         (rank == 2 ? separator_ + std::to_string(coordinate[1]) : std::string{});
     if (cached_key_ == cache_key) return;
@@ -620,7 +625,8 @@ class Array {
                            kind == Kind::Utf8 ? 0 : decoded_bytes_, cancel);
     }
     if (!next.size) {
-      valid(kind != Kind::Utf8 && !undefined_fill_, "Missing Zarr chunk cannot supply an explicit string or typed fill");
+      valid(kind == Kind::Utf8 ? (permit_empty_fill && empty_string_fill_) : !undefined_fill_,
+            "Missing Zarr chunk cannot supply an explicit string or typed fill");
       cache_.clear(); cached_key_ = cache_key; return;
     }
     if (kind == Kind::Utf8) {
@@ -662,6 +668,9 @@ public:
       dimensions(tree, tree.get(root, "shape"), tree.get(root, "chunks"));
       const auto dtype = json::string(tree.get(root, "dtype"));
       if (dtype == "|O") kind = Kind::Utf8;
+#ifdef QPX_ANNDATA_ZARR3
+      else if (dtype == "|b1") { kind = Kind::Boolean; element_bytes_ = 1; }
+#endif
       else {
         valid(dtype.size() == 3 && (dtype[0] == '<' || dtype[0] == '>' || dtype[0] == '|'), "Unsupported Zarr numeric dtype");
         big_ = dtype[0] == '>';
@@ -693,7 +702,7 @@ public:
   }
   void clear_cache() { cache_.clear(); cached_key_.clear(); }
   void validate_domain(bool counts) const {
-    valid(kind != Kind::Utf8, "Matrix values require a numeric array");
+    valid(kind != Kind::Utf8 && kind != Kind::Boolean, "Matrix values require a numeric array");
     if (!undefined_fill_) { if (counts) (void)count(fill_); else (void)continuous(fill_); }
   }
   void validate_index_fill() const {
@@ -709,7 +718,8 @@ public:
     const auto linear = rank == 1 ? row : fortran_ ? column * chunks[0] + row : row * chunks[1] + column;
     const auto word = cache_.bytes().number(std::size_t(linear) * element_bytes_, unsigned(element_bytes_), big_);
     Number result; result.kind = kind;
-    if (kind == Kind::Unsigned) result.u = word;
+    if (kind == Kind::Boolean) { valid(word <= 1, "Zarr boolean mask byte must be 0 or 1"); result.u = word; }
+    else if (kind == Kind::Unsigned) result.u = word;
     else if (kind == Kind::Signed) {
       auto extended = word;
       if (element_bytes_ < 8 && (word & (UINT64_C(1) << (8 * element_bytes_ - 1)))) extended |= UINT64_MAX << (8 * element_bytes_);
@@ -720,16 +730,23 @@ public:
   }
   Number number(std::uint64_t first, qpx_reader_cancel_v1 cancel) { return number(first, 0, cancel); }
   template<class F> void strings(std::uint64_t first, std::size_t count, std::size_t text_limit,
-                                 bool empty_allowed, F &&sink, qpx_reader_cancel_v1 cancel) {
+                                 bool empty_allowed, F &&sink, qpx_reader_cancel_v1 cancel,
+                                 bool permit_empty_fill = false) {
     valid(kind == Kind::Utf8 && rank <= 1 && first <= shape[0] && count <= shape[0] - first,
           "String page is outside array bounds");
     std::size_t done = 0;
     while (done < count) {
       poll(cancel); const auto start = first + done;
-      load({start / chunks[0], 0}, cancel);
+      load({start / chunks[0], 0}, cancel, permit_empty_fill);
       const auto local = std::size_t(start % chunks[0]);
       const auto take = std::min(count - done, std::size_t(chunks[0]) - local);
       const auto bytes = cache_.bytes(); std::size_t at = 4;
+      if (!bytes.size) {
+        valid(permit_empty_fill && empty_string_fill_ && empty_allowed, "Missing Zarr string chunk");
+        for (std::size_t index = 0; index < take; ++index) { poll(cancel); sink(done + index, std::string_view{}); }
+        done += take;
+        continue;
+      }
       for (std::size_t index = 0; index < local + take; ++index) {
         const auto size = bytes.le32(at); at += 4;
         if (index >= local) {
