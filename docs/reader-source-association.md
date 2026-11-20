@@ -110,8 +110,9 @@ and [MIRAX](https://openslide.org/formats/mirax/) / [Hamamatsu](https://openslid
 descriptions document such layouts. The native MIRAX path observes the declared
 metadata, index and tile files in `compound_files`. The bounded Hamamatsu VMS
 profile records same-directory JPEGs for focal plane zero, the map and any
-available declared macro or optimization file. Both paths check file versions on
-display reads. Other OpenSlide layouts, including VMS with an absent declared
+available declared macro or optimization file. The one-image VMU RGB profile
+records the same-directory NGR image and map and any declared macro. These
+paths check file versions on display reads. Other layouts, including VMS with an absent declared
 optimization file or unsupported path syntax, retain `primary_file` coverage.
 
 `request_source` hashes the captured descriptor's locator on the existing native

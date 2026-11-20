@@ -63,9 +63,16 @@ std::vector<std::string> mirax_companions(openslide_t* slide, const std::string&
     return paths;
 }
 
-std::vector<std::string> vms_companions(openslide_t* slide, const std::filesystem::path& directory) {
-    const int cols = positive_count(property(slide, "hamamatsu.NoJpegColumns"));
-    const int rows = positive_count(property(slide, "hamamatsu.NoJpegRows"));
+std::vector<std::string> hamamatsu_companions(openslide_t* slide, const std::filesystem::path& directory, bool vms) {
+    const auto jpeg_cols = property(slide, "hamamatsu.NoJpegColumns");
+    const auto jpeg_rows = property(slide, "hamamatsu.NoJpegRows");
+    // OpenSlide uses one slot for VMU. Confirm the layout from decoder
+    // properties so a VMS file renamed to .vmu cannot omit other slots.
+    if (!vms && (!jpeg_cols.empty() || !jpeg_rows.empty() ||
+                 property(slide, "hamamatsu.BitsPerPixel") != "36" ||
+                 property(slide, "hamamatsu.PixelOrder") != "RGB")) return {};
+    const int cols = vms ? positive_count(jpeg_cols) : 1;
+    const int rows = vms ? positive_count(jpeg_rows) : 1;
     if (!cols || !rows || rows > 62 / cols) return {};
 
     std::vector<std::string> paths;
@@ -92,7 +99,7 @@ std::vector<std::string> vms_companions(openslide_t* slide, const std::filesyste
     }
     const auto macro = property(slide, "hamamatsu.MacroImage");
     if (!macro.empty() && !add(macro)) return {};
-    const auto hints = property(slide, "hamamatsu.OptimisationFile");
+    const auto hints = vms ? property(slide, "hamamatsu.OptimisationFile") : std::string_view{};
     if (!hints.empty()) {
         if (!add(hints)) return {};
         std::error_code error;
@@ -110,7 +117,8 @@ std::vector<std::string> slide_companions(openslide_t* slide, const std::string&
         const auto path = std::filesystem::u8path(locator);
         auto extension = path.extension().u8string();
         detail::ascii_lower_in_place(extension);
-        if (extension == ".vms") return vms_companions(slide, path.parent_path());
+        if (extension == ".vms" || extension == ".vmu")
+            return hamamatsu_companions(slide, path.parent_path(), extension == ".vms");
     }
     return {};
 }

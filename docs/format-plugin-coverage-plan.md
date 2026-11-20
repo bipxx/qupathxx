@@ -357,8 +357,9 @@ OpenSlide4.0.1 pin. The runtime version/build needs its own evidence.
 
 The [authored Hamamatsu VMS JPEG profile](current-task.md#verified-locally---bind-hamamatsu-vms-jpeg-companions-to-project-verification)
 also verifies exact level-zero seam and map replay through W01 with observed
-same-directory companions. Scanner-specific VMS layouts and VMU are separate
-qualification targets.
+same-directory companions. The [authored Hamamatsu VMU RGB profile](current-task.md#verified-locally---bind-hamamatsu-vmu-ngr-companions-to-project-verification)
+verifies exact 8-bit display at both NGR levels and refuses a replaced map until
+source adoption. Other layouts need their own qualification evidence.
 
 Candidate discovery must use current primary sources: QuPath's
 [format guide](https://qupath.readthedocs.io/en/stable/docs/intro/formats.html)

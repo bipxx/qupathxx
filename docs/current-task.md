@@ -8,6 +8,25 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - bind Hamamatsu VMU NGR companions to project verification
+
+The native reader opened an authored two-level Hamamatsu VMU slide but
+review recorded only the index. The guarded one-image VMU RGB profile now
+records both NGR files. Review hashes the index and observes the two file
+versions. Replacing the map blocks verified crop export. Explicit adoption
+restores export of the new map and preserves the original project. Both
+levels match the authored RGB values after 12-to-8-bit conversion, including
+column and tile-row boundaries. The pinned decoder reports 0.5 × 0.75 µm XY
+spacing for this fixture.
+
+One cached build and all four OpenSlide project CLI checks passed without
+retries. A VMS grid renamed `.vmu` keeps primary-only coverage, since the
+decoder properties identify a JPEG grid. Carry the exact VMU replay into the
+next Windows handoff. The fixture exercises display through OpenSlide.
+[Baseline](../build/openslide-vmu-coverage/baseline-review.log) ·
+[Decoder properties](../build/openslide-vmu-coverage/properties.log) ·
+[CLI regression](../build/openslide-vmu-coverage/replay-01.log)
+
 ## Verified locally - bind Hamamatsu VMS JPEG companions to project verification
 
 The native reader opened an authored two-column Hamamatsu VMS slide, but
@@ -21,7 +40,7 @@ reader. The pinned decoder reports six levels and 0.5 × 0.75 µm spacing.
 One cached importer/region build and the VMS, MIRAX and Huron CLI checks
 passed without retries. The regression generates its pixels locally, which
 avoids downloading a scanner archive for this contract. Unrecognized VMS
-layouts, VMU and absent declared optimization files retain primary-only
+layouts and absent declared optimization files retain primary-only
 coverage. Keep the tested authored profile with the next native handoff.
 [Baseline](../build/openslide-vms-coverage/baseline-review.log) ·
 [CLI regression](../build/openslide-vms-coverage/replay-01.log) ·

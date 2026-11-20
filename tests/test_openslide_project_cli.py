@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import zipfile
 
@@ -189,3 +190,73 @@ def test_vms_project_jpeg_companions(tmp_path):
         report(region, "--project-region", recovered, image_id, *crop, output, "--receipt")
         assert output.read_bytes() == (tmp_path / f"before-{i}.pam").read_bytes()
     assert verified.read_bytes() == before
+
+    renamed = source.with_suffix(".vmu")
+    shutil.copyfile(source, renamed)
+    renamed_project = tmp_path / "renamed.qpx"
+    renamed_id = report(importer, "project-create", renamed, renamed_project)["image_id"]
+    renamed_review = report(importer, "project-review-source", renamed_project, renamed_id, renamed)
+    assert renamed_review["coverage"] == "primary_file" and renamed_review["companions"] == []
+
+
+def test_vmu_project_ngr_companions(tmp_path):
+    importer = os.environ.get("QUPATHXX_TEST_FORMAT_IMPORT")
+    region = os.environ.get("QUPATHXX_TEST_TIFF_REGION")
+    if not (importer and region):
+        pytest.skip("Both native CLI paths are required")
+
+    def codes(x, y, phase):
+        return tuple((17 * x + 29 * y + 71 * c + phase) % 4096 for c in range(3))
+
+    def ngr(name, width, height, column_width, phase):
+        data = bytearray(struct.pack("<2s2x3I8xI", b"GN", width, height, column_width, 28))
+        for column in range(0, width, column_width):
+            for y in range(height):
+                for x in range(column, column + column_width):
+                    data.extend(struct.pack("<3H", *codes(x, y, phase)))
+        (tmp_path / name).write_bytes(data)
+
+    def check_crop(project, crop, phase, name):
+        x, y, level, width, height = crop
+        output = tmp_path / name
+        report(region, "--project-region", project, image_id, *crop, output, "--receipt")
+        pixels = output.read_bytes().split(b"ENDHDR\n", 1)[1]
+        scale = 2 ** level
+        expected = bytes(value for row in range(y // scale, y // scale + height)
+                         for col in range(x // scale, x // scale + width)
+                         for value in (*(sample >> 4 for sample in codes(col, row, phase)), 255))
+        assert pixels == expected
+
+    ngr("slide.ngr", 32, 96, 8, 0)
+    ngr("map.ngr", 16, 48, 4, 1024)
+    source = tmp_path / "authored.vmu"
+    source.write_text("[Uncompressed Virtual Microscope Specimen]\nNoLayers=1\nBitsPerPixel=36\n"
+                      "PixelOrder=RGB\nImageFile(0)=slide.ngr\nMapFile=map.ngr\n"
+                      "PhysicalWidth=16000\nPhysicalHeight=72000\n", encoding="ascii")
+    created, verified, recovered = (tmp_path / name for name in ("source.qpx", "verified.qpx", "recovered.qpx"))
+    project = report(importer, "project-create", source, created)
+    assert (project["reader"], project["width"], project["height"]) == ("openslide", 32, 96)
+    image_id = project["image_id"]
+    review = report(importer, "project-review-source", created, image_id, source)
+    assert review["scope"] == "compound_files" and review["coverage"] == "compound_primary_only"
+    assert [Path(member["path"]).name for member in review["companions"]] == ["map.ngr", "slide.ngr"]
+    report(importer, "project-adopt-source", created, image_id, source, review["review_sha256"], verified)
+    original = verified.read_bytes()
+    slide_crop = (6, 61, 0, 12, 7)
+    map_crop = (4, 6, 1, 11, 9)
+    check_crop(verified, slide_crop, 0, "slide-before.pam")
+    check_crop(verified, map_crop, 1024, "map-before.pam")
+
+    ngr("map.ngr", 16, 48, 4, 2048)
+    output = tmp_path / "refused.pam"
+    result = run(region, "--project-region", verified, image_id, *map_crop, output, "--receipt")
+    assert result.returncode == 1 and "differs from saved source verification" in result.stderr, result.stderr
+    assert not output.exists()
+    changed = report(importer, "project-review-source", verified, image_id, source)
+    assert changed["primary_sha256"] == review["primary_sha256"]
+    assert changed["comparison"] == "changed_dependencies" and changed["requires_acceptance"]
+    report(importer, "project-adopt-source", verified, image_id, source, changed["review_sha256"],
+           recovered, "--accept-changed")
+    check_crop(recovered, slide_crop, 0, "slide-after.pam")
+    check_crop(recovered, map_crop, 2048, "map-after.pam")
+    assert verified.read_bytes() == original
