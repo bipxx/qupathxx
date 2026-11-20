@@ -157497,5 +157497,576 @@
         }
       }
     }
+  },
+  "imagej_roi_writer": {
+    "scope": "Native ImageJ ROI ZIP writer and matching Windows CLI",
+    "members": [
+      {
+        "filename": "annotation_export.cpp",
+        "source": "cpp/annotation_export.cpp",
+        "bytes": 11208,
+        "sha256": "9a5036e8a42d54d67819673caa9425dba7e6de408ca87270e7898136f919ef95",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-9a5036e8a42d54d67819673c",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "HOST-SOURCE-INPUTS.sha256",
+        "source": "Exact native host source inputs",
+        "bytes": 103408,
+        "sha256": "30965789c32f97a0764af96419dab22ec237152cad2a4e2fd130522e8795eb0c",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-30965789c32f97a0764af964",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "LICENSE",
+        "source": "LICENSE",
+        "bytes": 35184,
+        "sha256": "e0eedba615d5cd1b986afb6c5b3a4b1ae33713e7e9dc74d19daec5e3221f9d2e",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-e0eedba615d5cd1b986afb6c",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "atomic_export.hpp",
+        "source": "cpp/atomic_export.hpp",
+        "bytes": 4210,
+        "sha256": "812545745a90f7ddd892f7723ff8aa149bb4c1911e619e071039835a7ef78e1a",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-812545745a90f7ddd892f772",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "annotation_writer_plugin.h",
+        "source": "cpp/include/qupathxx/annotation_writer_plugin.h",
+        "bytes": 2245,
+        "sha256": "c39f288f46db81a6248b4de67b4a17ae8d126a609f638c91bca019db1e5d5faa",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "format_plugin.h",
+        "source": "cpp/include/qupathxx/format_plugin.h",
+        "bytes": 26540,
+        "sha256": "fa6082ee0d4961574bc580d3e784a481544f3a551aeb73479d3c9a85b95f77a0",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-fa6082ee0d4961574bc580d3",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "reader_plugin.h",
+        "source": "cpp/include/qupathxx/reader_plugin.h",
+        "bytes": 11255,
+        "sha256": "503cdf136ae6267268f072f334a1076d20a20fb7137a6ad1e228645a5a99ac5d",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "sha256.hpp",
+        "source": "cpp/sha256.hpp",
+        "bytes": 413,
+        "sha256": "9affc3daeb32c3d810a2a669a4a506ac6be0877e7c5fd056dfe8adcbd5c0b618",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-9affc3daeb32c3d810a2a669",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "stored_zip_write.hpp",
+        "source": "cpp/stored_zip_write.hpp",
+        "bytes": 4644,
+        "sha256": "b62c31466569317414c11c2463d51f808eb65fb87204f0b705e4111272cec78a",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-b62c31466569317414c11c24",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "reader_input.hpp",
+        "source": "plugins/format-common/reader_input.hpp",
+        "bytes": 6693,
+        "sha256": "d28699dcfd9f86b1a2481205686883ab791837545c3e97d17dbe025c010ee24b",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-d28699dcfd9f86b1a2481205",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "write_manifest.cmake",
+        "source": "plugins/format-common/write_manifest.cmake",
+        "bytes": 1743,
+        "sha256": "4814eca02656cd8b62cd1f09cfaf55b5ec92ded5f04fa39dc00ce4ba9e609d30",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-4814eca02656cd8b62cd1f09",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "CMakeLists.txt",
+        "source": "plugins/imagej_roi/writer/CMakeLists.txt",
+        "bytes": 1661,
+        "sha256": "77cbfd4bc1ce0c9d638cd67b1da9bd148e1eed6548fa03f93a2618fa4479d8bd",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-77cbfd4bc1ce0c9d638cd67b",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "README.md",
+        "source": "plugins/imagej_roi/writer/README.md",
+        "bytes": 2035,
+        "sha256": "f1a9bf9c4655cfdbabc2c908baba9de4f008d2f58e8375bc92733e786b795feb",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-f1a9bf9c4655cfdbabc2c908",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "writer.cpp",
+        "source": "plugins/imagej_roi/writer/writer.cpp",
+        "bytes": 10581,
+        "sha256": "8b14890f5c1172ebcc21924ea8939581428c8e13eb8ee0c0e80d97921f53ac5b",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-8b14890f5c1172ebcc21924e",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "check_imagej_roi_writer.py",
+        "source": "tools/ci/check_imagej_roi_writer.py",
+        "bytes": 7682,
+        "sha256": "ec611b0d54335c13fcac5f7dff3f1bbdf68d645c03d7cf92e3328aede3b68306",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-code-ec611b0d54335c13fcac5f7d",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "qpx_imagej_roi_writer.dll",
+        "source": "Qualified ImageJ ROI ZIP writer",
+        "bytes": 32256,
+        "sha256": "eb8e4554953bfe9f4383915b789ed8f77152ac64d4ea2b648f40edafcb652cee",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-derived_asset-eb8e4554953bfe9f4383915b-d3d8d0946cbd",
+          "category": "admitted_open",
+          "kind": "derived_asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "imagej-roi-writer-AGPL-3.0-only-code-e0eedba615d5cd1b986afb6c",
+            "imagej-roi-writer-AGPL-3.0-only-code-812545745a90f7ddd892f772",
+            "imagej-roi-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+            "imagej-roi-writer-AGPL-3.0-only-code-fa6082ee0d4961574bc580d3",
+            "imagej-roi-writer-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+            "imagej-roi-writer-AGPL-3.0-only-code-9affc3daeb32c3d810a2a669",
+            "imagej-roi-writer-AGPL-3.0-only-code-b62c31466569317414c11c24",
+            "imagej-roi-writer-AGPL-3.0-only-code-d28699dcfd9f86b1a2481205",
+            "imagej-roi-writer-AGPL-3.0-only-code-4814eca02656cd8b62cd1f09",
+            "imagej-roi-writer-AGPL-3.0-only-code-77cbfd4bc1ce0c9d638cd67b",
+            "imagej-roi-writer-AGPL-3.0-only-code-f1a9bf9c4655cfdbabc2c908",
+            "imagej-roi-writer-AGPL-3.0-only-code-8b14890f5c1172ebcc21924e",
+            "imagej-roi-writer-AGPL-3.0-only-code-ec611b0d54335c13fcac5f7d",
+            "imagej-roi-LicenseRef-ImageJ-Public-Domain-618725ff649e43605de0fec0"
+          ]
+        }
+      },
+      {
+        "filename": "qupathxx_format_import.exe",
+        "source": "Qualified native format CLI",
+        "bytes": 9502720,
+        "sha256": "2e862b894e9de2342b157d158a9bd76e5a4a7933ddb620abbf3a2e8fdfdc1a81",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-derived_asset-2e862b894e9de2342b157d15-6679e2c2e3d7",
+          "category": "admitted_open",
+          "kind": "derived_asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "native-output-9bff21e1082b57e9914909a156ad121d508d2203a8c6ab4d8d41eb74cc19fa0e",
+            "native-output-64c8a686deccd9e3d5ae66f96ba1276c23faf6ab00564feee421ae91f552b7d6",
+            "native-output-dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635",
+            "molecular-desktop-notice-beb8e42e9d6b4284e03304d0",
+            "native-output-dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+            "native-notice-qpx_hdf5-src-LICENSE",
+            "project-notice-imagej-shape-NOTICE-txt",
+            "openslide-notice-libtiff-LICENSE-md",
+            "lodepng-LICENSE",
+            "native-output-46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+            "opencv-notice-LICENSE",
+            "opencv-notice-softfloat-notice-txt",
+            "opencv-notice-SOURCE-NOTICES-txt",
+            "opencv-notice-zlib-notice-txt",
+            "png-plugin-AGPL-3-0-only-e0eedba615d5cd1b986afb6c",
+            "molecular-desktop-notice-f6d54bedc1907c4fed5c3e6c",
+            "native-notice-qpx_jpeg-src-LICENSE-md",
+            "molecular-desktop-notice-9a38bbdd1dee9e405feb1e4b",
+            "openslide-notice-libjpeg-turbo-README-ijg",
+            "native-notice-qpx_zlib-src-LICENSE",
+            "native-notice-qpx_xml-src-LICENSE-txt",
+            "openslide-notice-cairo-COPYING",
+            "openslide-notice-cairo-COPYING-LGPL-2-1",
+            "openslide-notice-cairo-COPYING-MPL-1-1",
+            "openslide-notice-glib-COPYING",
+            "openslide-notice-libdicom-LICENSE",
+            "openslide-notice-libffi-LICENSE",
+            "openslide-notice-libjpeg-turbo-LICENSE-md",
+            "openslide-notice-libpng-LICENSE",
+            "openslide-notice-libxml2-Copyright",
+            "openslide-notice-openjpeg-LICENSE",
+            "openslide-notice-openslide-COPYING-LESSER",
+            "openslide-notice-pixman-COPYING",
+            "openslide-notice-proxy-libintl-COPYING",
+            "openslide-notice-sqlite-PUBLIC-DOMAIN-txt",
+            "openslide-notice-uthash-LICENSE",
+            "openslide-notice-zlib-ng-LICENSE-md",
+            "openslide-notice-zstandard-LICENSE",
+            "tiff-label-writer-AGPL-3.0-only-code-5cf0c20d5b4e5c2d70e5a544",
+            "tiff-label-writer-AGPL-3.0-only-code-98a46076419ad1bffbbf1758",
+            "tiff-label-writer-AGPL-3.0-only-code-aaa9e2baa0b3a3a0b0ed39cd",
+            "tiff-label-writer-AGPL-3.0-only-code-0df4316b3a95ea00d66012b2",
+            "tiff-label-writer-AGPL-3.0-only-code-8a463b32178aecd64025049e",
+            "tiff-label-writer-AGPL-3.0-only-code-e6045201e4fc067785985fef",
+            "tiff-label-writer-AGPL-3.0-only-code-c267305556f7c74fe93c943e",
+            "tiff-label-writer-AGPL-3.0-only-code-b983032b1d2195a7014ac748",
+            "tiff-label-writer-AGPL-3.0-only-code-d86ca09915ab9adab4e47418",
+            "tiff-label-writer-AGPL-3.0-only-code-f69b503ae5f122e2ab7f1afe",
+            "tiff-label-writer-AGPL-3.0-only-code-63faade838903e4cf86e0ba5",
+            "tiff-label-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+            "tiff-label-writer-AGPL-3.0-only-code-f1fffd4db21124e783aa9ac9",
+            "tiff-label-writer-AGPL-3.0-only-code-a820e84a29ff5113911e81b8",
+            "tiff-label-writer-AGPL-3.0-only-code-eca9f208bb2a584326067270",
+            "tiff-label-writer-AGPL-3.0-only-code-d5ef394de2a9f1fb7780a311",
+            "tiff-label-writer-AGPL-3.0-only-code-5923e5bff768051912964df6",
+            "tiff-label-writer-AGPL-3.0-only-code-4ef18803969fb6de75cd6bf7",
+            "tiff-label-writer-AGPL-3.0-only-code-0ed879bd6d6827dc348b386e",
+            "tiff-label-writer-AGPL-3.0-only-code-16203e7c6ac48dd86627cbc4",
+            "tiff-label-writer-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+            "tiff-label-writer-AGPL-3.0-only-code-c2092bb5cb8d71307fce93c5",
+            "tiff-label-writer-AGPL-3.0-only-code-51cb829df5a5de6e75ee602a",
+            "tiff-label-writer-AGPL-3.0-only-code-7fac8471ea8d6e797f56d2f9",
+            "tiff-label-writer-AGPL-3.0-only-code-804da0d1cc8901591a5f9467",
+            "tiff-label-writer-AGPL-3.0-only-asset-3184ad798825c9366115de63",
+            "imagej-roi-writer-AGPL-3.0-only-code-9a5036e8a42d54d67819673c",
+            "imagej-roi-writer-AGPL-3.0-only-code-30965789c32f97a0764af964"
+          ]
+        }
+      },
+      {
+        "filename": "imagej-roi-writer-plugins.json",
+        "source": "Digest-bound writer manifest",
+        "bytes": 534,
+        "sha256": "94debf7143fdff756dac9a9a356de12e73bc3f3687a2dae519a3a77dbdfa55a7",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-asset-94debf7143fdff756dac9a9a-93d641d0e9a0",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "imagej-roi-writer-AGPL-3.0-only-derived_asset-eb8e4554953bfe9f4383915b-d3d8d0946cbd"
+          ]
+        }
+      },
+      {
+        "filename": "results.json",
+        "source": "Exact saved-project verification receipt",
+        "bytes": 538,
+        "sha256": "f48c7e1b66166c434c5551c0a00b00f50d9df19c891d69b2d735f783640db9ec",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-asset-f48c7e1b66166c434c5551c0-b855f01c65b5",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "imagej-roi-writer-AGPL-3.0-only-derived_asset-eb8e4554953bfe9f4383915b-d3d8d0946cbd",
+            "imagej-roi-writer-AGPL-3.0-only-derived_asset-2e862b894e9de2342b157d15-6679e2c2e3d7"
+          ]
+        }
+      },
+      {
+        "filename": "README.md",
+        "source": "Install and offline build instructions",
+        "bytes": 1774,
+        "sha256": "cea1bb3dc69b6a27f16e313e081f5438c502fb974c858a5be9a04ca023dfaa97",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-asset-cea1bb3dc69b6a27f16e313e",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "SOURCE.json",
+        "source": "Exact per-provider and reused-native identities",
+        "bytes": 5186,
+        "sha256": "909b14e1b18f0bcbe47fcbe04fefbb438e25218c053145c8c45e29955f19acc1",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-asset-909b14e1b18f0bcbe47fcbe0",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "PACKAGE.json",
+        "source": "Exact owned paths and member digests",
+        "bytes": 25571,
+        "sha256": "0d68f95bc6b9ccb75f5e1b666dfbf69b72450202318932a12b7e34673662657f",
+        "material": {
+          "id": "imagej-roi-writer-AGPL-3.0-only-asset-0d68f95bc6b9ccb75f5e1b66",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      }
+    ],
+    "deliveries": {
+      "eb8e4554953bfe9f4383915b789ed8f77152ac64d4ea2b648f40edafcb652cee": {
+        "providers": {
+          "org.qupathxx.imagej-roi-writer": {
+            "provider_id": "org.qupathxx.imagej-roi-writer",
+            "format_id": "imagej-roi-zip",
+            "domain": "annotation-write",
+            "display_name": "ImageJ ROI ZIP writer",
+            "version": "1.0.0",
+            "contract": "imagej-pixel-roi-zip-writer/1",
+            "abi": 1,
+            "profile": "windows-x64-msvc1944-release-md",
+            "module": {
+              "path": "qpx_imagej_roi_writer.dll",
+              "sha256": "eb8e4554953bfe9f4383915b789ed8f77152ac64d4ea2b648f40edafcb652cee"
+            },
+            "dependencies": []
+          }
+        },
+        "members": {
+          "bin/geos.dll": "native-output-9bff21e1082b57e9914909a156ad121d508d2203a8c6ab4d8d41eb74cc19fa0e",
+          "bin/geos_c.dll": "native-output-64c8a686deccd9e3d5ae66f96ba1276c23faf6ab00564feee421ae91f552b7d6",
+          "bin/libopenslide-1.dll": "native-output-dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635",
+          "licenses/boost-math/LICENSE_1_0.txt": "molecular-desktop-notice-beb8e42e9d6b4284e03304d0",
+          "licenses/geos/COPYING": "native-output-dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+          "licenses/hdf5/LICENSE": "native-notice-qpx_hdf5-src-LICENSE",
+          "licenses/imagej-shape/NOTICE.txt": "project-notice-imagej-shape-NOTICE-txt",
+          "licenses/libtiff/LICENSE.md": "openslide-notice-libtiff-LICENSE-md",
+          "licenses/lodepng/LICENSE": "lodepng-LICENSE",
+          "licenses/nlohmann-json/LICENSE.MIT": "native-output-46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+          "licenses/opencv/LICENSE": "opencv-notice-LICENSE",
+          "licenses/opencv/softfloat-notice.txt": "opencv-notice-softfloat-notice-txt",
+          "licenses/opencv/SOURCE-NOTICES.txt": "opencv-notice-SOURCE-NOTICES-txt",
+          "licenses/opencv/zlib-notice.txt": "opencv-notice-zlib-notice-txt",
+          "licenses/qupathxx/LICENSE": "png-plugin-AGPL-3-0-only-e0eedba615d5cd1b986afb6c",
+          "licenses/sqlite/sqlite-LICENSE.txt": "molecular-desktop-notice-f6d54bedc1907c4fed5c3e6c",
+          "licenses/tiff-jpeg/LICENSE.md": "native-notice-qpx_jpeg-src-LICENSE-md",
+          "licenses/tiff-jpeg/NOTICE.txt": "molecular-desktop-notice-9a38bbdd1dee9e405feb1e4b",
+          "licenses/tiff-jpeg/README.ijg": "openslide-notice-libjpeg-turbo-README-ijg",
+          "licenses/tiff-zlib/LICENSE": "native-notice-qpx_zlib-src-LICENSE",
+          "licenses/tinyxml2/LICENSE.txt": "native-notice-qpx_xml-src-LICENSE-txt",
+          "licenses/openslide-sdk/cairo/COPYING": "openslide-notice-cairo-COPYING",
+          "licenses/openslide-sdk/cairo/COPYING-LGPL-2.1": "openslide-notice-cairo-COPYING-LGPL-2-1",
+          "licenses/openslide-sdk/cairo/COPYING-MPL-1.1": "openslide-notice-cairo-COPYING-MPL-1-1",
+          "licenses/openslide-sdk/glib/COPYING": "openslide-notice-glib-COPYING",
+          "licenses/openslide-sdk/libdicom/LICENSE": "openslide-notice-libdicom-LICENSE",
+          "licenses/openslide-sdk/libffi/LICENSE": "openslide-notice-libffi-LICENSE",
+          "licenses/openslide-sdk/libjpeg-turbo/LICENSE.md": "openslide-notice-libjpeg-turbo-LICENSE-md",
+          "licenses/openslide-sdk/libjpeg-turbo/README.ijg": "openslide-notice-libjpeg-turbo-README-ijg",
+          "licenses/openslide-sdk/libpng/LICENSE": "openslide-notice-libpng-LICENSE",
+          "licenses/openslide-sdk/libtiff/LICENSE.md": "openslide-notice-libtiff-LICENSE-md",
+          "licenses/openslide-sdk/libxml2/Copyright": "openslide-notice-libxml2-Copyright",
+          "licenses/openslide-sdk/OpenJPEG/LICENSE": "openslide-notice-openjpeg-LICENSE",
+          "licenses/openslide-sdk/OpenSlide/COPYING.LESSER": "openslide-notice-openslide-COPYING-LESSER",
+          "licenses/openslide-sdk/pixman/COPYING": "openslide-notice-pixman-COPYING",
+          "licenses/openslide-sdk/proxy-libintl/COPYING": "openslide-notice-proxy-libintl-COPYING",
+          "licenses/openslide-sdk/SQLite/PUBLIC-DOMAIN.txt": "openslide-notice-sqlite-PUBLIC-DOMAIN-txt",
+          "licenses/openslide-sdk/uthash/LICENSE": "openslide-notice-uthash-LICENSE",
+          "licenses/openslide-sdk/zlib-ng/LICENSE.md": "openslide-notice-zlib-ng-LICENSE-md",
+          "licenses/openslide-sdk/Zstandard/LICENSE": "openslide-notice-zstandard-LICENSE",
+          "source/host-delta/cmake/FormatPlugins.cmake": "tiff-label-writer-AGPL-3.0-only-code-5cf0c20d5b4e5c2d70e5a544",
+          "source/host-delta/cpp/batch_main.cpp": "tiff-label-writer-AGPL-3.0-only-code-98a46076419ad1bffbbf1758",
+          "source/host-delta/cpp/expression_matrix.cpp": "tiff-label-writer-AGPL-3.0-only-code-aaa9e2baa0b3a3a0b0ed39cd",
+          "source/host-delta/cpp/expression_matrix_export.hpp": "tiff-label-writer-AGPL-3.0-only-code-0df4316b3a95ea00d66012b2",
+          "source/host-delta/cpp/expression_matrix_internal.hpp": "tiff-label-writer-AGPL-3.0-only-code-8a463b32178aecd64025049e",
+          "source/host-delta/cpp/expression_matrix_metadata.cpp": "tiff-label-writer-AGPL-3.0-only-code-e6045201e4fc067785985fef",
+          "source/host-delta/cpp/format_family_catalog.cpp": "tiff-label-writer-AGPL-3.0-only-code-c267305556f7c74fe93c943e",
+          "source/host-delta/cpp/format_import_main.cpp": "tiff-label-writer-AGPL-3.0-only-code-b983032b1d2195a7014ac748",
+          "source/host-delta/cpp/format_plugin_loader.cpp": "tiff-label-writer-AGPL-3.0-only-code-d86ca09915ab9adab4e47418",
+          "source/host-delta/cpp/format_plugin_loader.hpp": "tiff-label-writer-AGPL-3.0-only-code-f69b503ae5f122e2ab7f1afe",
+          "source/host-delta/cpp/include/qupathxx/annotation_export.hpp": "tiff-label-writer-AGPL-3.0-only-code-63faade838903e4cf86e0ba5",
+          "source/host-delta/cpp/include/qupathxx/annotation_writer_plugin.h": "tiff-label-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+          "source/host-delta/cpp/include/qupathxx/format_plugins.hpp": "tiff-label-writer-AGPL-3.0-only-code-f1fffd4db21124e783aa9ac9",
+          "source/host-delta/cpp/include/qupathxx/label_workflow.hpp": "tiff-label-writer-AGPL-3.0-only-code-a820e84a29ff5113911e81b8",
+          "source/host-delta/cpp/include/qupathxx/label_writer_plugin.h": "tiff-label-writer-AGPL-3.0-only-code-eca9f208bb2a584326067270",
+          "source/host-delta/cpp/include/qupathxx/matrix_writer_plugin.h": "tiff-label-writer-AGPL-3.0-only-code-d5ef394de2a9f1fb7780a311",
+          "source/host-delta/cpp/label_cli.cpp": "tiff-label-writer-AGPL-3.0-only-code-5923e5bff768051912964df6",
+          "source/host-delta/cpp/label_main.cpp": "tiff-label-writer-AGPL-3.0-only-code-4ef18803969fb6de75cd6bf7",
+          "source/host-delta/cpp/label_workflow.cpp": "tiff-label-writer-AGPL-3.0-only-code-0ed879bd6d6827dc348b386e",
+          "source/host-delta/cpp/ngff_label_mask.cpp": "tiff-label-writer-AGPL-3.0-only-code-16203e7c6ac48dd86627cbc4",
+          "source/host-delta/cpp/ome_zarr.cpp": "tiff-label-writer-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+          "source/host-delta/cpp/ome_zarr_internal.hpp": "tiff-label-writer-AGPL-3.0-only-code-c2092bb5cb8d71307fce93c5",
+          "source/host-delta/cpp/ome_zarr_metadata.cpp": "tiff-label-writer-AGPL-3.0-only-code-51cb829df5a5de6e75ee602a",
+          "source/host-delta/cpp/reader_plugin_cli.hpp": "tiff-label-writer-AGPL-3.0-only-code-7fac8471ea8d6e797f56d2f9",
+          "source/host-delta/cpp/tests/ngff_label_workflow_tests.cpp": "tiff-label-writer-AGPL-3.0-only-code-804da0d1cc8901591a5f9467",
+          "HOST-SOURCE-BASE.json": "tiff-label-writer-AGPL-3.0-only-asset-3184ad798825c9366115de63",
+          "source/host-delta/cpp/annotation_export.cpp": "imagej-roi-writer-AGPL-3.0-only-code-9a5036e8a42d54d67819673c",
+          "source/HOST-SOURCE-INPUTS.sha256": "imagej-roi-writer-AGPL-3.0-only-code-30965789c32f97a0764af964",
+          "licenses/imagej-reference/ImageJ-LICENSE.txt": "imagej-roi-LicenseRef-ImageJ-Public-Domain-618725ff649e43605de0fec0",
+          "source/writer/plugins/imagej_roi/licenses/ImageJ-LICENSE.txt": "imagej-roi-LicenseRef-ImageJ-Public-Domain-618725ff649e43605de0fec0",
+          "source/writer/LICENSE": "imagej-roi-writer-AGPL-3.0-only-code-e0eedba615d5cd1b986afb6c",
+          "source/writer/cpp/atomic_export.hpp": "imagej-roi-writer-AGPL-3.0-only-code-812545745a90f7ddd892f772",
+          "source/writer/cpp/include/qupathxx/annotation_writer_plugin.h": "imagej-roi-writer-AGPL-3.0-only-code-c39f288f46db81a6248b4de6",
+          "source/writer/cpp/include/qupathxx/format_plugin.h": "imagej-roi-writer-AGPL-3.0-only-code-fa6082ee0d4961574bc580d3",
+          "source/writer/cpp/include/qupathxx/reader_plugin.h": "imagej-roi-writer-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+          "source/writer/cpp/sha256.hpp": "imagej-roi-writer-AGPL-3.0-only-code-9affc3daeb32c3d810a2a669",
+          "source/writer/cpp/stored_zip_write.hpp": "imagej-roi-writer-AGPL-3.0-only-code-b62c31466569317414c11c24",
+          "source/writer/plugins/format-common/reader_input.hpp": "imagej-roi-writer-AGPL-3.0-only-code-d28699dcfd9f86b1a2481205",
+          "source/writer/plugins/format-common/write_manifest.cmake": "imagej-roi-writer-AGPL-3.0-only-code-4814eca02656cd8b62cd1f09",
+          "source/writer/plugins/imagej_roi/writer/CMakeLists.txt": "imagej-roi-writer-AGPL-3.0-only-code-77cbfd4bc1ce0c9d638cd67b",
+          "source/writer/plugins/imagej_roi/writer/README.md": "imagej-roi-writer-AGPL-3.0-only-code-f1a9bf9c4655cfdbabc2c908",
+          "source/writer/plugins/imagej_roi/writer/writer.cpp": "imagej-roi-writer-AGPL-3.0-only-code-8b14890f5c1172ebcc21924e",
+          "source/writer/tools/ci/check_imagej_roi_writer.py": "imagej-roi-writer-AGPL-3.0-only-code-ec611b0d54335c13fcac5f7d",
+          "bin/qpx_imagej_roi_writer.dll": "imagej-roi-writer-AGPL-3.0-only-derived_asset-eb8e4554953bfe9f4383915b-d3d8d0946cbd",
+          "bin/qupathxx_format_import.exe": "imagej-roi-writer-AGPL-3.0-only-derived_asset-2e862b894e9de2342b157d15-6679e2c2e3d7",
+          "bin/imagej-roi-writer-plugins.json": "imagej-roi-writer-AGPL-3.0-only-asset-94debf7143fdff756dac9a9a-93d641d0e9a0",
+          "verification/results.json": "imagej-roi-writer-AGPL-3.0-only-asset-f48c7e1b66166c434c5551c0-b855f01c65b5",
+          "README.md": "imagej-roi-writer-AGPL-3.0-only-asset-cea1bb3dc69b6a27f16e313e",
+          "SOURCE.json": "imagej-roi-writer-AGPL-3.0-only-asset-909b14e1b18f0bcbe47fcbe0",
+          "PACKAGE.json": "imagej-roi-writer-AGPL-3.0-only-asset-0d68f95bc6b9ccb75f5e1b66"
+        }
+      }
+    }
   }
 }

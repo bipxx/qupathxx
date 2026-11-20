@@ -8,7 +8,32 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
-## In progress - export saved annotations as ImageJ ROI ZIP
+## Verified locally - stage the native ImageJ ROI ZIP writer and host
+
+The Windows x64 ZIP contains 90 admitted files, including the writer,
+matching CLI, exact source delta and notices. SHA-256 is
+`e10c7adccbedd1134017e37c3475ecf043b6f3d192d779eaaaf929a474a38833`.
+The relocated package and offline writer rebuild each passed all 12
+saved-project checks. Both emitted the same six-shape ZIP byte for byte.
+Selective removal deleted 87 package files and preserved all 12 protected
+files, including the separately installed reader, projects and ROI export.
+
+The retained TIFF label handoff supplied the shared runtime and unchanged
+source overlay. The new host delta changes only the format-neutral loss
+messages. The reconstructed source matched the executable's exact input
+list and configured offline with Python disabled. The second archive
+places the existing NIH notice beside the writer source so its relative
+README link works. This reused the executable and the host configuration
+evidence. Select the next eligible workflow from the catalogue.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/imagej-roi-writer/handoff-final/qupathxx-imagej-roi-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/imagej-roi-writer/handoff-final/relocated/replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/imagej-roi-writer/handoff-final/rebuilt-replay.json) ·
+[ROI ZIP comparison](../build/gui-aggregation/catalogue-closure/imagej-roi-writer/handoff-final/same-project.json) ·
+[Offline host configuration](../build/gui-aggregation/catalogue-closure/imagej-roi-writer/handoff-final/offline-host.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/imagej-roi-writer/handoff-final/removal/receipt.json)
+
+## Verified locally - export saved annotations as ImageJ ROI ZIP
 
 Select X03's ImageJ exchange path. The optional writer reuses the native
 annotation writer ABI and protected publication. It exports the supported
@@ -31,9 +56,8 @@ checks passed on the updated host.
 
 The first fixture run referenced the wrong retained manifest. The next
 fixture checks exposed an XML declaration spelling and an RGBA/ARGB
-expectation mismatch. Corrections reused the same writer and host.
-Next, stage the matching Windows package and verify offline rebuild and
-selective removal.
+expectation mismatch. Corrections reused the same writer and host. The
+matching Windows package has its own receipt above.
 [ImageJ project checks](../build/gui-aggregation/catalogue-closure/imagej-roi-writer/check-04.json) ·
 [OME ROI regression](../build/gui-aggregation/catalogue-closure/imagej-roi-writer/ome-regression.log)
 
