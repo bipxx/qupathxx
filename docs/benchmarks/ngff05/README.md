@@ -35,8 +35,13 @@ channel. The existing label workflow owns the level-zero target frame,
 Z/T and crop checks. Preserve exact label codes, opaque property text,
 RGBA, original group metadata, and the whole-store identity. Give the 0.5
 description its own format identifier within the current description schema.
-The current image plugin provides raw reads. Import, publication and replay
-through the label workflow still require the new description adapter.
+The separate native label plugin implements this description. Build the
+[optional label target](../../../plugins/ngff05/README.md#optional-ngff-05-label-mask-provider)
+and use its manifest with a host that supports the 0.5 description profile.
+The producer workflow passed publication, exact QPLM1 and CSV export,
+saved-project replay and refusal after a store change or when the label
+provider was absent. [Native integration log](../../../build/gui-aggregation/catalogue-closure/ngff05/labels-validate-v05.log) ·
+[CLI receipt](../../../build/gui-aggregation/catalogue-closure/ngff05/labels-cli-v05/results.json)
 
 ## Image producer baseline
 

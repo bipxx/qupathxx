@@ -116,22 +116,50 @@ std::size_t frame_bytes(const LabelMaskFrame& value) {
         bytes += axis.name.capacity() + axis.unit.capacity();
     return bytes;
 }
-std::shared_ptr<const detail::AdmittedReaderPlugin> provider() {
+struct LabelProfile {
+    const char* provider_id;
+    const char* contract;
+    const char* format;
+};
+constexpr LabelProfile ngff04{"org.qupathxx.ngff-labels", "ngff04-zarr2-integral-labels/1",
+                             "ome-ngff-labels-0.4-zarr2/1"};
+constexpr LabelProfile ngff05{"org.qupathxx.ngff05-labels", "ngff05-zarr3-integral-labels/1",
+                             "ome-ngff-labels-0.5-zarr3/1"};
+const LabelProfile& label_profile(const NgffLabelMaskOptions& options) {
+    const auto label = std::filesystem::u8path(options.path) /
+                       std::filesystem::u8path(options.label_group);
+    // This chooses the provider only. The provider verifies the bounded
+    // metadata and the loader captures the entire surrounding store.
+    if (!std::filesystem::exists(std::filesystem::symlink_status(label / "zarr.json")))
+        return ngff04;
+    require(!std::filesystem::exists(std::filesystem::symlink_status(label / ".zattrs")),
+            "NGFF label group has conflicting Zarr 2 and Zarr 3 metadata");
+    return ngff05;
+}
+std::shared_ptr<const detail::AdmittedReaderPlugin> provider(const LabelProfile& profile) {
     const auto& catalog = detail::reader_plugin_catalog();
     for (const auto& p : catalog.readers)
-        if (p->info.provider_id == "org.qupathxx.ngff-labels") {
-            require(p->info.contract == "ngff04-zarr2-integral-labels/1" &&
+        if (p->info.provider_id == profile.provider_id) {
+            require(p->info.contract == profile.contract &&
                         p->info.capabilities == (QPX_READER_CAP_RGBA | QPX_READER_CAP_RAW |
                             QPX_READER_CAP_SOURCE_STORE | QPX_READER_CAP_LABEL_DESCRIPTION) &&
                         p->info.default_options.empty(),
                     "NGFF labels require the declared integral-label/store/description profile");
             return p;
         }
-    std::string message = "NGFF labels require configured org.qupathxx.ngff-labels";
+    auto message = std::string("NGFF labels require configured ") + profile.provider_id;
     for (const auto& diagnostic : catalog.diagnostics)
         if (message.size() < 4096)
             message += "; " + diagnostic.substr(0, 4096 - message.size());
     throw std::invalid_argument(message);
+}
+void capture_reader_identity(NgffLabelMaskOptions& options,
+                             const detail::AdmittedReaderPlugin& admitted,
+                             const std::string& selection) {
+    const auto identity = detail::reader_plugin_implementation(admitted.info, selection).sha256();
+    if (!options.reader_sha256.empty() && options.reader_sha256 != identity)
+        throw WorkflowInputChanged("NGFF label decoder/options differ from captured identity");
+    options.reader_sha256 = identity;
 }
 } // namespace
 
@@ -193,12 +221,8 @@ std::string ngff_label_selection_json(const NgffLabelMaskOptions& options) {
                  {"z", options.z}, {"t", options.t}}).dump();
 }
 NgffLabelMaskOptions capture_ngff_label_mask_options(NgffLabelMaskOptions options) {
-    options.validate();
-    const auto identity = detail::reader_plugin_implementation(provider()->info,
-        ngff_label_selection_json(options)).sha256();
-    if (!options.reader_sha256.empty() && options.reader_sha256 != identity)
-        throw WorkflowInputChanged("NGFF label decoder/options differ from captured identity");
-    options.reader_sha256 = identity;
+    const auto selection = ngff_label_selection_json(options);
+    capture_reader_identity(options, *provider(label_profile(options)), selection);
     return options;
 }
 std::size_t LabelMaskSourceDescription::payload_bytes() const {
@@ -222,7 +246,8 @@ LabelMaskSourceDescription decode_label_mask_description(std::string text,
              "z", "t", "sample_type", "label_frame", "reference_frame", "label_metadata",
              "reference_metadata", "label_properties"});
     require(j.at("schema") == "qpx.label-mask-description/1" &&
-                j.at("format") == "ome-ngff-labels-0.4-zarr2/1", "Unsupported label description profile");
+                (j.at("format") == ngff04.format || j.at("format") == ngff05.format),
+            "Unsupported label description profile");
     LabelMaskSourceDescription result;
     result.format = j.at("format").get<std::string>();
     result.label_group = j.at("label_group").get<std::string>();
@@ -283,7 +308,11 @@ LabelMaskSourceDescription decode_label_mask_description(std::string text,
 }
 ImportedNgffLabelMask import_ngff_label_mask(const NgffLabelMaskOptions& options,
     const LabelMaskTargetFrame& target, std::size_t work, const std::atomic<bool>* cancelled) {
-    const auto captured = capture_ngff_label_mask_options(options);
+    auto captured = options;
+    const auto selection = ngff_label_selection_json(captured);
+    const auto& profile = label_profile(captured);
+    const auto admitted = provider(profile);
+    capture_reader_identity(captured, *admitted, selection);
     detail::label_work_limit(work);
     workflow_checkpoint(cancelled);
     const auto n = detail::label_pixels(target.crop.width, target.crop.height);
@@ -293,13 +322,13 @@ ImportedNgffLabelMask import_ngff_label_mask(const NgffLabelMaskOptions& options
     const auto decoder = std::min<std::size_t>(64u * 1024 * 1024, work - host);
     if (decoder < 8u * 1024 * 1024)
         throw WorkflowCaptureLimit("No bounded store-decoder work remains for NGFF labels");
-    auto server = detail::open_bounded_plugin_image_server(options.path, provider(), decoder,
-        cancelled, ngff_label_selection_json(captured));
+    auto server = detail::open_bounded_plugin_image_server(captured.path, admitted, decoder,
+        cancelled, selection);
     const auto description_text = detail::capture_native_reader_plugin_label_description(*server);
     require(bool(description_text), "NGFF provider omitted its label description");
     auto description = std::make_shared<const LabelMaskSourceDescription>(
         decode_label_mask_description(*description_text, cancelled));
-    if (description->label_group != options.label_group ||
+    if (description->format != profile.format || description->label_group != options.label_group ||
         description->reference_group != options.reference_group || description->level != options.level ||
         description->z != options.z || description->t != options.t)
         throw WorkflowInputChanged("NGFF provider described another label selection");

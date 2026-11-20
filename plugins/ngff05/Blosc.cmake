@@ -34,6 +34,6 @@ target_include_directories(ngff05_blosc PUBLIC "${qpx_blosc_dir}"
   PRIVATE "${qpx_lz4_dir}" "${QUPATHXX_NGFF05_ZLIB_INCLUDE}")
 target_compile_definitions(ngff05_blosc PRIVATE HAVE_LZ4 HAVE_ZSTD HAVE_ZLIB HAVE_SNAPPY _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(ngff05_blosc PRIVATE ngff05_zstd qupathxx::_zlib snappy)
-target_link_libraries(qpx_ngff05_plugin PRIVATE ngff05_blosc)
+target_link_libraries(${qpx_image_target} PRIVATE ngff05_blosc)
 install(FILES "${qpx_blosc_lock_dir}/source-lock.json" "${qpx_blosc_lock_dir}/THIRD_PARTY_NOTICES.txt"
   DESTINATION licenses/blosc)

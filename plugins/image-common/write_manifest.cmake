@@ -18,6 +18,13 @@ if(SOURCE_STORE)
   set(store_capability ", \"source_store\": true")
 endif()
 set(files_capability "")
+set(label_capability "")
+if(LABEL_DESCRIPTION)
+  if(NOT SOURCE_STORE OR DISPLAY_ONLY)
+    message(FATAL_ERROR "Label descriptions require a raw store reader")
+  endif()
+  set(label_capability ", \"label_description\": true")
+endif()
 if(SOURCE_FILES)
   if(SOURCE_STORE)
     message(FATAL_ERROR "Image reader cannot declare both source files and a store")
@@ -39,7 +46,7 @@ file(WRITE "${OUTPUT}" "{\n"
   "    \"provider_id\": \"${PROVIDER_ID}\", \"display_name\": \"${DISPLAY_NAME}\",\n"
   "    \"version\": \"${VERSION}\", \"contract\": \"${CONTRACT}\", \"abi\": 1,\n"
   "    \"profile\": \"${PROFILE}\",\n"
-  "    \"capabilities\": {\"display_rgba\": true, \"raw_samples\": ${raw_samples}${store_capability}${files_capability}},\n"
+  "    \"capabilities\": {\"display_rgba\": true, \"raw_samples\": ${raw_samples}${store_capability}${files_capability}${label_capability}},\n"
   "    \"module\": {\"path\": \"${MODULE_NAME}\", \"sha256\": \"${digest}\"},\n"
   "    \"dependencies\": [${dependencies}]\n"
   "  }]\n}\n")

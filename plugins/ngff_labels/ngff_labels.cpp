@@ -4,6 +4,9 @@
 #include <array>
 #include <cmath>
 #include <qupathxx/ome_zarr.hpp>
+#ifdef QUPATHXX_HAS_NGFF05
+#include "ome_zarr_internal.hpp"
+#endif
 
 namespace {
 using namespace qpx_ngff;
@@ -11,15 +14,28 @@ using qpx::OmeZarrSource;
 using qpx::RawPixelBuffer;
 using qpx::RawRegionRequest;
 using qpx::SampleType;
+#ifdef QUPATHXX_HAS_NGFF05
+constexpr auto provider = "org.qupathxx.ngff05-labels";
+constexpr auto name = "OME NGFF 0.5 integral labels";
+constexpr auto contract = QPX_NGFF05_CONTRACT;
+constexpr auto format = "ome-ngff-labels-0.5-zarr3/1";
+constexpr auto group_metadata = "zarr.json";
+constexpr auto array_metadata = "/zarr.json";
+#else
 constexpr auto provider = "org.qupathxx.ngff-labels";
+constexpr auto name = "OME NGFF integral labels";
 constexpr auto contract = "ngff04-zarr2-integral-labels/1";
+constexpr auto format = "ome-ngff-labels-0.4-zarr2/1";
+constexpr auto group_metadata = ".zattrs";
+constexpr auto array_metadata = "/.zarray";
+#endif
 struct LabelProperty {
   std::string properties;
   Json rgba = nullptr;
   bool color_seen = false, property_seen = false;
 };
 struct Handle {
-  std::unique_ptr<OmeZarrSource> labels, reference;
+  std::shared_ptr<const OmeZarrSource> labels, reference;
   qpx::RawImageMetadata projected;
   Selection selected;
   std::string description;
@@ -99,9 +115,35 @@ Json frame(const OmeZarrSource &source) {
   }
   return Json{{"axes", std::move(a)}};
 }
-void strict_group(const fs::path &root, const std::string &key,
-                  const std::atomic<bool> *c) {
+Json group_attrs(const fs::path &root, const std::string &key,
+                 const std::string &text, const std::atomic<bool> *c,
+                 bool opaque_properties = false) {
+  auto attrs = json(text, c, opaque_properties);
+#ifdef QUPATHXX_HAS_NGFF05
+  (void)root;
+  (void)key;
+  valid(attrs.is_object() && attrs.value("zarr_format", Json{}) == 3 &&
+            attrs.value("node_type", Json{}) == "group" &&
+            attrs.contains("attributes") && attrs.at("attributes").is_object() &&
+            attrs.at("attributes").contains("ome"),
+        "NGFF 0.5 labels require a Zarr 3 group with attributes.ome");
+  auto &ome = attrs.at("attributes").at("ome");
+  valid(ome.is_object() && ome.value("version", Json{}) == "0.5",
+        "NGFF 0.5 label and reference groups require attributes.ome.version 0.5");
+  return std::move(ome);
+#else
   (void)json(metadata_text(root, child(key, ".zgroup"), c), c);
+  return attrs;
+#endif
+}
+std::shared_ptr<const OmeZarrSource>
+open_source(const fs::path &path, const qpx::OmeZarrOptions &limits,
+            const std::atomic<bool> *c) {
+#ifdef QUPATHXX_HAS_NGFF05
+  return qpx::detail::Ngff05SourceFactory::open(path.u8string(), limits, c);
+#else
+  return std::make_shared<OmeZarrSource>(path.u8string(), limits, c);
+#endif
 }
 void strict_array(const fs::path &root, const std::string &group,
                   const std::string &path, const std::atomic<bool> *c,
@@ -110,7 +152,7 @@ void strict_array(const fs::path &root, const std::string &group,
   valid(relative_key(path),
         "NGFF dataset path is not within its group");
   const auto spec =
-      json(metadata_text(root, child(group, (path + "/.zarray").c_str()), c),
+      json(metadata_text(root, child(group, (path + array_metadata).c_str()), c),
            c);
   if (integral_labels) {
     valid(spec.is_object() && spec.contains("fill_value"),
@@ -181,7 +223,14 @@ properties(const Json &image, const qpx_native_json::Tree &lexical,
   if (image.contains("properties")) {
     const auto &values = image.at("properties");
     valid(values.is_array(), "NGFF label properties must be an array");
-    const auto &raw_image = lexical.get(lexical.root(), "image-label");
+    const auto &raw_root = lexical.root();
+#ifdef QUPATHXX_HAS_NGFF05
+    const auto &raw_attrs =
+        lexical.get(lexical.get(raw_root, "attributes"), "ome");
+#else
+    const auto &raw_attrs = raw_root;
+#endif
+    const auto &raw_image = lexical.get(raw_attrs, "image-label");
     const auto &raw_values =
         lexical.array(lexical.get(raw_image, "properties"));
     valid(raw_values.size() == values.size(),
@@ -215,17 +264,16 @@ std::unique_ptr<Handle> make_handle(const fs::path &root, Selection selected,
         "The matching native SDK does not provide OME-Zarr decoding");
   checked_path(root, selected.label_group, true);
   checked_path(root, selected.reference_group, true);
-  strict_group(root, selected.label_group, c);
-  strict_group(root, selected.reference_group, c);
   const auto label_text =
-      metadata_text(root, child(selected.label_group, ".zattrs"), c);
+      metadata_text(root, child(selected.label_group, group_metadata), c);
   const auto reference_text =
-      metadata_text(root, child(selected.reference_group, ".zattrs"), c);
+      metadata_text(root, child(selected.reference_group, group_metadata), c);
   // Only label attributes contain opaque property values. Array/group JSON,
   // reference metadata and selection options retain strict integer fallback
   // refusal; interpreted color/property IDs still require integer Json values.
-  auto label_attrs = json(label_text, c, true);
-  auto reference_attrs = json(reference_text, c);
+  auto label_attrs = group_attrs(root, selected.label_group, label_text, c, true);
+  auto reference_attrs =
+      group_attrs(root, selected.reference_group, reference_text, c);
   valid(label_attrs.is_object() && reference_attrs.is_object(),
         "NGFF group attributes must be JSON objects");
   valid(!label_attrs.contains("source"),
@@ -235,8 +283,13 @@ std::unique_ptr<Handle> make_handle(const fs::path &root, Selection selected,
             label_attrs.at("image-label").is_object(),
         "Selected NGFF group is not an image-label group");
   const auto &image = label_attrs.at("image-label");
+#ifdef QUPATHXX_HAS_NGFF05
+  valid(!image.contains("version") || image.at("version") == "0.5",
+        "Unsupported NGFF 0.5 image-label.version");
+#else
   valid(image.contains("version") && image.at("version") == "0.4",
         "NGFF label profile requires image-label.version0.4");
+#endif
   std::string original = "../../", origin = "default";
   if (image.contains("source")) {
     const auto &source = image.at("source");
@@ -284,11 +337,8 @@ std::unique_ptr<Handle> make_handle(const fs::path &root, Selection selected,
   auto h = std::make_unique<Handle>();
   h->allowance = work;
   h->selected = std::move(selected);
-  h->labels = std::make_unique<OmeZarrSource>(
-      checked_path(root, h->selected.label_group, true).u8string(), limits, c);
-  h->reference = std::make_unique<OmeZarrSource>(
-      checked_path(root, h->selected.reference_group, true).u8string(), limits,
-      c);
+  h->labels = open_source(checked_path(root, h->selected.label_group, true), limits, c);
+  h->reference = open_source(checked_path(root, h->selected.reference_group, true), limits, c);
   valid(h->labels->levels().size() == h->reference->levels().size(),
         "NGFF label/reference dataset counts differ");
   const auto &raw = h->labels->metadata();
@@ -299,9 +349,9 @@ std::unique_ptr<Handle> make_handle(const fs::path &root, Selection selected,
         "Selected NGFF label Z/T is outside the source");
   strict_arrays(root, h->selected.label_group, *h->labels, c, true);
   strict_arrays(root, h->selected.reference_group, *h->reference, c);
-  valid(metadata_text(root, child(h->selected.label_group, ".zattrs"), c) ==
+  valid(metadata_text(root, child(h->selected.label_group, group_metadata), c) ==
                 label_text &&
-            metadata_text(root, child(h->selected.reference_group, ".zattrs"),
+            metadata_text(root, child(h->selected.reference_group, group_metadata),
                           c) == reference_text,
         "NGFF attributes changed during native open");
   Json values = Json::array();
@@ -319,7 +369,7 @@ std::unique_ptr<Handle> make_handle(const fs::path &root, Selection selected,
   }
   Json description = {
       {"schema", "qpx.label-mask-description/1"},
-      {"format", "ome-ngff-labels-0.4-zarr2/1"},
+      {"format", format},
       {"label_group", h->selected.label_group},
       {"reference_group", h->selected.reference_group},
       {"source_reference", {{"path", original}, {"origin", origin}}},
@@ -374,7 +424,7 @@ qpx_reader_status_v1 QPX_READER_CALL describe(qpx_reader_info_v1 *out,
     out->abi_version = 1;
     out->capabilities = 27;
     bool ok = text(out->provider_id, provider);
-    ok = text(out->display_name, "OME NGFF integral labels") && ok;
+    ok = text(out->display_name, name) && ok;
     ok = text(out->version, "1.0.0") && ok;
     ok = text(out->contract, contract) && ok;
     return ok ? QPX_READER_OK : QPX_READER_BUFFER_TOO_SMALL;
@@ -390,7 +440,7 @@ qpx_reader_status_v1 QPX_READER_CALL primary(const qpx_reader_open_v1 *r,
     return native(r->cancel, [&](const std::atomic<bool> *c) {
       const auto root = root_path(r->path);
       const auto selected = selection(r->options, c);
-      const auto key = child(selected.label_group, ".zattrs");
+      const auto key = child(selected.label_group, group_metadata);
       (void)checked_path(root, key);
       return text(*out, key) ? QPX_READER_OK : QPX_READER_BUFFER_TOO_SMALL;
     });

@@ -8,21 +8,30 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
-## In progress - import NGFF 0.5 integral label masks
+## Verified locally - import NGFF 0.5 integral label masks
 
 The official writer produced a synthetic two-level reference and two UInt16
 label images with the same XY lattice. One names its source explicitly and
 one uses the standard default. Zarr independently reproduced both label
 levels and the level-zero reference. The shipped 1.18.0 image plugin also
 reproduced all three level-zero arrays exactly without changing any of the
-25 store members. Reuse the existing decoder and native label workflow.
-The next change is the optional label-description adapter, including native
-selection of the matching provider and exact reader identity on replay.
-One cached build should verify both label profiles, raw/crop and frame
-checks, exact properties and code IDs, publication/export, and refusal after
-store or provider identity changes. The frozen host, plugin ZIP and older
-NGFF 0.4 label results retain their identities.
-[Producer contract and evidence](benchmarks/ngff05/README.md#ngff-05-label-mask-producer-baseline)
+25 store members. The optional 1.0.0 label module reuses the 0.5 decoder
+and shared native label workflow. It has its own provider/contract pair.
+The host selects by the explicit label group's store layout and verifies
+the exact configured reader identity and emitted description profile.
+
+The producer workflow passed exact code, crop, color, property text,
+measurement, publication, saved-project replay, QPLM1 and store-change
+checks. The fresh-process CLI also passed CSV export and missing-provider
+refusal. The NGFF 0.4 native integration suite passed against both the frozen
+module and a build of the shared source. Two affected CTests passed. The
+producer integration harness only required a targeted relink after the core
+build. Next, stage the optional label module with its matching source and
+notices and verify it with a matching host.
+[Producer contract and evidence](benchmarks/ngff05/README.md#ngff-05-label-mask-producer-baseline) ·
+[Native integration](../build/gui-aggregation/catalogue-closure/ngff05/labels-validate-v05.log) ·
+[CLI evidence](../build/gui-aggregation/catalogue-closure/ngff05/labels-cli-v05/results.json) ·
+[Legacy integration](../build/gui-aggregation/catalogue-closure/ngff05/labels-validate-v04-rebuild.log)
 
 ## Verified locally - stage the NGFF 0.5 chunk key module and corresponding source
 
@@ -58,7 +67,7 @@ passed. The first project assertion expected a different guard message. The
 first sharded producer invocation used the wrong sample type. Correcting the
 test expectation and passing the fixture's big-endian Float32 options reused
 the same module. The matching Windows package has its own receipt above.
-NGFF 0.5 label descriptions still require their own provider contract.
+NGFF 0.5 label descriptions use the separate provider described above.
 [Baseline](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/baseline.log) ·
 [Targeted checks](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/replay-02.log) ·
 [Producer checks](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/producer-sharded-f32.log) ·

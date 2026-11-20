@@ -100,3 +100,22 @@ component notices. The build applies the packaged C-Blosc decoder patch to the
 verified archive and reuses the SDK zlib and existing Zstandard decoder.
 Close the CLI before uninstalling. Remove the files this package installed
 from `PACKAGE.json` and retain any existing shared OpenSlide DLL.
+
+## Optional NGFF 0.5 label mask provider
+
+For the separate `org.qupathxx.ngff05-labels` provider, configure the same
+source and dependency paths in a separate build directory with
+`-DQUPATHXX_NGFF05_LABELS=ON`. Build `qpx_ngff05_labels_plugin` in
+configuration `Release`. The label build also requires the shared
+`source/plugins/ngff_labels` and `source/plugins/format-common` sources.
+It uses ABI1 with STORE and LABEL_DESCRIPTION and emits
+`ngff05-label-reader-plugins.json`. Version 1.0.0 uses contract
+`ngff05-zarr3-integral-labels/1`.
+
+Pass the label manifest to a host built with the NGFF 0.5 label workflow.
+Configure the image provider too when the target project itself uses an
+NGFF 0.5 reference image. The native `--import-ngff-label-mask` command
+selects an explicit label and reference group. It preserves integral samples,
+original property text and colors, and checks the source link, pixel lattice,
+selected plane and exact decoder identity before using the result.
+[Workflow and evidence](../../docs/benchmarks/ngff05/README.md#ngff-05-label-mask-producer-baseline)

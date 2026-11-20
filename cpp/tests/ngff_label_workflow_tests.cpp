@@ -751,6 +751,86 @@ void currentness_and_refusals(const fs::path& root, const fs::path& source) {
     std::atomic<bool> cancelled{true};
     refuses<WorkflowCancelled>([&] { import_ngff_label_mask(options(original), target(), 256u * 1024 * 1024, &cancelled); });
 }
+void ngff05_producer(const fs::path& store, const fs::path& work) {
+    const auto mask = work / "labels.ome.zarr";
+    fs::copy(store, mask, fs::copy_options::recursive);
+    Project project;
+    const auto image = project.add_image(store.u8string(), "org.qupathxx.ngff05");
+    auto doc = project.document(image);
+    const auto roi = doc->add_rectangle({0, 0, 12, 8}, "Producer reference");
+    RawRegionRequest channels;
+    channels.channels = 1;
+    auto selected = options(mask);
+    selected.input_sha256 = label_analysis_raw_input_sha256(*doc, roi, channels);
+
+    const std::vector<std::uint32_t> coarse{0, 1, 1, 0, 3, 0, 0, 1, 0, 0, 3, 0,
+                                           0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0};
+    std::vector<std::uint32_t> dense;
+    for (unsigned y = 0; y < 8; ++y)
+        for (unsigned x = 0; x < 12; ++x)
+            dense.push_back(coarse[(y / 2) * 6 + x / 2]);
+    std::vector<std::string> ids;
+    for (const std::string name : {"explicit", "default"}) {
+        selected.label_group = "labels/" + name;
+        const auto request = LabelAnalysisRequest::ngff_mask(*doc, roi, channels, selected);
+        const auto run = run_label_analysis(request);
+        check(run->raster().labels() == dense, "NGFF 0.5 dense labels differ from the producer lattice");
+        expect_codes(*run->exact_source_labels(), {"7", "11", "46001"});
+        const auto& description = *run->label_source_description();
+        check(description.format == "ome-ngff-labels-0.5-zarr3/1" &&
+                  description.label_metadata == bytes(mask / selected.label_group / "zarr.json") &&
+                  description.reference_metadata == bytes(mask / "zarr.json") &&
+                  description.default_reference == (name == "default") &&
+                  description.source_reference == "../../" && description.label_properties.size() == 1,
+              "NGFF 0.5 description lost source linkage or original metadata");
+        const auto& property = description.label_properties.front();
+        check(property.code.decimal() == "46001" &&
+                  property.rgba == std::array<std::uint8_t, 4>{20, 80, 180, 192} &&
+                  description.label_metadata.find(property.properties) != std::string::npos &&
+                  Json::parse(property.properties).at("ordinal") == 17,
+              "NGFF 0.5 description lost original color or property text");
+        const auto& measurement = run->measurements().at(2);
+        check(measurement.pixels == 8, "NGFF 0.5 source instance area changed");
+        near(*measurement.channels.at(0).mean, 158.5);
+        auto wrong_reader = selected;
+        wrong_reader.reader_sha256.assign(64, '0');
+        refuses<WorkflowInputChanged>([&] { capture_ngff_label_mask_options(wrong_reader); });
+        ids.push_back(keep_label_analysis(*doc, request, *run));
+        if (name == "explicit") {
+            const auto published = publish_label_analysis(*doc, request, *run, "Producer labels");
+            check(published.size() == 3, "NGFF 0.5 publication lost labels");
+            const auto annotation = doc->annotation(published.back());
+            check(annotation.properties->metadata().at("qpx.external-mask.source-label/1") == "46001" &&
+                      published_property(*annotation.properties) == property.properties,
+                  "NGFF 0.5 publication changed the exact label code or property text");
+        }
+    }
+    auto cropped = target();
+    cropped.width = 12;
+    cropped.height = 8;
+    cropped.crop = {5, 2, 0, 4, 3};
+    const auto imported = import_ngff_label_mask(selected, cropped);
+    expect_codes(imported.source_codes, {"46001"});
+    check(imported.raster.labels() == std::vector<std::uint32_t>{0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0},
+          "NGFF 0.5 nonzero crop shifted label registration");
+
+    const auto saved = work / "producer.qpx";
+    project.save_new(saved.u8string());
+    auto reopened = Project::open_without_journal_recovery(saved.u8string())->document(image);
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        const auto replay = run_label_analysis(replay_label_analysis(*reopened, ids[i]));
+        check(replay->sha256() == ids[i] && replay->raster().labels() == dense,
+              "NGFF 0.5 replay changed the record identity or raster");
+        const auto filename = work / (std::to_string(i) + ".qplm");
+        save_label_analysis_raster(*replay, filename.u8string());
+        const auto archive = open_label_mask_archive(filename.u8string());
+        check(archive.raster.labels() == dense &&
+                  archive.description->json == replay->label_source_description()->json,
+              "NGFF 0.5 archive changed the raster or description");
+    }
+    write(mask / "new-store-member.txt", "Changed after capture\n");
+    refuses<WorkflowInputChanged>([&] { run_label_analysis(replay_label_analysis(*reopened, ids.front())); });
+}
 void unavailable(const fs::path& saved) {
     check(reader_catalog_json().find("org.qupathxx.ngff-labels") == std::string::npos,
           "Unavailable route unexpectedly loaded an optional NGFF provider");
@@ -800,6 +880,14 @@ int main(int argc, char** argv) {
         if (argc == 3 && std::string(argv[1]) == "unavailable") {
             unavailable(argv[2]);
             std::cout << "Provider-free saved NGFF metadata open and explicit replay refusal pass\n";
+            return 0;
+        }
+        if (argc == 6 && std::string(argv[1]) == "producer-v05") {
+            configure_reader_plugin_manifests({fs::absolute(argv[2]).u8string(), fs::absolute(argv[3]).u8string()});
+            const auto work = fs::absolute(argv[5]).lexically_normal();
+            check(!fs::exists(work) && fs::create_directories(work), "Producer validation requires fresh work");
+            ngff05_producer(fs::absolute(argv[4]), work);
+            std::cout << "NGFF 0.5 producer label import, publication and replay pass\n";
             return 0;
         }
         check(argc == 4 && std::string(argv[1]) == "validate", "Expected validate MANIFEST NEW_WORK or unavailable SAVED_PROJECT");

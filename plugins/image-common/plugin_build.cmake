@@ -49,6 +49,7 @@ add_custom_command(TARGET ${qpx_image_target} POST_BUILD COMMAND "${CMAKE_COMMAN
   "-DPROVIDER_ID=${qpx_image_id}" "-DDISPLAY_NAME=${qpx_image_name}"
   "-DCONTRACT=${qpx_image_contract}" "-DVERSION=${PROJECT_VERSION}"
   "-DSOURCE_STORE=${qpx_image_source_store}"
+  "-DLABEL_DESCRIPTION=${qpx_image_label_description}"
   "-DSOURCE_FILES=${qpx_image_source_files}"
   "-DDISPLAY_ONLY=${qpx_image_display_only}"
   "-DSDK_RUNTIME_FILES=${qpx_image_sdk_runtime_files}" "-DDUMPBIN=${CMAKE_DUMPBIN}"
