@@ -1005,6 +1005,7 @@ int execute(std::vector<std::string> args){
             json rows=json::array();
             for(const auto& row:links)rows.push_back({{"object_id",std::to_string(row.object_id)},
                 {"observation_id",row.observation_id},{"region",row.region},{"instance",row.instance},
+                {"instance_kind",row.string_instance?"string":"integer"},
                 {"shape_sha256",row.shape_sha256},{"descriptor_sha256",row.descriptor_sha256},
                 {"object_source_sha256",row.object_source_sha256}});
             std::cout<<json{{"schema","qpx.format-import-cli/1"},{"command",args[0]},{"first",first},{"links",std::move(rows)}}.dump()<<'\n';

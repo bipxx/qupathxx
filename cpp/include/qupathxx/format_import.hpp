@@ -71,6 +71,7 @@ struct MatrixStoreProjectTarget {
 struct PolygonExpressionLink {
     std::uint64_t object_id=0;
     std::string observation_id,region,instance,shape_sha256,descriptor_sha256,object_source_sha256;
+    bool string_instance=false;
 };
 struct SpatialDataExpressionAttachment {
     std::string project_path,association_id,file_sha256;

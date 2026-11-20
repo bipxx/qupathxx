@@ -13,10 +13,13 @@ roadmaps retain individual profiles and acceptance criteria. G01–G05 below
 and all 22 selected fluorescence and spatial-omics contracts are complete.
 [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
 
-**Latest delivery.** SpatialData table 0.2 expression rows attach to saved
-polygons by exact `(region, instance)` identity. The owned matrix preserves
-observation order and exact values, and its links reopen offline. Explicit
-region provenance distinguishes named elements with identical shape files.
+**Latest local verification.** SpatialData table 0.2 expression rows attach to
+saved polygons by exact `(region, instance)` identity. The join preserves both
+integer and UTF-8 string IDs, including distinct values such as `001` and `1`,
+and checks the stored ID type. The owned matrix preserves observation order
+and exact values, and its links reopen offline. Explicit region provenance
+distinguishes named elements with identical shape files.
+[String ID replay](current-task.md#verified-locally---join-spatialdata-string-instance-ids-without-numeric-coercion) ·
 [SpatialData table replay](current-task.md#verified-locally---attach-spatialdata-expression-rows-to-saved-polygons) ·
 [Named region replay](current-task.md#verified-locally---link-byte-identical-spatialdata-regions-by-name)
 

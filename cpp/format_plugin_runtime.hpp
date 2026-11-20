@@ -14,7 +14,7 @@
 
 namespace qpx::detail {
 struct PluginAxisRow {std::uint64_t index=0;std::string id,name;};
-struct PluginMatrixLink {std::uint64_t index=0;std::string region,instance;};
+struct PluginMatrixLink {std::uint64_t index=0;std::string region,instance;bool string_instance=false;};
 struct PluginMatrixMetadata {
     std::uint64_t features=0,observations=0;
     ExpressionValueDomain domain=ExpressionValueDomain::Counts;

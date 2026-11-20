@@ -265,15 +265,17 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
             if(sparse.struct_size!=sizeof(sparse) || sparse.abi_version!=4)refuse("sparse matrix API table mismatch");
             result->module->callback(sparse.sparse_metadata);result->module->callback(sparse.sparse_values);
             api=sparse.directory;
-            if(const auto address=result->module->optional_symbol("qpx_matrix_link_entry_v1")) {
+            const auto link_v2=result->module->optional_symbol("qpx_matrix_link_entry_v2");
+            if(const auto address=link_v2?link_v2:result->module->optional_symbol("qpx_matrix_link_entry_v1")) {
                 const auto entry_link=reinterpret_cast<qpx_matrix_link_entry_fn_v1>(address);
                 auto& link=result->matrix_link;
                 link.struct_size=sizeof(link);
                 error.size=0;
-                try{status=entry_link(QPX_MATRIX_LINK_ABI_V1,&link,&error);}
+                const auto link_version=link_v2?QPX_MATRIX_LINK_ABI_V2:QPX_MATRIX_LINK_ABI_V1;
+                try{status=entry_link(link_version,&link,&error);}
                 catch(...){refuse("Matrix link entry threw across C ABI");}
                 returned(error,errors.data(),errors.size(),status);
-                if(link.struct_size!=sizeof(link) || link.abi_version!=QPX_MATRIX_LINK_ABI_V1)
+                if(link.struct_size!=sizeof(link) || link.abi_version!=link_version)
                     refuse("Matrix link API table mismatch");
                 result->module->callback(link.links);
             }

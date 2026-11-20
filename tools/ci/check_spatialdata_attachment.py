@@ -39,6 +39,7 @@ def main():
     project = args.fixture / "with-inner.qpx"
     project_hash = digest(project)
     expected = json.loads((args.fixture / "expected.json").read_bytes())
+    text_ids = expected[0].get("instance_kind") == "string"
     options = dict(matrix="X", observation_ids="obs/_index", feature_ids="var/_index",
                    domain="counts", value_domain="raw-counts")
     if args.resave_table:
@@ -99,12 +100,18 @@ def main():
         codes[0] = codes[2]
         attach("duplicate", paired=clone, refusal="Duplicate SpatialData region and instance link")
         codes[0] = first_category
-        link["categories"][first_category] = 12345
+        link["categories"][first_category] = "unmatched" if text_ids else 12345
     else:
-        link[0] = int(expected[2]["instance"])
+        link[0] = expected[2]["instance"] if text_ids else int(expected[2]["instance"])
         attach("duplicate", paired=clone, refusal="Duplicate SpatialData region and instance link")
-        link[0] = 12345
+        link[0] = "unmatched" if text_ids else 12345
     attach("wrong-instance", paired=clone, refusal="no saved polygon in region")
+    if text_ids:
+        cross_type = root / "cross-type.zarr"
+        shutil.copytree(store, cross_type)
+        write_elem(zarr.open_group(cross_type / "tables/expr", mode="r+")["obs"], "instance",
+                   np.array([int(row["instance"]) for row in expected], dtype="uint64"))
+        attach("cross-type-instance", paired=cross_type, refusal="no saved polygon in region")
 
     outer = store / "shapes/outer"
     duplicate_project = root / "ambiguous-source.qpx"
@@ -158,6 +165,7 @@ def main():
                      plugins=False)["links"]
     assert [(r["observation_id"], r["region"], r["instance"], r["object_id"], r["shape_sha256"]) for r in links] == [
         (r["observation"], r["region"], r["instance"], str(r["object"]), shape_digests[r["region"]]) for r in expected]
+    assert [row["instance_kind"] for row in links] == [row.get("instance_kind", "integer") for row in expected]
 
     with closing(sqlite3.connect(managed.as_uri() + "?mode=ro", uri=True)) as db:
         assert db.execute("PRAGMA user_version").fetchone() == (9,)

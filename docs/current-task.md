@@ -386,6 +386,28 @@ The only rebuilt binary was the optional module. Its local SHA-256 is
 [Frozen provider refusal](../build/geo-shapes-producer/categorical-instance-frozen-refusal.log) ·
 [Offline project replay](../build/geo-shapes-producer/categorical-instance-project-replay/offline-page-0.log)
 
+## Verified locally - join SpatialData string instance IDs without numeric coercion
+
+SpatialData produced a categorical string table with `001` and `1` and the
+retained 1.8.0 reader refused it. Provider 1.9.0 negotiates link extension
+version 2 for exact UTF-8 data. The native join checks the stored shape ID kind
+before matching the value. A text link's identity binds that kind while the
+existing schema 9 integer identity remains readable. The project reports
+the same instance kind when reopening the owned matrix offline.
+
+All 20 callback checks, 19 string-project checks, and 17 legacy integer-project
+checks passed. Exact Unicode and numeric-looking text survived plain, nullable
+and categorical reads. An integer link to string `1` refused without output.
+The previous loader read integers from the new DLL through ABI1 and refused
+text with the version requirement. The new loader read the retained ABI1
+provider and reopened the previously saved integer QMX. The C header check
+and 35 matrix regressions passed on the Python-disabled Windows host.
+
+Local DLL SHA-256 `eb29066d850afccbdeeaf34a29a27f5924c4340e68b913309d522b29252a868e`.
+Local CLI SHA-256 `f725f2323ebc3788706c1bb634d2ceb0dfea78ae3cde31d3f9dc55fe6d472979`.
+[Frozen refusal](../build/geo-shapes-producer/string-instance-baseline.log) ·
+[Offline string links](../build/geo-shapes-producer/string-link-project-replay/offline-page-0.log)
+
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 
 Stack writer 1.3.0 copies an aligned level-zero crop across selected stored

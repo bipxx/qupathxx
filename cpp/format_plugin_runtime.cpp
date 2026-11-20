@@ -320,7 +320,9 @@ std::vector<PluginMatrixLink> MatrixPluginSession::observation_links(std::uint64
     if(!callback)throw std::invalid_argument("Matrix provider does not support observation links");
     const auto size=range(first,count,impl_->metadata.observations,QPX_MATRIX_LINK_PAGE_V1);
     std::array<qpx_matrix_link_v1,QPX_MATRIX_LINK_PAGE_V1> rows{};
-    std::vector<char> regions(std::size_t(size)*QPX_MATRIX_LINK_REGION_BYTES_V1);
+    const bool text_supported=session.provider->matrix_link.abi_version==QPX_MATRIX_LINK_ABI_V2;
+    std::vector<char> regions(std::size_t(size)*(QPX_MATRIX_LINK_REGION_BYTES_V1+
+        (text_supported?QPX_MATRIX_LINK_INSTANCE_BYTES_V2:0)));
     qpx_matrix_values_request_v1 request{sizeof(request),0,first,count};
     qpx_matrix_link_buffer_v1 out{sizeof(out),0,rows.data(),size,0,{regions.data(),regions.size(),0}};
     session.call(c,[&]{return invoke("matrix observation links",[&](auto* error){
@@ -341,14 +343,19 @@ std::vector<PluginMatrixLink> MatrixPluginSession::observation_links(std::uint64
         auto region=field(regions,offset,row.region_size);
         offset+=row.region_size;
         std::string instance;
+        const bool string_instance=text_supported && row.instance_type==QPX_MATRIX_LINK_UTF8_V2;
         if(row.instance_type==QPX_MATRIX_LINK_SIGNED_V1) {
             std::int64_t signed_id;
             std::memcpy(&signed_id,&row.instance_bits,sizeof(signed_id));
             instance=std::to_string(signed_id);
         } else if(row.instance_type==QPX_MATRIX_LINK_UNSIGNED_V1) {
             instance=std::to_string(row.instance_bits);
+        } else if(string_instance){
+            if(!row.instance_bits || row.instance_bits>QPX_MATRIX_LINK_INSTANCE_BYTES_V2)malformed("matrix link instance length");
+            instance=field(regions,offset,row.instance_bits);
+            offset+=row.instance_bits;
         } else malformed("matrix link instance type");
-        result.push_back({row.index,std::move(region),std::move(instance)});
+        result.push_back({row.index,std::move(region),std::move(instance),string_instance});
     }
     if(offset!=out.text.size)malformed("matrix link region text length");
     return result;

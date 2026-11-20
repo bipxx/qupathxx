@@ -111,10 +111,10 @@
     "consolidated_metadata": "Optional .zmetadata consolidatedformat1; selected physical members must agree, exact numbertokens, bounded second1MiB input/4MiB arena, depth18; no unselected member interpretation"
   },
   "optional_zarr3_profile": {
-    "provider_version": "1.8.0",
+    "provider_version": "1.9.0",
     "contract": "anndata-zarr-typed/2",
     "container": "Physical Zarr 3 table group; primary zarr.json; optional inline metadata checked against selected files",
-    "observation_links": "Optional ABI4 extension version 1 for SpatialData table 0.2 categorical regions and exact int64 or uint64 instances stored as plain arrays or categorical integer dictionaries",
+    "observation_links": "Optional ABI4 extension version 1 for exact int64 or uint64 instances; version 2 also carries plain, nullable or categorical UTF-8 instances. Both use SpatialData table 0.2 categorical regions.",
     "nullable_string_catalogs": "AnnData nullable-string-array 0.1.0; Zarr 2 or 3; shape-matched boolean mask; missing required identifiers refuse",
     "categorical_feature_labels": "AnnData categorical 0.2.0; string dictionary and integer codes; signed -1 falls back to the feature ID",
     "offline_source_build": {

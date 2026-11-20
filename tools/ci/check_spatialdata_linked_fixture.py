@@ -27,6 +27,7 @@ def main():
         parser.add_argument(name, type=lambda value: Path(value).resolve())
     parser.add_argument("--identical-shapes", action="store_true")
     parser.add_argument("--categorical-instances", action="store_true")
+    parser.add_argument("--string-instances", action="store_true")
     parser.add_argument("--verify-region-provenance", action="store_true")
     args = parser.parse_args()
     root = args.output
@@ -41,7 +42,8 @@ def main():
 
     # Two regions reuse the same source ID. The first region also contains two
     # adjacent UInt64 values that alias if converted to binary64.
-    shared_id, adjacent_id = 2**53, 2**53 + 1
+    shared_id, adjacent_id = ("001", "1") if args.string_instances else (2**53, 2**53 + 1)
+    instance_dtype = object if args.string_instances else "uint64"
     shapes = {
         "outer": [(shared_id, box(1, 2, 9, 10)), (adjacent_id, box(12, 2, 20, 10))],
         "inner": [(shared_id, box(23, 2, 27, 7))],
@@ -51,7 +53,7 @@ def main():
     spatial_shapes = {
         name: ShapesModel.parse(
             gpd.GeoDataFrame(geometry=[geom for _, geom in rows],
-                             index=pd.Index([source_id for source_id, _ in rows], dtype="uint64", name="shape_id")),
+                             index=pd.Index([source_id for source_id, _ in rows], dtype=instance_dtype, name="shape_id")),
             transformations={"image": Identity()},
         ) for name, rows in shapes.items()
     }
@@ -59,9 +61,9 @@ def main():
     region_names = ["outer", "inner", "outer"]
     instance_ids = [adjacent_id, shared_id, shared_id]
     obs = pd.DataFrame({"region": pd.Categorical(region_names, categories=["inner", "outer"]),
-                        "instance": np.array(instance_ids, dtype="uint64")}, index=row_ids)
+                        "instance": np.array(instance_ids, dtype=instance_dtype)}, index=row_ids)
     if args.categorical_instances:
-        obs["instance"] = pd.Categorical(obs["instance"], categories=np.array([shared_id, adjacent_id], dtype="uint64"), ordered=True)
+        obs["instance"] = pd.Categorical(obs["instance"], categories=np.array([shared_id, adjacent_id], dtype=instance_dtype), ordered=True)
     counts = np.array([[1, 0], [3, 5], [7, 2**53 + 3]], dtype="uint64")
     var = pd.DataFrame(index=pd.Index(["gene-1", "gene-2"], dtype=object))
     table = TableModel.parse(AnnData(counts, obs=obs, var=var), region=["outer", "inner"],
@@ -79,10 +81,11 @@ def main():
     assert actual.obs["region"].cat.categories.tolist() == ["inner", "outer"]
     assert actual.obs["instance"].tolist() == instance_ids
     if args.categorical_instances:
-        assert actual.obs["instance"].cat.categories.dtype == np.dtype("uint64")
+        if not args.string_instances:
+            assert actual.obs["instance"].cat.categories.dtype == np.dtype("uint64")
         physical = json.loads((store / "tables/expr/obs/instance/zarr.json").read_bytes())
         assert physical["attributes"]["encoding-type"] == "categorical"
-    else:
+    elif not args.string_instances:
         assert actual.obs["instance"].dtype == np.dtype("uint64")
     assert actual.var_names.tolist() == var.index.tolist()
     assert actual.X.dtype == counts.dtype
@@ -112,7 +115,7 @@ def main():
                                                             "coordinate_system": "image"}))
         assert [item["source_id"] for item in imported["objects"]] == [str(source_id) for source_id, _ in rows]
         for item in imported["objects"]:
-            objects[(name, int(item["source_id"]))] = item["object_id"]
+            objects[(name, item["source_id"])] = item["object_id"]
         project = saved
     assert len(set(objects.values())) == sum(map(len, shapes.values()))
     with closing(sqlite3.connect(project.as_uri() + "?mode=ro", uri=True)) as db:
@@ -126,7 +129,8 @@ def main():
             assert b"qpx.annotation-plugin.spatialdata_region" + len(encoded).to_bytes(8, "little") + encoded in properties
 
     expected = [{"observation": obs_id, "region": region, "instance": str(instance),
-                 "object": objects[(region, instance)], "counts": list(map(int, row))}
+                 "object": objects[(region, str(instance))], "counts": list(map(int, row)),
+                 "instance_kind": "string" if args.string_instances else "integer"}
                 for obs_id, region, instance, row in zip(row_ids, region_names, instance_ids, counts, strict=True)]
     (root / "expected.json").write_text(json.dumps(expected, indent=2) + "\n", encoding="utf8")
     print("SpatialData producer readback and native polygon import passed")

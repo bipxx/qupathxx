@@ -586,14 +586,19 @@ constexpr auto descriptor_digest="qpx.annotation-plugin.source.spatialdata.metad
 constexpr auto object_digest="qpx.annotation-plugin.row_sha256";
 constexpr auto instance_key="qpx.annotation-plugin.source_id";
 constexpr auto polygon_frame="qpx.annotation-plugin.frame_sha256";
-std::string polygon_object_identity(std::string_view row,std::string_view region){
-    if(region.empty())return std::string(row);
-    Sha256 hash;text(hash,"qpx.spatialdata-named-polygon/1");text(hash,std::string(row));text(hash,std::string(region));
+bool string_polygon_instance(const Annotation& object){
+    return polygon_fact(object,"qpx.annotation-plugin.source.geoparquet.source_id_type").empty() &&
+           polygon_fact(object,"qpx.annotation-plugin.source.spatialdata.index_encoding")!="pandas-range";
+}
+std::string polygon_object_identity(std::string_view row,std::string_view region,bool string_instance){
+    if(region.empty() && !string_instance)return std::string(row);
+    Sha256 hash;text(hash,string_instance?"qpx.spatialdata-text-polygon/1":"qpx.spatialdata-named-polygon/1");
+    text(hash,std::string(row));text(hash,std::string(region));
     return hash.finish();
 }
 
 class SpatialDataRegions {
-    using Key=std::tuple<std::string_view,std::string_view,std::string_view>;
+    using Key=std::tuple<std::string_view,std::string_view,std::string_view,bool>;
     struct Polygon {std::uint64_t object_id;std::string_view source,region;};
     struct Source {
         detail::WorkflowInput shape,descriptor;
@@ -676,7 +681,8 @@ public:
             const auto instance=polygon_fact(object,instance_key);
             if(row.empty() || shape.empty() || descriptor.empty() || instance.empty())continue;
             charge(work_,256,limit_);
-            polygons_.emplace(Key{shape,descriptor,instance},Polygon{id,row,polygon_fact(object,polygon_region)});
+            polygons_.emplace(Key{shape,descriptor,instance,string_polygon_instance(object)},
+                Polygon{id,row,polygon_fact(object,polygon_region)});
         }
     }
     void capture(PolygonMatrixTarget& target,detail::MatrixPluginSession& session,
@@ -698,7 +704,7 @@ public:
                     found=sources_.emplace(region,std::move(source)).first;
                 }
                 const auto& source=*found->second;
-                const auto matches=polygons_.equal_range({source.shape.sha256(),source.descriptor.sha256(),row.instance});
+                const auto matches=polygons_.equal_range({source.shape.sha256(),source.descriptor.sha256(),row.instance,row.string_instance});
                 const Polygon* named=nullptr;
                 const Polygon* legacy=nullptr;
                 bool multiple_legacy=false,other_region=false;
@@ -719,7 +725,8 @@ public:
                 if(object->region.empty())require_unique_legacy_region(found->first,source,cancelled);
                 if(!used_.insert(object->object_id).second)throw std::invalid_argument("Duplicate SpatialData region and instance link");
                 target.rows.push_back({object->object_id,{},std::move(row.region),std::move(row.instance),
-                    source.shape.sha256(),source.descriptor.sha256(),polygon_object_identity(object->source,object->region)});
+                    source.shape.sha256(),source.descriptor.sha256(),polygon_object_identity(object->source,object->region,row.string_instance),
+                    row.string_instance});
             }
         }
         target.work_bytes=work_;
@@ -824,10 +831,11 @@ std::vector<PolygonExpressionLink> spatialdata_expression_links(const Project& p
         auto row=detail::matrix::polygon_expression_link(links);
         const auto object=doc->objects().find(row.object_id);
         const auto region=object==doc->objects().end()?std::string_view{}:polygon_fact(object->second,polygon_region);
+        row.string_instance=object!=doc->objects().end() && string_polygon_instance(object->second);
         if(object==doc->objects().end() || !spatialdata_polygon(object->second) ||
            polygon_fact(object->second,instance_key)!=row.instance || polygon_fact(object->second,shape_digest)!=row.shape_sha256 ||
            polygon_fact(object->second,descriptor_digest)!=row.descriptor_sha256 || polygon_fact(object->second,polygon_frame)!=frame ||
-           polygon_object_identity(polygon_fact(object->second,object_digest),region)!=row.object_source_sha256 ||
+           polygon_object_identity(polygon_fact(object->second,object_digest),region,row.string_instance)!=row.object_source_sha256 ||
            (!region.empty() && region!=row.region))
             throw WorkflowInputChanged("Linked saved polygon is missing or its imported identity changed");
         result.push_back(std::move(row));

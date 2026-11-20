@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from anndata import settings
 from anndata.io import write_elem
 import numpy as np
 import pandas as pd
@@ -62,6 +63,18 @@ def main():
         run(label, table, refusal=reason)
     codes[0] = first_code
 
+    text_ids = ["001", "1", "β"]
+    for label, column in (("string-instances", np.array(text_ids, dtype=object)),
+                          ("categorical-string-instances", pd.Categorical(text_ids)),
+                          ("nullable-string-instances", pd.array(text_ids, dtype="string"))):
+        table, group = clone(label)
+        with settings.override(allow_write_nullable_strings=True):
+            write_elem(group["obs"], "instance", column)
+        assert run(label, table) == [dict(row, instance=instance)
+                                     for row, instance in zip(expected, text_ids, strict=True)]
+    group["obs/instance/mask"][0] = True
+    run("missing-string-instance", table, refusal="required string identifier is missing")
+
     table, group = clone("single-region")
     group.attrs["region"] = "outer"
     write_elem(group["uns/spatialdata_attrs"], "region", "outer")
@@ -90,7 +103,7 @@ def main():
     table, group = clone("fractional-instance")
     write_elem(group["obs"], "instance", np.array([1.5, 2., 3.]))
     run("fractional-instance", table, refusal="require one-dimensional integer arrays")
-    print("16 native SpatialData link checks passed")
+    print("20 native SpatialData link checks passed")
 
 
 if __name__ == "__main__":

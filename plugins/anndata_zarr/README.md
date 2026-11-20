@@ -52,7 +52,7 @@ arbitrary object decoders remain outside this profile.
 ## Optional Zarr 3 build
 
 Supply `QUPATHXX_ANNDATA_ZARR_ZSTD_ARCHIVE` with the source-locked Zstandard
-1.5.7 archive to build provider 1.8.0 with contract `anndata-zarr-typed/2`.
+1.5.7 archive to build provider 1.9.0 with contract `anndata-zarr-typed/2`.
 Pass `zarr.json` as the primary key and select the physical table directory.
 The same matrix and axis options apply. The old `.zattrs` route remains
 available. Building without the archive keeps the Zarr 2-only product.
@@ -102,9 +102,10 @@ positions-based matrix import uses the AnnData indices.
 [Zarr-Python consolidated metadata](https://zarr.readthedocs.io/en/latest/user-guide/consolidated_metadata/)
 
 With `"spatialdata_links": true`, the optional ABI4 link callback reads
-SpatialData table 0.2 categorical region names and signed or unsigned integer
-instance IDs in observation order. Instance IDs can use a plain integer array
-or a categorical integer dictionary. It checks both metadata representations,
+SpatialData table 0.2 categorical region names and instance IDs in observation
+order. Integer instances can use a plain array or a categorical dictionary.
+The version 2 extension also carries plain, nullable or categorical UTF-8
+instances. It checks both metadata representations,
 encoded column membership, shape and category codes. The native host keeps
 region and instance separate from the original AnnData observation ID.
 
@@ -115,8 +116,10 @@ same shape files and registration descriptors when attaching the table. The
 native workflow selects the table inside `study.zarr/tables` and resolves each
 pair against the matching shape element under `study.zarr/shapes`. Polygon
 provenance must agree with the saved image and the exact Parquet and descriptor
-digests. Named provenance distinguishes regions even when those files are
-byte-identical. Older saved imports use their stored digests and require one
+digests. The join distinguishes exact strings from integer values, including
+numeric-looking strings and leading zeros. Named provenance distinguishes
+regions even when those files are byte-identical. Older saved imports use
+their stored digests and require one
 matching shape element across the supplied store, including siblings absent
 from the table. Duplicate or missing matches refuse before indexing.
 [SpatialData Shapes importer](../geoparquet/README.md#spatialdata-shapes-03)
