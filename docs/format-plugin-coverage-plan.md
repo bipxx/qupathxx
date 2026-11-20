@@ -433,6 +433,11 @@ those state machines or use Python to consolidate its results.
 | X04 | OMERO, DICOMweb, IIIF, HTTP/object stores/S3 | [Native OMERO metadata/previews, explicitly linked NGFF raw blocks and ROI/result files](omero-integration.md) are locally verified in a separate optional service. Saved raw bundles now support offline verification and exact NPY extraction. Raw Blosc bytes reuse an optional existing-ABI provider; native Zarr/geometry authorities retain interpretation. Public raw/point exchange pass; IDR live masks, private/write-back OMERO and other remote providers remain separate selections. These services do not extend the path-only file ABI |
 | X05 | Camera RAW/DNG, AVI/MOV/video, PDF/EPS/full SVG, spreadsheets/R/Seurat serialized objects and remaining Bio-Formats entries | Unreviewed lower-priority intake. Identify native decoder/schema/terms and a representable research output before promotion. Demosaicing, frame timing, vector rasterization or model projection must be explicit; no executable object deserialization or language-runtime fallback is selected |
 
+The optional [OME-Zarr directory writer](../plugins/ome_zarr_writer/DIRECTORY.md)
+adds direct local stores to X02's level-zero crop profile. It uses the same
+CYX metadata and exact sample encoding as the archive writer. The native host
+stages and publishes the directory as a new destination.
+
 The optional [straight-alpha PNG writer](../plugins/png_writer/RGBA.md) adds
 UInt8 and UInt16 RGBA crops from the native PNG reader to X02. It preserves
 all four sample codes and the existing pitch and crop provenance. Further

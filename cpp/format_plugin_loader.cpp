@@ -73,7 +73,8 @@ bool supported_family_abi(FormatPluginDomain domain,std::uint64_t abi) {
     return abi==1 ||
            (domain==FormatPluginDomain::Matrix && abi>=2 && abi<=QPX_MATRIX_ABI_V5) ||
            (domain==FormatPluginDomain::Annotation && abi>=2 && abi<=QPX_ANNOTATION_ABI_V6) ||
-           (domain==FormatPluginDomain::AnnotationWriter && abi==QPX_ANNOTATION_WRITER_ABI_V2);
+           (domain==FormatPluginDomain::AnnotationWriter && abi==QPX_ANNOTATION_WRITER_ABI_V2) ||
+           (domain==FormatPluginDomain::ImageWriter && abi==QPX_IMAGE_WRITER_ABI_V2);
 }
 Json implementation_json(const FormatPluginInfo& info) {
     if(info.domain!=FormatPluginDomain::Matrix && info.domain!=FormatPluginDomain::Annotation &&
@@ -149,7 +150,15 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
     info.implementation_sha256=format_plugin_implementation_identity(info);
     std::array<char,4096> errors{};qpx_reader_text_v1 error{errors.data(),errors.size(),0};
     qpx_reader_status_v1 status;
-    if(info.domain==FormatPluginDomain::ImageWriter) {
+    if(info.domain==FormatPluginDomain::ImageWriter && info.abi==QPX_IMAGE_WRITER_ABI_V2) {
+        auto entry=reinterpret_cast<decltype(&qpx_image_directory_entry_v2)>(
+            result->module->symbol("qpx_image_directory_entry_v2"));
+        auto& api=result->image_directory;api.struct_size=sizeof(api);
+        try{status=entry(info.abi,&api,&error);}catch(...){refuse("image directory writer entry threw across C ABI");}
+        returned(error,errors.data(),errors.size(),status);
+        if(api.struct_size!=sizeof(api) || api.abi_version!=info.abi)refuse("image directory writer API table mismatch");
+        result->module->callback(api.describe);result->module->callback(api.encode);
+    } else if(info.domain==FormatPluginDomain::ImageWriter) {
         auto entry=reinterpret_cast<decltype(&qpx_image_writer_entry_v1)>(
             result->module->symbol("qpx_image_writer_entry_v1"));
         auto& api=result->image_writer;api.struct_size=sizeof(api);
@@ -284,7 +293,8 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
     for(unsigned i=0;i<6;++i)*fields[i]={buffers[i].data(),buffers[i].size(),0};error.size=0;
     try {
         if(info.domain==FormatPluginDomain::ImageWriter)
-            status=result->image_writer.describe(&actual,&error);
+            status=info.abi==QPX_IMAGE_WRITER_ABI_V2?result->image_directory.describe(&actual,&error):
+                result->image_writer.describe(&actual,&error);
         else if(info.domain==FormatPluginDomain::LabelWriter)
             status=result->label_writer.describe(&actual,&error);
         else if(info.domain==FormatPluginDomain::MatrixWriter)

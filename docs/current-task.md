@@ -11,6 +11,40 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the Loom delivery.
 
+## Verified locally - publish raw OME-Zarr crops as directory stores
+
+Select X02's direct publication workflow for tools that consume a Zarr local
+store. The optional directory writer uses the same CYX encoder as the archive
+writer. The host bounds and writes each member, rechecks protected inputs and
+publishes a new directory only after all members are flushed.
+
+The relocated package and offline writer rebuild each passed 22 checks with
+Zarr-Python 3.1.6 and the native NGFF 0.5 reader. All ten scalar types retained
+their bits. The selected saved-project crop retained exact channel names and
+calibration. The ZIP and directory had identical chunk and array metadata
+bytes, and the directory reopened from a saved project. The ABI1 archive
+regression passed 18 checks. A competing destination created during staging
+kept its sentinel while the host removed the failed stage.
+
+The 111-member Windows x64 archive SHA-256 is
+`2fab11ca45c15a265af6ed6fe0413280ac63c147bbea68f0f16f994bc0959c36`.
+Removal deleted 111 owned files and preserved 77 reader, writer and research
+files. Reconstructed host inputs matched the source manifest. The first
+fixture used a TIFF generator that failed to escape a quoted channel name.
+Reuse the retained generator and co-locate the readback module with its
+declared OpenSlide DLL. Compare stable provenance across processes since
+the observed-source digest includes a per-open generation. The host now
+reports an existing directory before project file checks. Broader axes and
+pyramids remain open in X02.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/ome-zarr-directory-writer/handoff/qupathxx-ome-zarr-directory-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ome-zarr-directory-writer/handoff/relocated-replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/ome-zarr-directory-writer/handoff/rebuilt-replay.json) ·
+[Archive regression](../build/gui-aggregation/catalogue-closure/ome-zarr-directory-writer/archive-regression-03.json) ·
+[Publication race](../build/gui-aggregation/catalogue-closure/ome-zarr-directory-writer/publication-race.json) ·
+[Source replay](../build/gui-aggregation/catalogue-closure/ome-zarr-directory-writer/handoff/source-replay.log) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ome-zarr-directory-writer/handoff/relocated%20and%20removed/receipt.json)
+
 ## Verified locally - preserve straight alpha in raw PNG crops
 
 Select X02's transparent PNG crop workflow. The native PNG reader exposes

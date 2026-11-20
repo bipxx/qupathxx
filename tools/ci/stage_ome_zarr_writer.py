@@ -8,10 +8,11 @@ import zipfile
 
 from check_material_staging import check_archive, inventory
 from native_build_inputs import msvc_inputs
-from stage_ngff_labels import NgffPackage, checked, encoded, file_sha, load
+from stage_native_release import compiled_manifest
+from stage_ngff_labels import NgffPackage, checked, encoded, file_sha, load, sha
 from stage_ome_tiff_writer import (
-    DELTA_PREFIX, EXPECTED_SOURCE, HOST_DLLS, INVENTORY, PACKET as TIFF_PACKET,
-    PRODUCTS, ROOT, SOURCE_BASE, SOURCE_MANIFEST,
+    DELTA_PREFIX, EXPECTED_SOURCE, HOST_CACHE, HOST_DLLS, INVENTORY, PACKET as TIFF_PACKET,
+    PRODUCTS, ROOT, SOURCE_BASE, SOURCE_MANIFEST, manifest_dict,
 )
 
 
@@ -33,60 +34,101 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--zip", type=Path, required=True)
     parser.add_argument("--write-inventory", action="store_true")
+    parser.add_argument("--directory", action="store_true")
     args = parser.parse_args()
     assert not args.output.exists() and not args.zip.exists()
 
-    validation = PACKET / "check-03.json"
+    packet, parent, base_archive = PACKET, PARENT, BASE_ARCHIVE
+    validation_name, base_name = "check-03.json", "qupathxx-ome-tiff-writer-1.0.0-windows-x64.zip"
+    target, provider, expected_writer = TARGET, PROVIDER, EXPECTED_WRITER
+    format_id, suffix, schema, package_key = "ome-zarr", "zip", "ome-zarr-writer", "ome_zarr_writer"
+    abi, checks, readme = 1, 18, "README.md"
+    host_source, products = EXPECTED_SOURCE, PRODUCTS
+    if args.directory:
+        packet, parent = PACKET.with_name("ome-zarr-directory-writer"), PACKET / "handoff"
+        base_archive = "241a517e2dfdf6ddad0960be4b49552512574dbb76573bc063acd4ae572c6c08"
+        validation_name, base_name = "check-05.json", "qupathxx-ome-zarr-writer-1.0.0-windows-x64.zip"
+        target, provider = "qpx_ome_zarr_directory_writer", "org.qupathxx.ome-zarr-directory-writer"
+        expected_writer = "1e3a18feb03a5617fb1da994a3feace155257bff675a008d68899c73e8db3d9b"
+        format_id, suffix = "ome-zarr-directory", "directory"
+        schema, package_key = "ome-zarr-directory-writer", "ome_zarr_directory_writer"
+        abi, checks, readme = 2, 22, "DIRECTORY.md"
+        host_source = "93c7e6d28501578da5747f5c348f76e85e7e7890e8852cc825de6349f150b31d"
+        products = {"qupathxx_region.exe": ("region_sha256", "84c795440d1955d1ea884685aa246f8caa7b6f435e8475d03fd027df03cb7bcf"),
+                    "qupathxx_format_import.exe": ("catalog_host_sha256", "0059a67d419432338225ad66ff5526f4e170989028d4b1fe046489111ecc5d0c")}
+    validation = packet / validation_name
     result = load(validation)
-    assert result["passed"] and len(result["checks"]) == 18
-    assert result["module_sha256"] == EXPECTED_WRITER
-    for key, expected in PRODUCTS.values():
+    assert result["passed"] and len(result["checks"]) == checks
+    assert result["module_sha256"] == expected_writer
+    for key, expected in products.values():
         assert result[key] == expected
 
-    cache = PACKET / "cache"
-    writer = cache / "Release" / (TARGET + ".dll")
-    manifest = writer.with_name("ome-zarr-writer-plugins.json")
+    cache = packet / "cache"
+    writer = cache / "Release" / (target + ".dll")
+    manifest = writer.with_name(f"{format_id}-writer-plugins.json")
     entry, = load(manifest)["plugins"]
     assert (entry["provider_id"], entry["domain"], entry["version"], entry["abi"], entry["contract"]) == (
-        PROVIDER, "image-write", "1.0.0", 1, "ome-ngff05-zarr3-zip-raw/1")
-    assert entry["module"] == {"path": writer.name, "sha256": EXPECTED_WRITER} and not entry["dependencies"]
+        provider, "image-write", "1.0.0", abi, f"ome-ngff05-zarr3-{suffix}-raw/1")
+    assert entry["module"] == {"path": writer.name, "sha256": expected_writer} and not entry["dependencies"]
 
-    original_zip = PARENT / "qupathxx-ome-tiff-writer-1.0.0-windows-x64.zip"
-    prior = load(PARENT / "package-admission.json")
-    assert file_sha(original_zip) == BASE_ARCHIVE and prior["admission_exit"] == 0
+    original_zip = parent / base_name
+    prior = load(parent / "package-admission.json")
+    assert file_sha(original_zip) == base_archive and prior["admission_exit"] == 0
     assert prior["host_source_sha256"] == EXPECTED_SOURCE
     assert prior["host_products"] == {name: digest for name, (_, digest) in PRODUCTS.items()}
     prior_ids = {name: row["material_id"] for name, row in prior["members"].items()}
     assert check_archive(original_zip, inventory([INVENTORY]), expected=prior_ids) == prior["files"]
 
-    package = WriterPackage(load(INVENTORY), "Native OME-Zarr crop archive writer and matching Windows CLIs",
-                            "ome_zarr_writer")
-    host_names = {SOURCE_BASE, SOURCE_MANIFEST, *(f"bin/{name}" for name in (*PRODUCTS, *HOST_DLLS))}
+    package = WriterPackage(load(INVENTORY), f"Native OME-Zarr {suffix} writer and matching Windows CLIs", package_key)
+    package.material_prefix = schema
+    host_names = {SOURCE_BASE, SOURCE_MANIFEST, *(f"bin/{name}" for name in (*products, *HOST_DLLS))}
+    changed = {}
+    owned_host = {SOURCE_MANIFEST, *(f"bin/{name}" for name in products)} if args.directory else set()
+    if args.directory:
+        raw_manifest = compiled_manifest(ROOT)
+        before = manifest_dict(checked(parent / "package" / SOURCE_MANIFEST, prior["host_source_sha256"]))
+        current = manifest_dict(raw_manifest)
+        header = (HOST_CACHE / "generated/build_manifest.hpp").read_text(encoding="utf8")
+        assert before.keys() <= current.keys() and sha(raw_manifest) == host_source and host_source in header
+        assert "#define QPX_ENV_PYTHON 0" in header
+        changed = {name: digest for name, digest in current.items() if before.get(name) != digest}
+    host_inputs = []
     for name in prior["members"]:
+        if name in owned_host or name.removeprefix(DELTA_PREFIX) in changed:
+            continue
         if name in host_names or name.startswith(("licenses/", DELTA_PREFIX)):
-            package.borrow(name, PARENT / "package", prior)
+            if args.directory and name.startswith("bin/"):
+                assert file_sha(HOST_CACHE / "Release" / Path(name).name) == prior["members"][name]["sha256"]
+            package.borrow(name, parent / "package", prior)
+            host_inputs.append(package.members[name])
+    if args.directory:
+        for name, digest in sorted(changed.items()):
+            host_inputs.append(package.add(DELTA_PREFIX + name, checked(ROOT / name, digest), name))
+        host_inputs.append(package.add(SOURCE_MANIFEST, raw_manifest, "Exact native host source inputs"))
+        for name, (_, digest) in products.items():
+            package.add("bin/" + name, checked(HOST_CACHE / "Release" / name, digest), name, host_inputs, "derived_asset")
     assert host_names <= package.members.keys()
 
-    sources, groups, _, commands = msvc_inputs(ROOT, cache, {TARGET}.__contains__)
-    assert set(groups) == set(commands) == {TARGET} and all(not path.startswith("build/") for path in sources)
+    sources, groups, _, commands = msvc_inputs(ROOT, cache, {target}.__contains__)
+    assert set(groups) == set(commands) == {target} and all(not path.startswith("build/") for path in sources)
     for name in ("LICENSE", WRITER_DIR + "CMakeLists.txt", "plugins/format-common/write_manifest.cmake",
                  "tools/ci/check_ome_zarr_writer.py"):
         sources[name] = file_sha(ROOT / name)
     source_ids = [package.add("source/writer/" + name, checked(ROOT / name, digest), name)
                   for name, digest in sorted(sources.items())]
-    writer_id = package.add("bin/" + writer.name, checked(writer, EXPECTED_WRITER), "Qualified OME-Zarr writer",
+    writer_id = package.add("bin/" + writer.name, checked(writer, expected_writer), "Qualified OME-Zarr writer",
                             source_ids, "derived_asset")
-    host_ids = [package.members["bin/" + name] for name in PRODUCTS]
+    host_ids = [package.members["bin/" + name] for name in products]
     package.add("bin/" + manifest.name, manifest.read_bytes(), "Digest-bound writer manifest", (writer_id,), "asset")
-    package.add("verification/results.json", validation.read_bytes(), "Exact ZipStore verification receipt",
+    package.add("verification/results.json", validation.read_bytes(), "Exact crop verification receipt",
                 (writer_id, *host_ids), "asset")
-    package.add("README.md", (ROOT / WRITER_DIR / "README.md").read_bytes(),
+    package.add("README.md", (ROOT / WRITER_DIR / readme).read_bytes(),
                 "Install and offline build instructions", kind="asset")
-    metadata = {"schema": "qpx.ome-zarr-writer-delivery/1", "providers": {PROVIDER: entry},
-                "host_products": prior["host_products"], "host_source_sha256": EXPECTED_SOURCE,
-                "host_delta": prior["host_delta"], "retained_handoff_sha256": BASE_ARCHIVE,
-                "writer_inputs": sources, "writer_compile_command_sha256": commands[TARGET]["sha256"]}
-    staged = package.finish(args.output, EXPECTED_WRITER, metadata, INVENTORY, args.write_inventory)
+    metadata = {"schema": f"qpx.{schema}-delivery/1", "providers": {provider: entry},
+                "host_products": {name: digest for name, (_, digest) in products.items()}, "host_source_sha256": host_source,
+                "host_delta": {**prior["host_delta"], **changed}, "retained_handoff_sha256": base_archive,
+                "writer_inputs": sources, "writer_compile_command_sha256": commands[target]["sha256"]}
+    staged = package.finish(args.output, expected_writer, metadata, INVENTORY, args.write_inventory)
     with zipfile.ZipFile(args.zip, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for name in sorted(package.members):
             archive.write(args.output / name, name)

@@ -1,6 +1,7 @@
 #include "qupathxx/region_export.hpp"
 #include "qupathxx/workflow.hpp"
 #include "qupathxx/project.hpp"
+#include "atomic_export_directory.hpp"
 #include "export_output.hpp"
 #include "format_import_internal.hpp"
 #include "format_plugin_loader.hpp"
@@ -305,7 +306,8 @@ void RawRegionExportOptions::validate() const {
 namespace {
 struct ImageWriterOutput {
     const RawPixelBuffer& raw;
-    detail::AtomicExportFile& file;
+    detail::AtomicExportFile* file;
+    detail::AtomicExportDirectory* directory;
     const std::atomic<bool>* cancelled;
     const std::thread::id owner=std::this_thread::get_id();
     std::atomic<bool> wrong_thread{false};
@@ -344,7 +346,16 @@ struct ImageWriterOutput {
         auto& self=*static_cast<ImageWriterOutput*>(context);
         return self.call([&] {
             if(!bytes || !count || count>1024u*1024)throw std::invalid_argument("Invalid image writer output span");
-            self.file.write(bytes,std::size_t(count));
+            self.file->write(bytes,std::size_t(count));
+        });
+    }
+    static qpx_reader_status_v1 QPX_FORMAT_CALL member(void* context,qpx_reader_string_v1 key,
+        const char* bytes,std::uint64_t count) noexcept {
+        auto& self=*static_cast<ImageWriterOutput*>(context);
+        return self.call([&] {
+            if(!key.data || !key.size || key.size>256 || !bytes || !count || count>1024u*1024)
+                throw std::invalid_argument("Invalid image directory member descriptor");
+            self.directory->member({key.data,std::size_t(key.size)},bytes,std::size_t(count));
         });
     }
     static std::int32_t QPX_FORMAT_CALL cancel(void* context) noexcept {
@@ -370,7 +381,8 @@ std::uint32_t image_writer_sample_type(SampleType type) {
 }
 
 void encode_image_region(const detail::AdmittedFormatPlugin& writer,const RawPixelBuffer& raw,
-    RawRegionExportReport& report,detail::AtomicExportFile& file,const std::atomic<bool>* cancelled) {
+    RawRegionExportReport& report,detail::AtomicExportFile* file,detail::AtomicExportDirectory* directory,
+    const std::atomic<bool>* cancelled) {
     const auto& meta=*report.metadata;
     const auto& req=report.request;
     const auto pitch_x=report.project && report.project->xy ? report.project->xy->base_pixel_width_um : meta.pixel_width_um;
@@ -394,18 +406,23 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,const RawPix
             names[i]={name.data(),name.size()};
         }
     }
-    ImageWriterOutput output{raw,file,cancelled};
+    ImageWriterOutput output{raw,file,directory,cancelled};
     const qpx_image_writer_request_v1 request{sizeof(request),image_writer_sample_type(raw.sample_type()),raw.channels(),0,
         std::uint64_t(raw.width()),std::uint64_t(raw.height()),512ull*1024*1024,pitch_x.value_or(0),pitch_y.value_or(0),
         names.data(),{text.data(),text.size()},{ImageWriterOutput::cancel,&output},&output,
-        ImageWriterOutput::samples,ImageWriterOutput::sink};
+        ImageWriterOutput::samples,file?ImageWriterOutput::sink:nullptr};
     std::array<char,4096> buffer{};
     qpx_reader_text_v1 error{buffer.data(),buffer.size(),0};
     qpx_reader_status_v1 status;
     {
         std::lock_guard<std::mutex> lock(writer.calls);
         workflow_checkpoint(cancelled);
-        try {status=writer.image_writer.encode(&request,&error);}
+        try {
+            if(directory) {
+                const qpx_image_directory_request_v2 store{sizeof(store),0,request,ImageWriterOutput::member};
+                status=writer.image_directory.encode(&store,&error);
+            } else status=writer.image_writer.encode(&request,&error);
+        }
         catch(...) {throw std::runtime_error("Image writer threw across its C ABI");}
     }
     workflow_checkpoint(cancelled);
@@ -418,11 +435,12 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,const RawPix
         detail::bounded_utf8(reason,buffer.size());
         throw std::runtime_error("Image writer refused output: "+reason);
     }
-    if(!file.bytes() || output.next!=output.pixels*raw.channels())
+    const auto bytes=directory?directory->bytes():file->bytes();
+    if(!bytes || output.next!=output.pixels*raw.channels())
         throw std::runtime_error("Image writer did not consume the complete crop");
     report.image_writer=writer.info.provider_id;
     report.writer_implementation_sha256=writer.info.implementation_sha256;
-    report.output_bytes=file.bytes();
+    report.output_bytes=bytes;
 }
 
 RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& server,
@@ -504,6 +522,27 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
     capture.verify(cancelled);
     if(options.bundle && raw.payload_bytes()>bundle_array_limit)
         throw std::length_error("Raw array exceeds its bundle size limit");
+    const auto verify_output=[&] {
+        capture.verify(cancelled);
+        capture.protect(destination);
+        if(protect_project)protect_project();
+    };
+    std::shared_ptr<detail::AdmittedFormatPlugin> writer;
+    if(!options.image_writer.empty()) {
+        const auto& providers=detail::format_plugin_catalog().providers;
+        const auto found=std::find_if(providers.begin(),providers.end(),[&](const auto& entry) {
+            return entry->info.provider_id==options.image_writer && entry->info.domain==FormatPluginDomain::ImageWriter;
+        });
+        if(found==providers.end())throw std::invalid_argument("Image writer provider is not admitted: "+options.image_writer);
+        writer=*found;
+        if(writer->info.abi==QPX_IMAGE_WRITER_ABI_V2) {
+            detail::AtomicExportDirectory directory(destination,cancelled);
+            encode_image_region(*writer,raw,report,nullptr,&directory,cancelled);
+            verify_output();
+            directory.commit();
+            return report;
+        }
+    }
     const auto receipt_limit=options.bundle?bundle_receipt_limit:0;
     detail::AtomicExportFile file(destination, options.image_writer.empty()?
         raw.payload_bytes()+receipt_limit+bundle_framing_limit:512ull*1024*1024, cancelled);
@@ -513,13 +552,8 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         else
             detail::write_raw_numpy(output,raw);
     };
-    if(!options.image_writer.empty()) {
-        const auto& providers=detail::format_plugin_catalog().providers;
-        const auto found=std::find_if(providers.begin(),providers.end(),[&](const auto& entry) {
-            return entry->info.provider_id==options.image_writer && entry->info.domain==FormatPluginDomain::ImageWriter;
-        });
-        if(found==providers.end())throw std::invalid_argument("Image writer provider is not admitted: "+options.image_writer);
-        encode_image_region(**found,raw,report,file,cancelled);
+    if(writer) {
+        encode_image_region(*writer,raw,report,&file,nullptr,cancelled);
     } else if(options.bundle) {
         Sha256 array_digest;
         const auto array=detail::stored_zip::write_member(file,"raw.npy",cancelled,write_raw,&array_digest);
@@ -535,10 +569,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
     } else {
         write_raw(file);
     }
-    capture.verify(cancelled);
-    capture.protect(destination);
-    if(protect_project)
-        protect_project();
+    verify_output();
     file.commit(false);
     return report;
 }
@@ -577,6 +608,8 @@ RawRegionExportReport export_project_raw_region(const std::string& path,std::uin
     }
     options.validate();
     const auto destination=detail::export_path(output);
+    if(std::filesystem::is_directory(std::filesystem::u8path(destination)))
+        throw WorkflowOutputExists("A directory already exists at "+destination+"; nothing was replaced");
     const auto catalog=project->images();
     const auto protect=[&] {guard_project_region_output(input,*project,catalog,destination,cancelled);};
     protect();

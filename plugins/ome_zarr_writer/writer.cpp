@@ -152,70 +152,103 @@ struct Archive {
     }
 };
 
-qpx_reader_status_v1 QPX_FORMAT_CALL encode(const Request* request,qpx_reader_text_v1* error) {
+template<class MakeOutput>
+void encode_members(const Request* request,MakeOutput make_output) {
+    require(request && request->struct_size==sizeof(*request) && !request->reserved &&
+            request->samples && request->channel_names &&
+            request->channels && request->channels<=64 && request->width && request->width<=UINT32_MAX &&
+            request->height && request->height<=UINT32_MAX && request->max_output_bytes &&
+            request->max_output_bytes<=maximum_bytes,"Invalid OME-Zarr writer request");
+    poll(request->cancel);
+    const auto type=pixel_type(request->sample_type);
+    const auto columns=std::min(request->width,page_samples);
+    const auto rows=std::min(request->height,page_samples/columns);
+    const auto column_chunks=(request->width+columns-1)/columns;
+    const auto row_chunks=(request->height+rows-1)/rows;
+    require(column_chunks*row_chunks<=(maximum_members-2)/request->channels,
+            "OME-Zarr output exceeds its member limit");
+    const auto chunks=column_chunks*row_chunks*request->channels;
+    const auto chunk_bytes=std::size_t(rows*columns)*type.bytes;
+    require(chunks<=request->max_output_bytes/chunk_bytes,"OME-Zarr chunks exceed the output byte limit");
+    auto output=make_output(std::size_t(chunks+2));
+    output.add("zarr.json",group_metadata(*request));
+    output.add("0/zarr.json",array_metadata(*request,type,rows,columns));
+    std::array<char,page_samples*8> page{};
+    for (std::uint32_t c=0; c<request->channels; ++c)
+        for (std::uint64_t y=0; y<row_chunks; ++y)
+            for (std::uint64_t x=0; x<column_chunks; ++x) {
+                poll(request->cancel);
+                const auto first_row=y*rows, first_col=x*columns;
+                const auto actual=std::min(rows,request->height-first_row)*
+                                  std::min(columns,request->width-first_col);
+                const auto first=first_row*request->width+first_col;
+                const auto status=request->samples(request->context,c,first,actual,page.data());
+                if (status!=QPX_READER_OK) fail("OME-Zarr sample source refused",status);
+                std::fill(page.data()+actual*type.bytes,page.data()+chunk_bytes,char{0});
+                output.add("0/c/"+std::to_string(c)+'/'+std::to_string(y)+'/'+std::to_string(x),
+                            {page.data(),chunk_bytes});
+            }
+    output.finish();
+}
+
+#if QPX_ZARR_WRITER_ABI == 2
+struct Directory {
+    const qpx_image_directory_request_v2& request;
+    void add(std::string_view key,std::string_view bytes) {
+        poll(request.image.cancel);
+        const auto status=request.member(request.image.context,{key.data(),key.size()},bytes.data(),bytes.size());
+        if(status!=QPX_READER_OK)fail("OME-Zarr directory member sink refused",status);
+    }
+    void finish() {}
+};
+qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_directory_request_v2* request,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
         require(request && request->struct_size==sizeof(*request) && !request->reserved &&
-                request->samples && request->sink && request->channel_names &&
-                request->channels && request->channels<=64 && request->width && request->width<=UINT32_MAX &&
-                request->height && request->height<=UINT32_MAX && request->max_output_bytes &&
-                request->max_output_bytes<=maximum_bytes,"Invalid OME-Zarr writer request");
-        poll(request->cancel);
-        const auto type=pixel_type(request->sample_type);
-        const auto columns=std::min(request->width,page_samples);
-        const auto rows=std::min(request->height,page_samples/columns);
-        const auto column_chunks=(request->width+columns-1)/columns;
-        const auto row_chunks=(request->height+rows-1)/rows;
-        require(column_chunks*row_chunks<=(maximum_members-2)/request->channels,
-                "OME-Zarr ZIP exceeds its member limit");
-        const auto chunks=column_chunks*row_chunks*request->channels;
-        const auto chunk_bytes=std::size_t(rows*columns)*type.bytes;
-        require(chunks<=request->max_output_bytes/chunk_bytes,"OME-Zarr chunks exceed the output byte limit");
-        Archive archive(*request,std::size_t(chunks+2));
-        archive.add("zarr.json",group_metadata(*request));
-        archive.add("0/zarr.json",array_metadata(*request,type,rows,columns));
-        std::array<char,page_samples*8> page{};
-        for (std::uint32_t c=0; c<request->channels; ++c)
-            for (std::uint64_t y=0; y<row_chunks; ++y)
-                for (std::uint64_t x=0; x<column_chunks; ++x) {
-                    poll(request->cancel);
-                    const auto first_row=y*rows, first_col=x*columns;
-                    const auto actual=std::min(rows,request->height-first_row)*
-                                      std::min(columns,request->width-first_col);
-                    const auto first=first_row*request->width+first_col;
-                    const auto status=request->samples(request->context,c,first,actual,page.data());
-                    if (status!=QPX_READER_OK) fail("OME-Zarr sample source refused",status);
-                    std::fill(page.data()+actual*type.bytes,page.data()+chunk_bytes,char{0});
-                    archive.add("0/c/"+std::to_string(c)+'/'+std::to_string(y)+'/'+std::to_string(x),
-                                {page.data(),chunk_bytes});
-                }
-        archive.finish();
+                request->member && !request->image.sink,"Invalid OME-Zarr directory request");
+        encode_members(&request->image,[&](std::size_t){return Directory{*request};});
         return QPX_READER_OK;
     });
 }
+#else
+qpx_reader_status_v1 QPX_FORMAT_CALL encode(const Request* request,qpx_reader_text_v1* error) {
+    return boundary(error,[&]() -> qpx_reader_status_v1 {
+        require(request && request->sink,"Invalid OME-Zarr archive sink");
+        encode_members(request,[&](std::size_t count){return Archive(*request,count);});
+        return QPX_READER_OK;
+    });
+}
+#endif
 
 qpx_reader_status_v1 QPX_FORMAT_CALL describe(qpx_format_info_v1* out,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
         require(out && out->struct_size==sizeof(*out),"Invalid OME-Zarr writer descriptor");
-        out->abi_version=QPX_IMAGE_WRITER_ABI_V1;
+        out->abi_version=QPX_ZARR_WRITER_ABI;
         out->domain=QPX_FORMAT_IMAGE_WRITER;
         out->reserved=0;
-        bool fit=text(out->provider_id,"org.qupathxx.ome-zarr-writer");
-        fit=text(out->format_id,"ome-zarr") && fit;
-        fit=text(out->display_name,"OME-Zarr raw crop archive writer") && fit;
+        bool fit=text(out->provider_id,QPX_ZARR_PROVIDER);
+        fit=text(out->format_id,QPX_ZARR_FORMAT) && fit;
+        fit=text(out->display_name,QPX_ZARR_DISPLAY_NAME) && fit;
         fit=text(out->version,"1.0.0") && fit;
-        fit=text(out->contract,"ome-ngff05-zarr3-zip-raw/1") && fit;
+        fit=text(out->contract,QPX_ZARR_CONTRACT) && fit;
         fit=text(out->profile,"windows-x64-msvc1944-release-md") && fit;
         return fit ? QPX_READER_OK : QPX_READER_BUFFER_TOO_SMALL;
     });
 }
 }
 
+#if QPX_ZARR_WRITER_ABI == 2
+#define QPX_ZARR_ENTRY qpx_image_directory_entry_v2
+using ZarrWriterApi=qpx_image_directory_api_v2;
+#else
+#define QPX_ZARR_ENTRY qpx_image_writer_entry_v1
+using ZarrWriterApi=qpx_image_writer_api_v1;
+#endif
 extern "C" QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
-qpx_image_writer_entry_v1(std::uint32_t abi,qpx_image_writer_api_v1* out,qpx_reader_text_v1* error) {
+QPX_ZARR_ENTRY(std::uint32_t abi,ZarrWriterApi* out,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
         require(out && out->struct_size==sizeof(*out),"Invalid image writer table");
-        if (abi!=QPX_IMAGE_WRITER_ABI_V1) return QPX_READER_UNSUPPORTED;
-        *out={sizeof(*out),QPX_IMAGE_WRITER_ABI_V1,describe,encode};
+        if (abi!=QPX_ZARR_WRITER_ABI) return QPX_READER_UNSUPPORTED;
+        *out={sizeof(*out),QPX_ZARR_WRITER_ABI,describe,encode};
         return QPX_READER_OK;
     });
 }

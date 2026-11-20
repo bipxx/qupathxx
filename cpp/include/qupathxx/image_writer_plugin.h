@@ -3,6 +3,7 @@
 #include <qupathxx/format_plugin.h>
 
 #define QPX_IMAGE_WRITER_ABI_V1 1u
+#define QPX_IMAGE_WRITER_ABI_V2 2u
 #define QPX_FORMAT_IMAGE_WRITER 6u
 
 #ifdef __cplusplus
@@ -36,8 +37,26 @@ typedef struct qpx_image_writer_api_v1 {
     qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_image_writer_request_v1*,qpx_reader_text_v1*);
 } qpx_image_writer_api_v1;
 
+typedef struct qpx_image_directory_request_v2 {
+    uint32_t struct_size,reserved;
+    /* Same samples and provenance as ABI1. The byte-stream sink is null. */
+    qpx_image_writer_request_v1 image;
+    /* Emit one complete member of at most 1 MiB. The host owns the directory
+     * and publication. Keys are portable lowercase slash-separated names. */
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *member)(void*,qpx_reader_string_v1,
+        const char*,uint64_t count);
+} qpx_image_directory_request_v2;
+
+typedef struct qpx_image_directory_api_v2 {
+    uint32_t struct_size,abi_version;
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *describe)(qpx_format_info_v1*,qpx_reader_text_v1*);
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_image_directory_request_v2*,qpx_reader_text_v1*);
+} qpx_image_directory_api_v2;
+
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_writer_entry_v1(uint32_t requested_abi,qpx_image_writer_api_v1*,qpx_reader_text_v1*);
+QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_image_directory_entry_v2(uint32_t requested_abi,qpx_image_directory_api_v2*,qpx_reader_text_v1*);
 
 #ifdef __cplusplus
 }
