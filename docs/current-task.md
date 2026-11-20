@@ -28,6 +28,18 @@ conversion. The candidate 11 archives retain their frozen scope.
 [Huron replay](../build/openslide-huron-coverage/validation.json) ·
 [CLI validation](../build/openslide-huron-coverage/tiff-cli-retry.log)
 
+The frozen candidate 11 batch executable also processed a named 256 × 224
+ROI in the migrated Huron project. The checkpoint retained 0.4 µm pitch and
+1.5-pixel nominal sampling in all 251 measurement rows. An unchanged retry
+reused it. With the TIFF offline, the run refused and left the checkpoint
+intact. Restoring the file by rename changed its observed version, so the
+next run recomputed the same pixel digest and all measurement rows before
+reusing the new checkpoint. The first probe expected unchanged reuse after
+the rename; the observed-version contract explains the recomputation. The
+CLI level-zero nominal crop also matched the reopened display crop byte for
+byte. No new build was needed.
+[Nominal batch and recovery receipt](../build/openslide-huron-coverage/nominal-validation.json)
+
 ## Verified locally - apply same-grid TIFF SubIFD masks to display
 
 A plain RGB TIFF with one marked, same-grid transparency SubIFD was
