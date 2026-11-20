@@ -1,0 +1,86 @@
+"""Opt-in native CLI regression using the pinned OpenSlide MIRAX fixture."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import zipfile
+
+import pytest
+
+
+def run(cli, *args):
+    return subprocess.run([cli, *map(str, args)], capture_output=True, encoding="utf-8", timeout=30)
+
+
+def report(cli, *args):
+    result = run(cli, *args)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def test_mirax_project_companion_replacement(tmp_path):
+    archive = os.environ.get("QUPATHXX_TEST_MIRAX_ARCHIVE")
+    importer = os.environ.get("QUPATHXX_TEST_FORMAT_IMPORT")
+    region = os.environ.get("QUPATHXX_TEST_TIFF_REGION")
+    if not (archive and importer and region):
+        pytest.skip("MIRAX archive and both native CLI paths are required")
+
+    manifest = json.loads(Path(__file__).with_name("fixtures").joinpath("manifest.json").read_text(encoding="utf-8"))
+    fixture = manifest["mirax_w01"]
+    assert Path(archive).stat().st_size == fixture["bytes"]
+    assert hashlib.sha256(Path(archive).read_bytes()).hexdigest() == fixture["sha256"]
+    with zipfile.ZipFile(archive) as source:
+        source.extractall(tmp_path)
+
+    slide = tmp_path / "CMU-1-Saved-1_16.mrxs"
+    companions = slide.with_suffix("")
+    (companions / "unrelated.txt").write_text("Not named by the slide metadata.", encoding="utf-8")
+    project, adopted, recovered = (tmp_path / name for name in ("source.qpx", "adopted.qpx", "recovered.qpx"))
+    image_id = report(importer, "project-create", slide, project)["image_id"]
+    review = report(importer, "project-review-source", project, image_id, slide)
+    assert review["scope"] == "compound_files"
+    assert review["coverage"] == "compound_primary_only"
+    expected = {companions / f"Data{i:04}.dat" for i in range(19)}
+    expected.update({companions / "Index.dat", companions / "Slidedat.ini"})
+    assert {Path(member["path"]) for member in review["companions"]} == expected
+    assert len(review["companions"]) == len(expected)
+    report(importer, "project-adopt-source", project, image_id, slide, review["review_sha256"], adopted)
+    original_project = adopted.read_bytes()
+
+    crop = (2570, 7673, 0, 128, 96)
+    before = tmp_path / "before.pam"
+    report(region, "--project-region", adopted, image_id, *crop, before, "--receipt")
+    pixels = before.read_bytes().split(b"ENDHDR\n", 1)[1]
+    assert len(pixels) == 128 * 96 * 4 and set(pixels[3::4]) == {255}
+    assert len(set(pixels[::4])) > 1
+
+    tile = companions / "Data0000.dat"
+    old_tile = tile.rename(tmp_path / "old-tile.dat")
+    shutil.copyfile(old_tile, tile)
+
+    refused = tmp_path / "refused.pam"
+    result = run(region, "--project-region", adopted, image_id, *crop, refused, "--receipt")
+    assert result.returncode == 1 and "differs from saved source verification" in result.stderr, result.stderr
+    assert not refused.exists()
+    changed = report(importer, "project-review-source", adopted, image_id, slide)
+    assert changed["primary_sha256"] == review["primary_sha256"]
+    assert changed["comparison"] == "changed_dependencies"
+    assert changed["requires_acceptance"] is True
+    adopt = ("project-adopt-source", adopted, image_id, slide, changed["review_sha256"], recovered)
+    result = run(importer, *adopt)
+    assert result.returncode == 2 and "explicit accept_changed" in result.stderr, result.stderr
+    assert not recovered.exists()
+    report(importer, *adopt, "--accept-changed")
+    after = tmp_path / "after.pam"
+    report(region, "--project-region", recovered, image_id, *crop, after, "--receipt")
+    assert after.read_bytes() == before.read_bytes()
+    assert adopted.read_bytes() == original_project
+
+    tile.rename(tmp_path / "replacement-tile.dat")
+    missing = tmp_path / "missing.qpx"
+    result = run(importer, "project-create", slide, missing)
+    assert result.returncode == 2 and "missing or not a regular file" in result.stderr, result.stderr
+    assert not missing.exists()

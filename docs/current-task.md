@@ -8,6 +8,29 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - bind MIRAX slide companions to project verification
+
+The frozen Windows CLI opened the pinned CC0 MIRAX JPEG slide and reported
+an empty companion list. The shared OpenSlide reader now guards the declared
+index, metadata and tile files during open and display reads. Project review
+records exactly 21 companions for the fixture. It hashes the `.mrxs` and
+tracks each companion by file identity and version. A missing tile prevents
+project creation. A byte-identical tile replacement blocks verified crop
+export until explicit review and adoption. The original project stays intact.
+After adoption, all 12,288 opaque RGBA pixels match the frozen Windows CLI's
+display output exactly. The native compound contract supports up to 61 data
+files alongside the INI and index, all directly inside the slide directory.
+
+One cached build passed the native migration suite and the new CLI regression.
+The first crop was transparent and the first two assertions expected different
+diagnostics. A thumbnail located opaque tissue, and the assertions now check
+the actual refusal and absence of published outputs. The retries reused the
+same binaries. Carry this scoped replay into the next consolidated handoff.
+[Baseline](../build/openslide-mirax-coverage/baseline-review.log) ·
+[CLI replay](../build/openslide-mirax-coverage/replay-03.log) ·
+[Exact crop](../build/openslide-mirax-coverage/frozen-opaque-comparison.log) ·
+[Native migration](../build/openslide-mirax-coverage/native-migration.log)
+
 ## Verified locally - ARGOS AVS brightfield project replay
 
 The hash-pinned CC0 Argos-1.avs fixture opens through the staged Windows
