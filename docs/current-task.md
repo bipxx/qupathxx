@@ -8,6 +8,22 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - identify the failed QuPath migration entry
+
+Truncating the second image's saved data in a copy of the pinned two-image
+project reproduced an entryless error. The native importer now identifies
+the entry by ID and name while retaining the underlying diagnostic. The
+native tests and CLI passed after one cached build. Preview and import both
+identify entry 2 (Gray specimen) and preserve the decoder's missing-version
+diagnostic. Import refused even with loss acceptance enabled and left the
+source bytes intact. The clean two-image control imported and reopened.
+[Baseline](../build/migration-error-no_28f0r/baseline.log) ·
+[Current CLI result](../build/migration-error-no_28f0r/qupath-project-import.log)
+
+The diagnostic is ready for a future build. Candidate 10 remains the
+published migration baseline. Further migration work needs another concrete
+input failure.
+
 ## Verified - QuPath project migration on candidate 10
 
 Reused the native Windows candidate 10 build and pinned QuPath 0.7.0

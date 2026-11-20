@@ -43,6 +43,20 @@ int main() {
         check(Project::open((root/"native.qpxproj").u8string())->document(1)->metadata().width==2);
         rejects([&]{preview->import_new((root/"twice.qpxproj").u8string());});check(!std::filesystem::exists(root/"twice.qpxproj"));
 
+        const auto damaged_project=root/"damaged.qpproj";
+        {std::ofstream f(damaged_project);f<<R"({"version":"0.7.0","images":[{"entryID":1,"imageName":"intact","serverBuilder":{"builderType":"uri","providerClassName":"qupath.lib.images.servers.imageio.ImageIoImageServerBuilder","uri":"file:source.ppm"}},{"entryID":2,"imageName":"damaged","serverBuilder":{"builderType":"uri","providerClassName":"qupath.lib.images.servers.imageio.ImageIoImageServerBuilder","uri":"file:source.ppm"}}]})";}
+        const auto damaged_data=root/"data/2/data.qpdata";
+        std::filesystem::create_directories(damaged_data.parent_path());
+        {std::ofstream f(damaged_data,std::ios::binary);f.write(data.data(),4);}
+        try {
+            preview_qupath_project(damaged_project.u8string());
+            throw std::runtime_error("damaged saved data permitted preview");
+        } catch(const std::invalid_argument& error) {
+            const std::string message=error.what();
+            check(message.find("QuPath image entry 2 (damaged)")!=std::string::npos &&
+                  message.find("missing data-file version")!=std::string::npos);
+        }
+
         const auto moved=root/"moved";
         const auto original=moved/"old"/"slide.ppm";
         const auto relocated=moved/"slide.ppm";

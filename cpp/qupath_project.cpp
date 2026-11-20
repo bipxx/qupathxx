@@ -361,7 +361,7 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
             }
         };
         if(!native_saved_data) apply_calibration(Json::object());
-        if(has_data) {
+        if(has_data) try {
             if(native_saved_data) {
                 const auto contents=state->read(data_path,256ull*1024*1024,cancelled);
                 if(entry!=entries.end() && entry->second.at("qpdata_sha256")!=hash(contents))throw std::invalid_argument("exchange image data is stale");
@@ -405,6 +405,8 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
                 if(x && y)doc->set_calibration(*x,*y);else if(!x && !y)doc->clear_calibration();else state->issue("partial_calibration",info.name+": partial calibration cannot replace native reader calibration");
                 for(const auto& warning:item.at("issues")) state->issue("image_settings_dropped",info.name+": "+text(warning));
             }
+        } catch(const std::invalid_argument& error) {
+            throw std::invalid_argument("QuPath image entry "+info.source_id+" ("+info.name+"): "+error.what());
         }
         if(image.contains("metadata") && !image.at("metadata").is_null()) {
             const auto& values=image.at("metadata");if(!values.is_object() || values.size()>4096)throw std::invalid_argument("invalid project-entry metadata map");
