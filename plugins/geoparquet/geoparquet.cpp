@@ -29,7 +29,7 @@ struct Options {
     std::string_view geometry, id, name, classification;
     std::string_view crs;
     std::array<double, 6> affine{};
-    std::string_view coordinate_system,metadata_sha256;
+    std::string_view coordinate_system,metadata_sha256,raster_sha256,level_zero_sha256;
     bool registered() const {return !crs.empty() || spatialdata_provider;}
 };
 
@@ -53,7 +53,7 @@ Options options(const json::Tree& tree, qpx_reader_cancel_v1 cancel) {
     const auto& root = tree.root();
     if constexpr(spatialdata_provider)
         tree.keys(root,{"coordinate_system","geometry","id","name","class","companion_metadata","companion_sha256","companion_name",
-                        "image_to_coordinate_system"});
+                        "image_to_coordinate_system","image_raster"});
     else tree.keys(root, {"coordinate_space", "geometry", "id", "name", "class", "source_crs", "source_to_pixels"});
 
     auto name = [&](std::string_view key, bool required) -> std::string_view {
@@ -66,28 +66,43 @@ Options options(const json::Tree& tree, qpx_reader_cancel_v1 cancel) {
         utf8(value, cancel);
         return value;
     };
-    Options out{name("geometry", true), name("id", !spatialdata_provider), name("name", false), name("class", false), {}, {}, {}, {}};
+    Options out{name("geometry", true), name("id", !spatialdata_provider), name("name", false), name("class", false),
+                {}, {}, {}, {}, {}, {}};
     const std::array selected{out.geometry, out.id, out.name, out.classification};
     for (auto at = selected.begin(); at != selected.end(); ++at)
         require(at->empty() || std::find(selected.begin(), at, *at) == at, "GeoParquet columns must be distinct");
 #ifdef QPX_SPATIALDATA_SHAPES
     require(json::string(tree.get(root,"companion_name"))=="zarr.json","SpatialData requires the sibling zarr.json");
     out.coordinate_system=name("coordinate_system",true);
-    out.metadata_sha256=json::string(tree.get(root,"companion_sha256"));
-    require(out.metadata_sha256.size()==64 && out.metadata_sha256.find_first_not_of("0123456789abcdef")==std::string_view::npos,
-            "Invalid SpatialData metadata SHA-256");
+    const auto digest=[&](const json::Node& node,std::string_view key) {
+        const auto hash=json::string(tree.get(node,key));
+        require(hash.size()==64 && hash.find_first_not_of("0123456789abcdef")==std::string_view::npos,
+                "Invalid SpatialData metadata SHA-256");
+        return hash;
+    };
+    out.metadata_sha256=digest(root,"companion_sha256");
     out.affine=qpx_spatialdata::pixel_transform(tree,tree.get(root,"companion_metadata"),out.coordinate_system);
+    std::optional<std::array<double,6>> image;
+    if(const auto* raster=tree.find(root,"image_raster")) {
+        tree.keys(*raster,{"group","level_zero","group_sha256","level_zero_sha256","target_width","target_height"});
+        out.raster_sha256=digest(*raster,"group_sha256");
+        out.level_zero_sha256=digest(*raster,"level_zero_sha256");
+        image=qpx_spatialdata::raster_transform(tree,*raster,out.coordinate_system);
+    }
     if(const auto* transform=tree.find(root,"image_to_coordinate_system")) {
+        require(!image,"Select the SpatialData raster metadata or an explicit image affine");
         const auto& values=tree.array(*transform);
         require(values.size()==6,"SpatialData image affine requires six row-major coefficients");
-        std::array<double,6> image{};
-        for(std::size_t i=0;i<image.size();++i)image[i]=json::real(tree.nodes[values[i]]);
-        const auto i=inverse_linear(image);
+        image.emplace();
+        for(std::size_t i=0;i<image->size();++i)(*image)[i]=json::real(tree.nodes[values[i]]);
+    }
+    if(image) {
+        const auto i=inverse_linear(*image);
         const std::array<double,6> linear{i[0],i[1],0,i[2],i[3],0};
         try {
             const auto x=qpx::detail::affine_map_xy(linear,out.affine[0],out.affine[3]);
             const auto y=qpx::detail::affine_map_xy(linear,out.affine[1],out.affine[4]);
-            const auto t=qpx::detail::affine_map_xy(linear,out.affine[2]-image[2],out.affine[5]-image[5]);
+            const auto t=qpx::detail::affine_map_xy(linear,out.affine[2]-(*image)[2],out.affine[5]-(*image)[5]);
             out.affine={x[0],y[0],t[0],x[1],y[1],t[1]};
         } catch(const std::invalid_argument&) {
             fail("SpatialData image registration composition overflow",QPX_READER_INVALID_REQUEST);
@@ -301,6 +316,10 @@ struct GeometryImport {
             fact(facts,"spatialdata.version","0.3");
             fact(facts,"spatialdata.coordinate_system",selection.coordinate_system);
             fact(facts,"spatialdata.metadata_sha256",selection.metadata_sha256);
+            if(!selection.raster_sha256.empty()) {
+                fact(facts,"spatialdata.image_metadata_sha256",selection.raster_sha256);
+                fact(facts,"spatialdata.level_zero_metadata_sha256",selection.level_zero_sha256);
+            }
             if(selection.id.empty())fact(facts,"spatialdata.index_encoding","pandas-range");
         }
         const auto first = handle.rows.size();

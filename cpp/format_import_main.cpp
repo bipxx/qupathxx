@@ -44,6 +44,25 @@
 namespace {
 using nlohmann::json;
 std::atomic<bool> cancelled{false};
+struct AnnotationMetadataInput {
+    qpx::detail::WorkflowInput input;
+    qpx::detail::ReaderFileGuard guard;
+
+    explicit AnnotationMetadataInput(const std::string& path)
+        :input(path,16u*1024,false,&cancelled),guard(input.path()) {input.verify(true,&cancelled);}
+    json read() const {
+        const auto bytes=qpx::detail::read_workflow_input(input,&cancelled);
+        qpx::detail::StrictJson strict("annotation metadata JSON");
+        (void)json::sax_parse(bytes,&strict);
+        auto value=json::parse(bytes);
+        if(!value.is_object())throw std::invalid_argument("Annotation metadata must be a JSON object");
+        return value;
+    }
+    void protect(const std::string& output) const {
+        guard.verify();input.verify(false,&cancelled);
+        qpx::detail::protect_spatial_path(input.path(),guard.version()->identity,output);
+    }
+};
 void interrupt(int){cancelled.store(true);}
 #ifdef _WIN32
 BOOL WINAPI console_interrupt(DWORD event){if(event==CTRL_C_EVENT || event==CTRL_BREAK_EVENT){cancelled.store(true);return TRUE;}return FALSE;}
@@ -683,6 +702,7 @@ void help(){
         "Annotation ABI3/4 planes: --unpositioned-z N --unpositioned-time N --legacy-position-axis channel|z|time.\n"
         "Repeat --format-plugins or --reader-plugins to configure up to 32 manifests per catalog.\n"
         "Provider interpretation options: --plugin-options-json JSON. Annotation import can also use --plugin-metadata-json SIBLING_FILE.\n"
+        "SpatialData shapes registration: --spatialdata-image-metadata IMAGE_ZARR_JSON.\n"
         "Matrix positions use observation_id/x_px/y_px and native image level-zero pixel coordinates.\n"
         "Use --frame-channel N --frame-z N --frame-time N to set the matrix plane (default -1/0/0).\n"
         "Matrix frames use the selected image's source and calibration. Optional reader plugins use reader-bound frames.\n"
@@ -981,13 +1001,15 @@ int execute(std::vector<std::string> args){
         }
         if(args[0]=="points-import" || args[0]=="annotations-import"){
             if(args.size()<6 || (args.size()-6)%2)throw std::invalid_argument("Annotation import requires PROVIDER INPUT_PROJECT IMAGE_ID ANNOTATIONS NEW_PROJECT [OPTIONS]");
-            qpx::AnnotationPluginImportOptions options;std::optional<std::string> plugin_options,metadata_path;std::set<std::string> seen;
+            qpx::AnnotationPluginImportOptions options;std::optional<std::string> plugin_options,metadata_path,raster_path;std::set<std::string> seen;
+            const bool spatialdata=args[1]=="org.qupathxx.spatialdata-shapes" && args[0]=="annotations-import";
             bool stored_ome_tiff=false;
             for(std::size_t at=6;at<args.size();at+=2) {
                 const auto& flag=args[at];const auto& value=args[at+1];
                 if(!seen.insert(flag).second)throw std::invalid_argument("Duplicate annotation import option: "+flag);
                 if(flag=="--plugin-options-json")plugin_options=value;
                 else if(flag=="--plugin-metadata-json" && args[0]=="annotations-import")metadata_path=value;
+                else if(flag=="--spatialdata-image-metadata" && spatialdata)raster_path=value;
                 else if(flag=="--class-map-json")options.class_map=class_map(value);
                 else if(flag=="--ome-tiff-coordinates"){
                     if(value!="stored" || args[0]!="annotations-import" || args[1]!="org.qupathxx.ome-roi")
@@ -1006,47 +1028,58 @@ int execute(std::vector<std::string> args){
                 } else throw std::invalid_argument("Unknown annotation import option: "+flag);
             }
             if(stored_ome_tiff && (plugin_options || metadata_path))throw std::invalid_argument("Stored-coordinate OME-TIFF import selects ROIs from the saved image series");
+            if(spatialdata && !metadata_path)throw std::invalid_argument("SpatialData shapes require --plugin-metadata-json for the shapes element");
             options.validate();
             const auto output=qpx::detail::export_path(args[5]);if(std::filesystem::exists(std::filesystem::u8path(output)))throw qpx::WorkflowOutputExists("Project output already exists");
             qpx::detail::WorkflowInput primary(args[2],1024ull*1024*1024,true,&cancelled),points(args[4],options.file_bytes,false,&cancelled);
             qpx::detail::ReaderFileGuard project_file(primary.path()),point_file(points.path());primary.verify(true,&cancelled);points.verify(true,&cancelled);
-            std::optional<qpx::detail::WorkflowInput> metadata_input;
-            std::optional<qpx::detail::ReaderFileGuard> metadata_guard;
-            if(metadata_path) {
-                metadata_input.emplace(*metadata_path,16u*1024,false,&cancelled);
-                const auto metadata_file=std::filesystem::u8path(metadata_input->path());
-                if(metadata_file.parent_path()!=std::filesystem::u8path(points.path()).parent_path())
-                    throw std::invalid_argument("Annotation metadata must be a sibling of the annotation data file");
-                metadata_guard.emplace(metadata_input->path());
-                if(metadata_guard->version()->identity==point_file.version()->identity)
-                    throw std::invalid_argument("Annotation metadata and data must be separate files");
-                metadata_input->verify(true,&cancelled);
-                const auto raw_metadata=qpx::detail::read_workflow_input(*metadata_input,&cancelled);
-                qpx::detail::StrictJson strict("annotation metadata JSON");
-                (void)json::sax_parse(raw_metadata,&strict);
-                auto metadata=json::parse(raw_metadata);
-                if(!metadata.is_object())throw std::invalid_argument("Annotation metadata must be a JSON object");
-                const auto normalized=plugin_options?qpx::detail::normalize_reader_plugin_options(*plugin_options):std::string{};
-                auto bound=normalized.empty()?json::object():json::parse(normalized);
-                for(const auto* key:{"companion_metadata","companion_sha256","companion_name"})
-                    if(bound.contains(key))throw std::invalid_argument("Annotation companion fields are supplied by --plugin-metadata-json");
-                bound["companion_metadata"]=std::move(metadata);
-                bound["companion_sha256"]=metadata_input->sha256();
-                bound["companion_name"]=metadata_file.filename().u8string();
-                plugin_options=qpx::detail::normalize_reader_plugin_options(bound.dump());
-            }
+            std::optional<AnnotationMetadataInput> metadata_input,raster_input,level_input;
             const auto project=qpx::Project::open_without_journal_recovery(primary.path());
             const auto id=image_id(args[3]);
             const auto document=project->document(id);
+            if(metadata_path) {
+                metadata_input.emplace(*metadata_path);
+                const auto metadata_file=std::filesystem::u8path(metadata_input->input.path());
+                if(metadata_file.parent_path()!=std::filesystem::u8path(points.path()).parent_path())
+                    throw std::invalid_argument("Annotation metadata must be a sibling of the annotation data file");
+                if(metadata_input->guard.version()->identity==point_file.version()->identity)
+                    throw std::invalid_argument("Annotation metadata and data must be separate files");
+                const auto normalized=plugin_options?qpx::detail::normalize_reader_plugin_options(*plugin_options):std::string{};
+                auto bound=normalized.empty()?json::object():json::parse(normalized);
+                for(const auto* key:{"companion_metadata","companion_sha256","companion_name","image_raster"})
+                    if(bound.contains(key))throw std::invalid_argument("Annotation companion fields are supplied by --plugin-metadata-json");
+                bound["companion_metadata"]=metadata_input->read();
+                bound["companion_sha256"]=metadata_input->input.sha256();
+                bound["companion_name"]=metadata_file.filename().u8string();
+                if(raster_path) {
+                    if(bound.contains("image_to_coordinate_system"))
+                        throw std::invalid_argument("Select the SpatialData raster metadata or an explicit image affine");
+                    raster_input.emplace(*raster_path);
+                    const auto group=std::filesystem::u8path(raster_input->input.path());
+                    const auto image_parent=group.parent_path().parent_path();
+                    const auto shapes_parent=metadata_file.parent_path().parent_path();
+                    if(group.filename()!="zarr.json" || image_parent.filename()!="images" || shapes_parent.filename()!="shapes" ||
+                       image_parent.parent_path()!=shapes_parent.parent_path())
+                        throw std::invalid_argument("SpatialData shape and image groups must belong to the same local store");
+                    const auto array=group.parent_path()/"s0"/"zarr.json";
+                    level_input.emplace(array.u8string());
+                    if(std::filesystem::u8path(level_input->input.path())!=array)
+                        throw std::invalid_argument("SpatialData level-zero metadata must belong to the selected image group");
+                    const auto& target=document->metadata();
+                    bound["image_raster"]={{"group",raster_input->read()},{"level_zero",level_input->read()},
+                        {"group_sha256",raster_input->input.sha256()},{"level_zero_sha256",level_input->input.sha256()},
+                        {"target_width",target.width},{"target_height",target.height}};
+                }
+                plugin_options=qpx::detail::normalize_reader_plugin_options(bound.dump());
+            }
             const auto verified_source=project->source_verification(id);
             qpx::detail::FormatImportImageGuard image_files(document->server(),&cancelled,verified_source.get());
             const auto images=project->images();const auto frame=qpx::annotation_plugin_target_frame(*document,&cancelled);std::uint64_t applied_revision=0;
             auto protect=[&]{qpx::workflow_checkpoint(&cancelled);project_file.verify();point_file.verify();primary.verify(false,&cancelled);points.verify(false,&cancelled);image_files.verify(&cancelled);
                 qpx::detail::protect_spatial_path(primary.path(),project_file.version()->identity,output);qpx::detail::protect_spatial_path(points.path(),point_file.version()->identity,output);image_files.protect(output);
-                if(metadata_input) {
-                    metadata_guard->verify();metadata_input->verify(false,&cancelled);
-                    qpx::detail::protect_spatial_path(metadata_input->path(),metadata_guard->version()->identity,output);
-                }
+                if(metadata_input)metadata_input->protect(output);
+                if(raster_input)raster_input->protect(output);
+                if(level_input)level_input->protect(output);
                 for(const auto* suffix:{"-journal","-wal","-shm"})qpx::detail::protect_spatial_path(primary.path()+suffix,"",output);
                 qpx::detail::guard_project_inputs_output(*project,images,output,&cancelled);
                 if(applied_revision && (document->revision()!=applied_revision || qpx::annotation_plugin_target_frame(*document,&cancelled).sha256()!=frame.sha256()))throw qpx::WorkflowInputChanged("Applied annotation document/frame changed before project save");

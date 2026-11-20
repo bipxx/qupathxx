@@ -167,7 +167,9 @@ def check_range_and_raster(root, base, geom, run):
     identity = Polygon([(-0., 2.), (4., 2.), (4., 7.), (-0., 7.)])
     elements["identity"] = ShapesModel.parse(gpd.GeoDataFrame(geometry=[identity]), transformations={"world": Identity()})
     store = root / "raster.zarr"
-    SpatialData(shapes=elements, images={"sample": raster}).write(store)
+    scaled_raster = Image2DModel.parse(np.zeros((1, 48, 72), np.uint8), dims=("c", "y", "x"),
+                                       transformations={"world": Scale([2, 4], axes=("x", "y"))})
+    SpatialData(shapes=elements, images={"sample": raster, "scaled": scaled_raster}).write(store)
 
     # Read the actual producer's raster affine and supply its known XY map.
     record = json.loads((store / "images/sample/zarr.json").read_bytes())
@@ -180,10 +182,13 @@ def check_range_and_raster(root, base, geom, run):
     assert registered == [2, 0, 4, 0, -4, 40]
     expected = [qro_polygon(affine_transform(part, [.5, 0, 0, -.25, 1, 8])) for part in geom]
 
-    def command(folder, output, system="world", image=registered):
-        options = {"geometry": "geometry", "coordinate_system": system, "image_to_coordinate_system": image}
-        return ("annotations-import", PROVIDER, base, 1, folder / "shapes.parquet", output,
-                "--plugin-options-json", json.dumps(options), "--plugin-metadata-json", folder / "zarr.json")
+    def command(folder, output, system="world", image=registered, raster=None, project=base):
+        options = {"geometry": "geometry", "coordinate_system": system}
+        if image is not None:
+            options["image_to_coordinate_system"] = image
+        result = ("annotations-import", PROVIDER, project, 1, folder / "shapes.parquet", output,
+                  "--plugin-options-json", json.dumps(options), "--plugin-metadata-json", folder / "zarr.json")
+        return result if raster is None else (*result, "--spatialdata-image-metadata", raster)
 
     for name, index in indices.items():
         folder = store / "shapes" / name
@@ -237,6 +242,62 @@ def check_range_and_raster(root, base, geom, run):
     pq.write_table(table.replace_schema_metadata({k: v for k, v in footer.items() if k != b"pandas"}),
                    invalid / "shapes.parquet")
     run("missing-range", *command(invalid, refused), refusal="Missing or oversized SpatialData pandas index metadata")
+    assert not refused.exists()
+    check_raster_metadata(root, store, folder, geom, expected, command, run)
+
+
+def check_raster_metadata(root, store, shapes, geom, expected, command, run):
+    affine_group = store / "images/sample/zarr.json"
+    scale_group = store / "images/scaled/zarr.json"
+    scaled = [qro_polygon(affine_transform(part, [.5, 0, 0, .25, 3, 2])) for part in geom]
+    for label, group, wanted in (("affine", affine_group, expected), ("scale", scale_group, scaled)):
+        array = group.parent / "s0/zarr.json"
+        before = (sha(group), sha(array))
+        output = root / f"paired-{label}.qpx"
+        result = run(f"raster-metadata-{label}", *command(shapes, output, image=None, raster=group))
+        recorded = json.loads(result["receipt"]["options"])["image_raster"]
+        assert (recorded["group_sha256"], recorded["level_zero_sha256"]) == before
+        assert [row["source_id"] for row in result["objects"]] == ["0", "1"]
+        with closing(sqlite3.connect(output.as_uri()+"?mode=ro", uri=True)) as db:
+            assert [row[0] for row in db.execute("SELECT geometry FROM objects ORDER BY CAST(id AS INTEGER)")] == wanted
+            assert all(all(digest.encode("ascii") in row[0] for digest in before)
+                       for row in db.execute("SELECT payload FROM object_properties"))
+        assert (sha(group), sha(array)) == before
+
+    refused = root / "raster-refused.qpx"
+    run("raster-metadata-conflict", *command(shapes, refused, raster=affine_group),
+        refusal="Select the SpatialData raster metadata or an explicit image affine")
+    run("raster-missing-transform", *command(shapes, refused, system="scaled", image=None, raster=affine_group),
+        refusal="coordinate system is absent")
+    outside = root / "elsewhere/images/sample/zarr.json"
+    outside.parent.mkdir(parents=True)
+    shutil.copyfile(affine_group, outside)
+    run("raster-cross-store", *command(shapes, refused, image=None, raster=outside), refusal="same local store")
+
+    changed_group = store / "images/test/zarr.json"
+    changed_array = changed_group.parent / "s0/zarr.json"
+    changed_array.parent.mkdir(parents=True)
+    shutil.copyfile(affine_group, changed_group)
+    array = json.loads((affine_group.parent / "s0/zarr.json").read_bytes())
+    wrong_size = {**array, "shape": [1, 48, 71]}
+    changed_array.write_text(json.dumps(wrong_size), encoding="utf8")
+    run("raster-dimensions", *command(shapes, refused, image=None, raster=changed_group), refusal="dimensions differ")
+    changed_array.write_text(json.dumps({**array, "dimension_names": ["c", "x", "y"]}), encoding="utf8")
+    run("raster-axis-mismatch", *command(shapes, refused, image=None, raster=changed_group), refusal="matching CYX")
+    changed_array.write_text(json.dumps(array), encoding="utf8")
+
+    original_group = json.loads(affine_group.read_bytes())
+    scene = original_group["attributes"]["ome"]["multiscales"][0]
+    scene["datasets"][0]["coordinateTransformations"][1]["translation"] = [0, 1, 0]
+    changed_group.write_text(json.dumps(original_group), encoding="utf8")
+    run("raster-shifted-base", *command(shapes, refused, image=None, raster=changed_group), refusal="must be in raster pixel coordinates")
+    scene["datasets"][0]["coordinateTransformations"][1]["translation"] = [0, 0, 0]
+    transform, = scene["coordinateTransformations"]
+    in_names = [axis["name"] for axis in transform["input"]["axes"]]
+    out_names = [axis["name"] for axis in transform["output"]["axes"]]
+    transform["affine"][out_names.index("x")][in_names.index("c")] = 1
+    changed_group.write_text(json.dumps(original_group), encoding="utf8")
+    run("raster-channel-coupling", *command(shapes, refused, image=None, raster=changed_group), refusal="must preserve channels")
     assert not refused.exists()
 
 

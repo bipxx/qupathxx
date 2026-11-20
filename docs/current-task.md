@@ -166,9 +166,28 @@ The existing decoder SDK was reused and adapter 1.0.0 was preserved separately.
 [Raster and index probe](../build/geo-shapes-producer/raster-probe.log) ·
 [Windows replay](../build/geo-shapes-producer/replay-index-02.log)
 
-Next, trace a guarded raster metadata route for the named image transform so
-SpatialData users can supply the paired image descriptor without transcribing
-its coefficients. General NGFF tables and container discovery remain open.
+## Verified locally - register shapes from the paired SpatialData raster metadata
+
+Version 1.2.0 reads the selected image group and its `s0` array metadata from
+the same local store as the shapes. The native CLI guards both descriptors
+through publication and the adapter resolves the shared named CYX transform.
+The selected saved image's dimensions must equal the level-zero raster extent.
+The receipt and imported facts retain both descriptor digests.
+
+All 32 producer and regression checks passed on the Python-disabled Windows
+host. Affine and scale artifacts matched independent polygon coordinates.
+Cross-store, axis, dimension, channel-coupling and shifted-base controls refused
+without output. Existing explicit registration, IDs and GeoParquet profiles
+passed. The cached CLI and standalone adapter builds reused the decoder SDK.
+The prior adapter and CLI were retained with their exact receipt identities.
+The updated CLI also passed all 15 standalone WKT/WKB checks.
+
+[SpatialData raster replay](../build/geo-shapes-producer/replay-raster-01.log) ·
+[WKT/WKB regression](../build/geo-shapes-producer/raster-wkt-regression.json)
+
+Next, trace a producer-generated SpatialData linked table that associates
+expression rows with selected polygon IDs. Reuse the existing AnnData readers
+and verify exact region/instance joins before admitting a table profile.
 
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 

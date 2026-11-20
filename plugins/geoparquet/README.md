@@ -89,8 +89,18 @@ The CLI guards both files through project publication. The receipt stores the
 exact Parquet and metadata digests and the selected transform document. Imported
 objects retain their exact source IDs and metadata digest. The receipt also
 records the supplied image affine. Select Z and time explicitly for target
-images with multiple planes. Automatic raster binding, dataset discovery and
-linked tables require their own contracts.
+images with multiple planes.
+
+Version 1.2 can read the selected raster's transform from the same SpatialData
+store. Supply `--spatialdata-image-metadata study.zarr/images/sample/zarr.json`
+with the shape import and omit the explicit image affine. The CLI guards the
+raster group and its `s0/zarr.json` and checks that the CYX level-zero dimensions
+match the saved target. The adapter selects the same named output system in
+both elements and accepts channel-preserving, direct transforms and a level-zero
+dataset in pixel coordinates. The receipt records both raster metadata digests.
+Select the saved image that corresponds to this raster. The import checks its
+frame dimensions and the supplied metadata. Raster pixel equivalence requires
+separate evidence. [SpatialData raster metadata producer](https://github.com/scverse/spatialdata/blob/v0.8.0/src/spatialdata/_io/_utils.py)
 
 Enable `-DQUPATHXX_READ_SPATIALDATA_SHAPES=ON` with the shared offline Parquet
 build inputs above, then build `qpx_spatialdata_shapes_plugin`. The standalone
