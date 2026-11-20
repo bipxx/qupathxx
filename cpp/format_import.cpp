@@ -1,16 +1,20 @@
 #include "qupathxx/format_import.hpp"
+#include "qupathxx/expression_matrix_project.hpp"
 #include "qupathxx/object_properties.hpp"
 #include "qupathxx/project.hpp"
 #include "qupathxx/raw_image.hpp"
 #include "qupathxx/format_plugin.h"
 #include "qupathxx/matrix_spatial_plugin.h"
+#include "qupathxx/matrix_link_plugin.h"
 #include "format_plugin_runtime.hpp"
+#include "format_plugin_loader.hpp"
 #include "format_import_internal.hpp"
 #include "project_database_output.hpp"
 #include "project_export_guard.hpp"
 #include "project_source_internal.hpp"
 #include "expression_matrix_external.hpp"
 #include "expression_matrix_writer.hpp"
+#include "expression_matrix_project_internal.hpp"
 #include "workflow_input.hpp"
 #include "reader_file_guard.hpp"
 #include "spatial_output_guard.hpp"
@@ -23,6 +27,8 @@
 #include <cstring>
 #include <filesystem>
 #include <limits>
+#include <set>
+#include <tuple>
 #include <string_view>
 #include <thread>
 
@@ -168,7 +174,7 @@ void preflight_matrix_store_outputs(const std::string& directory, const std::str
         bool copies_beside_input) {
     namespace fs = std::filesystem;
     const auto input = detail::export_path(directory);
-    const auto table = detail::export_path(positions);
+    const auto table = positions.empty()?std::string{}:detail::export_path(positions);
     const auto project = detail::export_path(input_project);
     const auto qmx = detail::export_path(new_qmx);
     const auto output = detail::export_path(new_project);
@@ -176,7 +182,7 @@ void preflight_matrix_store_outputs(const std::string& directory, const std::str
         throw std::invalid_argument("Matrix store requires an existing input directory");
     for (const auto* path : {&qmx, &output}) {
         detail::guard_file_output(input, "", *path);
-        detail::protect_spatial_path(table, "", *path);
+        if(!table.empty())detail::protect_spatial_path(table, "", *path);
         detail::protect_spatial_path(project, "", *path);
         detail::guard_project_companion_output(project,*path);
         std::error_code error;
@@ -220,11 +226,17 @@ void preflight_matrix_store_project_outputs(const std::string& directory, const 
 }
 #ifdef QUPATHXX_HAS_PROJECT
 namespace {
+struct PolygonMatrixTarget {
+    std::vector<PolygonExpressionLink> rows;
+    std::string frame_sha256;
+    std::size_t work_bytes=0;
+};
 // Both source factories use this same catalogue/position/value authority.
 ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& session,
         const detail::WorkflowInput* coordinates,const std::string& store,
         const MatrixPluginImportOptions& options,const std::string& source_sha256,
-        std::uint64_t source_bytes,const std::function<void()>& verify,const std::atomic<bool>* c) {
+        std::uint64_t source_bytes,const std::function<void()>& verify,const std::atomic<bool>* c,
+        const PolygonMatrixTarget* polygons=nullptr) {
     const auto dimensions=session.metadata();
     if(!dimensions.features || dimensions.features>options.limits.max_features || !dimensions.observations || dimensions.observations>options.limits.max_observations || dimensions.features>std::numeric_limits<std::uint64_t>::max()/dimensions.observations)throw WorkflowCaptureLimit("External matrix dimensions exceed import limits");
     const auto logical_entries=dimensions.features*dimensions.observations;
@@ -232,6 +244,7 @@ ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& 
     if(entries>options.limits.max_entries)throw WorkflowCaptureLimit("External matrix entries exceed import limits");
     if(session.receipt().source_sha256!=source_sha256)throw WorkflowInputChanged("Matrix provider source differs from native snapshot");
     std::size_t reserved=host_workspace;charge(reserved,std::size_t(session.retained_work_bytes()),options.limits.work_bytes);
+    if(polygons)charge(reserved,polygons->work_bytes,options.limits.work_bytes);
     if(options.limits.work_bytes-reserved<4u*1024*1024)throw WorkflowCaptureLimit("External matrix leaves no indexed writer budget");
     SpatialPositionTable table;
     ExternalMatrixReceipt receipt{session.receipt(),source_sha256,{"embedded_observation_id","embedded_x","embedded_y"}};
@@ -246,7 +259,7 @@ ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& 
         cancellable_sort(table.observations.begin(),table.observations.end(),[](const auto& a,const auto& b){return a.id<b.id;},c);
         receipt.positions_sha256=coordinates->sha256();
         receipt.position_columns=options.positions.columns;
-    } else if(session.spatial_frame(c)!=detail::matrix::frame_text(options.frame)) {
+    } else if(!polygons && session.spatial_frame(c)!=detail::matrix::frame_text(options.frame)) {
         throw std::invalid_argument("Embedded matrix frame differs from the saved image frame");
     }
     const auto& store_source=session.store_source();
@@ -255,16 +268,23 @@ ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& 
         store_source->content_sha256,store_source->files,store_source->bytes};
     const auto abi=receipt.reader.provider.abi;
     const bool typed=abi==QPX_MATRIX_ABI_V2 || abi==QPX_MATRIX_ABI_V5;
-    const auto recipe=store_receipt?detail::matrix::store_external_recipe_identity(*store_receipt,options.frame,dimensions.domain,dimensions.value_domain):
+    std::optional<detail::matrix::LinkedStoreReceipt> linked;
+    if(polygons){
+        if(!store_receipt || polygons->rows.size()!=dimensions.observations)throw std::logic_error("Linked matrix source or observation links missing");
+        linked=detail::matrix::LinkedStoreReceipt{*store_receipt,polygons->frame_sha256};
+    }
+    const auto recipe=linked?detail::matrix::linked_store_recipe(*linked,dimensions.domain,dimensions.value_domain):
+        store_receipt?detail::matrix::store_external_recipe_identity(*store_receipt,options.frame,dimensions.domain,dimensions.value_domain):
         typed?detail::matrix::typed_external_recipe_identity(receipt,options.frame,dimensions.domain,dimensions.value_domain):detail::matrix::external_recipe_identity(receipt,options.frame);
     ExpressionMatrixMetadata metadata;metadata.features=dimensions.features;metadata.observations=dimensions.observations;metadata.entries=entries;
-    metadata.input_profile=store_receipt?(dimensions.stored_entries?detail::matrix::sparse_store_external_profile:
+    metadata.input_profile=linked?detail::matrix::linked_store_external_profile:store_receipt?(dimensions.stored_entries?detail::matrix::sparse_store_external_profile:
                                                                    detail::matrix::store_external_profile):
         dimensions.stored_entries?detail::matrix::sparse_file_external_profile:
         typed?detail::matrix::typed_external_profile:detail::matrix::external_profile;
-    metadata.spatial_frame=options.frame;
+    if(!linked)metadata.spatial_frame=options.frame;
     metadata.domain=dimensions.domain;metadata.value_domain=dimensions.value_domain;
-    auto writer=store_receipt?std::make_unique<detail::matrix::Writer>(store,metadata,options.limits,reserved,c,*store_receipt):
+    auto writer=linked?std::make_unique<detail::matrix::Writer>(store,metadata,options.limits,reserved,c,*linked):
+        store_receipt?std::make_unique<detail::matrix::Writer>(store,metadata,options.limits,reserved,c,*store_receipt):
         std::make_unique<detail::matrix::Writer>(store,metadata,options.limits,reserved,c,receipt);
     for(std::uint64_t at=0;at<dimensions.features;){const auto count=std::min<std::uint64_t>(64,dimensions.features-at);auto rows=session.features(at,count,c);if(rows.size()!=count)throw std::invalid_argument("Matrix feature page count differs");for(const auto& row:rows){if(row.index!=at)throw std::invalid_argument("Matrix feature index differs");const auto id=detail::spatial_identifier(row.id);writer->feature_row(at++,id,row.name.empty()?id:detail::spatial_identifier(row.name),"feature");}}
     Sha256 observation_hash;text(observation_hash,"qpx.external-observation-axis/1");observation_hash.integer(dimensions.observations);
@@ -275,12 +295,18 @@ ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& 
         const auto count=std::min<std::uint64_t>(QPX_MATRIX_SPATIAL_PAGE_V1,dimensions.observations-at);
         const auto rows=session.observations(at,count,c);
         if(rows.size()!=count)throw std::invalid_argument("Matrix observation page count differs");
-        const auto embedded=coordinates?std::vector<Point>{}:session.spatial_positions(at,count,c);
+        const auto embedded=coordinates || polygons?std::vector<Point>{}:session.spatial_positions(at,count,c);
         for(std::size_t i=0;i<rows.size();++i) {
             workflow_checkpoint(c);
             const auto& row=rows[i];
             if(row.index!=at)throw std::invalid_argument("Matrix observation index differs");
             const auto id=detail::spatial_identifier(row.id);
+            if(polygons){
+                auto link=polygons->rows[std::size_t(at)];link.observation_id=id;
+                writer->observation_row(at,id,{},row.name);
+                writer->polygon_link(at++,link);
+                continue;
+            }
             Point position;
             if(coordinates) {
                 const auto found=std::lower_bound(table.observations.begin(),table.observations.end(),id,
@@ -527,6 +553,211 @@ ExpressionMatrixImportResult index_expression_matrix_store_for_project(const std
     verify();
     options.matrix.frame=image_coordinate_frame(*document,detail::indexed_matrix_frame_id(*document),options.matrix.frame.plane,cancelled);
     return detail::import_matrix_store_guarded(provider_id,store,table,indexed,options,plugin_options,verify,cancelled);
+}
+
+#ifdef QUPATHXX_HAS_PROJECT
+namespace {
+constexpr auto polygon_source_provider="org.qupathxx.spatialdata-shapes";
+std::string_view polygon_fact(const Annotation& object,const char* key){
+    if(!object.properties)return {};
+    const auto& metadata=object.properties->metadata();
+    const auto found=metadata.find(key);
+    return found==metadata.end()?std::string_view{}:std::string_view(found->second);
+}
+bool spatialdata_polygon(const Annotation& object){
+    return (object.geometry.kind()==RoiKind::Polygon || object.geometry.kind()==RoiKind::MultiPolygon) &&
+        polygon_fact(object,"qpx.annotation-plugin.provider_id")==polygon_source_provider;
+}
+constexpr auto shape_digest="qpx.annotation-plugin.source_sha256";
+constexpr auto descriptor_digest="qpx.annotation-plugin.source.spatialdata.metadata_sha256";
+constexpr auto object_digest="qpx.annotation-plugin.row_sha256";
+constexpr auto instance_key="qpx.annotation-plugin.source_id";
+constexpr auto polygon_frame="qpx.annotation-plugin.frame_sha256";
+
+class SpatialDataRegions {
+    using Key=std::tuple<std::string_view,std::string_view,std::string_view>;
+    struct Source {
+        detail::WorkflowInput shape,descriptor;
+        detail::ReaderFileGuard shape_guard,descriptor_guard;
+        Source(const std::filesystem::path& path,std::uint64_t bytes,const std::atomic<bool>* c)
+            :shape((path/"shapes.parquet").u8string(),bytes,false,c),
+             descriptor((path/"zarr.json").u8string(),1024u*1024,false,c),
+             shape_guard(shape.path()),descriptor_guard(descriptor.path()){
+            if(std::filesystem::u8path(shape.path())!=path/"shapes.parquet" ||
+               std::filesystem::u8path(descriptor.path())!=path/"zarr.json")
+                throw std::invalid_argument("SpatialData shape sources must be ordinary members of the selected store");
+            verify(c);
+        }
+        void verify(const std::atomic<bool>* c) const{
+            shape_guard.verify();descriptor_guard.verify();shape.verify(false,c);descriptor.verify(false,c);
+        }
+    };
+    std::filesystem::path root_;
+    std::multimap<Key,std::pair<std::uint64_t,std::string_view>> polygons_;
+    std::map<std::string,std::unique_ptr<Source>> sources_;
+    std::set<std::pair<std::string,std::string>> source_ids_;
+    std::set<std::uint64_t> used_;
+    std::size_t work_=0,limit_;
+    std::uint64_t max_file_bytes_;
+public:
+    SpatialDataRegions(const std::filesystem::path& root,const Document& doc,const std::string& frame,
+                      std::size_t work,std::uint64_t file_bytes,const std::atomic<bool>* cancelled)
+        :root_(root),limit_(work),max_file_bytes_(file_bytes){
+        for(const auto& [id,object]:doc.objects()){
+            workflow_checkpoint(cancelled);
+            if(!spatialdata_polygon(object) || polygon_fact(object,polygon_frame)!=frame)continue;
+            const auto row=polygon_fact(object,object_digest);
+            const auto shape=polygon_fact(object,shape_digest),descriptor=polygon_fact(object,descriptor_digest);
+            const auto instance=polygon_fact(object,instance_key);
+            if(row.empty() || shape.empty() || descriptor.empty() || instance.empty())continue;
+            charge(work_,256,limit_);
+            polygons_.emplace(Key{shape,descriptor,instance},std::pair{id,row});
+        }
+    }
+    void capture(PolygonMatrixTarget& target,detail::MatrixPluginSession& session,
+                 std::uint64_t limit,const std::atomic<bool>* cancelled){
+        const auto n=session.metadata().observations;
+        if(!n || n>limit)throw WorkflowCaptureLimit("Linked observations exceed the selected matrix limit");
+        charge(work_,product(n,sizeof(PolygonExpressionLink)+768),limit_);
+        target.rows.reserve(std::size_t(n));
+        for(std::uint64_t first=0;first<n;first+=QPX_MATRIX_LINK_PAGE_V1){
+            for(auto& row:session.observation_links(first,QPX_MATRIX_LINK_PAGE_V1,cancelled)){
+                workflow_checkpoint(cancelled);
+                const auto& region=row.region;
+                if(region.empty() || region=="." || region.back()=='.' || region.back()==' ' ||
+                   region.find_first_of("/\\:<>\"|?*")!=std::string::npos)
+                    throw std::invalid_argument("SpatialData region is not a single local shape element name");
+                auto found=sources_.find(region);
+                if(found==sources_.end()){
+                    charge(work_,128u*1024,limit_);
+                    auto source=std::make_unique<Source>(root_/"shapes"/std::filesystem::u8path(region),max_file_bytes_,cancelled);
+                    if(!source_ids_.emplace(source->shape.sha256(),source->descriptor.sha256()).second)
+                        throw std::invalid_argument("SpatialData regions have ambiguous identical shape provenance");
+                    found=sources_.emplace(region,std::move(source)).first;
+                }
+                const auto& source=*found->second;
+                const auto matches=polygons_.equal_range({source.shape.sha256(),source.descriptor.sha256(),row.instance});
+                if(matches.first==matches.second)throw std::invalid_argument("SpatialData instance has no saved polygon in region: "+region+" / "+row.instance);
+                if(std::next(matches.first)!=matches.second)throw std::invalid_argument("SpatialData instance matches multiple saved polygons");
+                const auto& object=matches.first->second;
+                if(!used_.insert(object.first).second)throw std::invalid_argument("Duplicate SpatialData region and instance link");
+                target.rows.push_back({object.first,{},std::move(row.region),std::move(row.instance),
+                    source.shape.sha256(),source.descriptor.sha256(),std::string(object.second)});
+            }
+        }
+        target.work_bytes=work_;
+    }
+    void verify(const std::atomic<bool>* c) const{
+        for(const auto& [name,source]:sources_){workflow_checkpoint(c);source->verify(c);}
+    }
+};
+}
+#endif
+
+SpatialDataExpressionAttachment attach_spatialdata_expression(const std::string& input,
+        const std::string& new_qmx,const MatrixStoreProjectTarget& target,MatrixStorePluginImportOptions options,
+        const std::string& plugin_options,const std::atomic<bool>* cancelled){
+#ifdef QUPATHXX_HAS_PROJECT
+    namespace fs=std::filesystem;
+    workflow_checkpoint(cancelled);
+    const auto table=fs::u8path(detail::export_path(input));
+    const auto store=table.parent_path().parent_path();
+    if(table.parent_path().filename()!="tables" || store.empty() || !fs::is_directory(store/"shapes") || fs::canonical(table)!=table)
+        throw std::invalid_argument("Select a table inside the same local SpatialData store as its shapes");
+    const auto qmx=detail::export_path(new_qmx),output=detail::export_path(target.new_project);
+    const auto folder=fs::u8path(output).parent_path();
+    const detail::WorkflowInput base(target.input_project,1024ull*1024*1024,true,cancelled);
+    preflight_matrix_store_outputs(store.u8string(),{},base.path(),qmx,output,false);
+    const auto project=Project::open_without_journal_recovery(base.path());
+    const auto document=project->document(target.image);
+    const detail::FormatImportImageGuard image(document->server(),cancelled,project->source_verification(target.image).get());
+    const auto images=project->images();
+    const auto protect_other_inputs=[&](const std::string& path){
+        detail::guard_directory_output(store.u8string(),path);
+        detail::protect_spatial_path(base.path(),"",path);
+    };
+    const auto verify_project=[&](bool writing_sidecar){
+        base.verify(false,cancelled);image.verify(cancelled);
+        const auto protect=[&](const std::string& path){
+            protect_other_inputs(path);image.protect(path);
+            detail::guard_project_export_output(*project,images,path,cancelled);
+        };
+        if(writing_sidecar)protect(qmx);
+        protect(output);
+        detail::guard_project_owned_copy_outputs(*project,images,folder,cancelled,protect_other_inputs);
+    };
+    verify_project(true);
+    options.primary_key="zarr.json";
+    options.matrix.frame=target_frame(*document,cancelled);
+    options.validate();
+    auto selected=nlohmann::json::parse(detail::normalize_typed_matrix_options(plugin_options));
+    if(!selected.is_object())throw std::invalid_argument("SpatialData matrix options must be an object");
+    if(selected.contains("spatialdata_links") && selected.at("spatialdata_links")!=true)
+        throw std::invalid_argument("SpatialData attachment requires linked observations");
+    selected["spatialdata_links"]=true;
+    auto session=detail::MatrixPluginSession::open_store("org.qupathxx.anndata-zarr",table.u8string(),options.primary_key,
+        selected.dump(),options.matrix.plugin_work_bytes,options.inventory,options.content,options.matrix.limits.work_bytes-host_workspace,cancelled);
+    auto budget=options.matrix.limits.work_bytes-host_workspace;
+    if(session->retained_work_bytes()>budget)throw WorkflowCaptureLimit("Linked matrix session exceeds host work allowance");
+    budget-=std::size_t(session->retained_work_bytes());
+    PolygonMatrixTarget polygons;polygons.frame_sha256=options.matrix.frame.sha256();
+    SpatialDataRegions regions(store,*document,polygons.frame_sha256,budget,options.matrix.limits.file_bytes,cancelled);
+    regions.capture(polygons,*session,options.matrix.limits.max_observations,cancelled);
+    const auto verify_sources=[&]{regions.verify(cancelled);session->verify_source(cancelled);};
+    const auto verify=[&]{verify_project(true);verify_sources();};
+    const auto& store_source=session->store_source().value();
+    const auto indexed=import_matrix_session(*session,nullptr,qmx,options.matrix,store_source.content_sha256,
+        store_source.bytes,verify,cancelled,&polygons);
+    const auto source=open_expression_matrix(indexed.path,indexed.file_sha256,64u*1024*1024,options.matrix.limits.store_bytes,cancelled);
+    const auto id=detail::prepare_expression_matrix_attachment(*project,target.image,source,cancelled);
+    project->save_new(output,512ull*1024*1024,1024ull*1024*1024,cancelled,[&]{
+        verify_project(false);verify_sources();source->require_current(cancelled);
+    });
+    return {output,id,indexed.file_sha256,indexed.metadata.observations};
+#else
+    (void)input;(void)new_qmx;(void)target;(void)options;(void)plugin_options;(void)cancelled;
+    throw std::runtime_error("SpatialData expression attachment requires native project/SQLite support");
+#endif
+}
+
+std::vector<PolygonExpressionLink> spatialdata_expression_links(const Project& project,std::uint64_t image,
+        const std::string& association_id,std::uint64_t first,std::size_t count,const std::atomic<bool>* cancelled){
+#ifdef QUPATHXX_HAS_PROJECT
+    if(!count || count>4096)throw std::invalid_argument("Polygon link page allows 1 through 4096 rows");
+    const auto request=expression_matrix_open_request(project,image,association_id);
+    const auto source=request.open(64u*1024*1024,cancelled);
+    if(source->metadata().input_profile!=detail::matrix::linked_store_external_profile || first>source->metadata().observations)
+        throw std::invalid_argument("Saved association has no requested polygon link page");
+    const auto doc=project.document(image);
+    const detail::FormatImportImageGuard guard(doc->server(),cancelled,project.source_verification(image).get());
+    const detail::ReaderFileGuard matrix_guard(source->path());
+    source->require_current(cancelled);
+    detail::matrix::Database db(source->path(),false,64u*1024*1024,cancelled);
+    const auto frame=detail::matrix::load_linked_store_receipt(db).target_frame_sha256;
+    if(target_frame(*doc,cancelled).sha256()!=frame)throw WorkflowInputChanged("Stored polygon links refer to another image frame");
+    const auto length=std::min<std::uint64_t>(count,source->metadata().observations-first);
+    detail::matrix::Statement links(db,"SELECT l.observation,l.object_id,o.id,l.region,l.instance,l.shape_sha256,l.descriptor_sha256,l.object_source_sha256 FROM polygon_links l JOIN observations o ON o.idx=l.observation WHERE l.observation>=? AND l.observation<? ORDER BY l.observation");
+    links.number(1,first);links.number(2,first+length);
+    std::vector<PolygonExpressionLink> result;result.reserve(std::size_t(length));
+    while(links.step()){
+        workflow_checkpoint(cancelled);
+        if(links.number(0)!=first+result.size() || result.size()>=length)throw WorkflowInputChanged("Stored polygon link axis differs");
+        auto row=detail::matrix::polygon_expression_link(links);
+        const auto object=doc->objects().find(row.object_id);
+        if(object==doc->objects().end() || !spatialdata_polygon(object->second) ||
+           polygon_fact(object->second,instance_key)!=row.instance || polygon_fact(object->second,shape_digest)!=row.shape_sha256 ||
+           polygon_fact(object->second,descriptor_digest)!=row.descriptor_sha256 || polygon_fact(object->second,polygon_frame)!=frame ||
+           polygon_fact(object->second,object_digest)!=row.object_source_sha256)
+            throw WorkflowInputChanged("Linked saved polygon is missing or its imported identity changed");
+        result.push_back(std::move(row));
+    }
+    if(result.size()!=length)throw WorkflowInputChanged("Stored polygon link page is incomplete");
+    db.admit(product(result.capacity(),sizeof(PolygonExpressionLink)+768));matrix_guard.verify();source->require_current(cancelled);guard.verify(cancelled);
+    return result;
+#else
+    (void)project;(void)image;(void)association_id;(void)first;(void)count;(void)cancelled;
+    throw std::runtime_error("SpatialData expression links require native project/SQLite support");
+#endif
 }
 std::optional<ExternalMatrixReceipt> external_expression_matrix_receipt(const ExpressionMatrixSource& source,std::size_t work,const std::atomic<bool>* c){
 #ifdef QUPATHXX_HAS_PROJECT

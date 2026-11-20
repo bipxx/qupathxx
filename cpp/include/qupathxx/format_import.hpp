@@ -10,6 +10,7 @@
 #include <optional>
 
 namespace qpx {
+class Project;
 struct ExternalMatrixReceipt {
     FormatPluginReceipt reader;
     std::string positions_sha256;
@@ -67,6 +68,22 @@ struct MatrixStoreProjectTarget {
     std::string input_project, new_project;
     std::uint64_t image=0;
 };
+struct PolygonExpressionLink {
+    std::uint64_t object_id=0;
+    std::string observation_id,region,instance,shape_sha256,descriptor_sha256,object_source_sha256;
+};
+struct SpatialDataExpressionAttachment {
+    std::string project_path,association_id,file_sha256;
+    std::uint64_t observations=0;
+};
+// Bind one local SpatialData table to already imported polygons in the saved
+// image. The QMX retains object identities and never invents point coordinates.
+SpatialDataExpressionAttachment attach_spatialdata_expression(const std::string& table,
+    const std::string& new_qmx,const MatrixStoreProjectTarget&,MatrixStorePluginImportOptions,
+    const std::string& plugin_options,const std::atomic<bool>* cancelled=nullptr);
+std::vector<PolygonExpressionLink> spatialdata_expression_links(const Project&,std::uint64_t image,
+    const std::string& association_id,std::uint64_t first,std::size_t count,
+    const std::atomic<bool>* cancelled=nullptr);
 // Index against the saved image, independently of any future Save As target.
 // Use matrix.frame.plane for the observation plane in both project-store overloads.
 ExpressionMatrixImportResult index_expression_matrix_store_for_project(const std::string& provider_id,

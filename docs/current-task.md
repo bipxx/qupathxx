@@ -185,7 +185,7 @@ The updated CLI also passed all 15 standalone WKT/WKB checks.
 [SpatialData raster replay](../build/geo-shapes-producer/replay-raster-01.log) ·
 [WKT/WKB regression](../build/geo-shapes-producer/raster-wkt-regression.json)
 
-## In progress - attach SpatialData expression rows to saved polygons
+## Verified locally - attach SpatialData expression rows to saved polygons
 
 SpatialData 0.8.0 wrote a default Zarr 3 store with two Shapes 0.3 elements
 and a table 0.2. Independent readback retained row order, categorical regions,
@@ -222,17 +222,33 @@ host built with Python off. The previous tested provider was retained separately
 The 1.4.0 local module SHA-256 is
 `6ff8f222cf76adb48480bd70cd537b6e6e9e956882503c34b1fb12af590e8394`.
 
-Next, resolve the `(region, instance)` pairs against guarded saved shape
-provenance and retain the observation-to-object associations with an owned
-matrix. Keep the original AnnData observation IDs and polygon geometry. The
-decisive check is reopening the saved project without the original store and
-recovering the same object IDs and exact counts. Refuse ambiguous provenance,
-duplicate links and omitted shape instances without publishing a project.
+The native association binds each `(region, instance)` pair to saved polygon
+provenance using guarded shape and descriptor digests. QMX schema 9 records
+the exact object IDs in observation order and has no coordinate table. All
+16 Windows CLI checks passed. The saved project reopened without the input
+store or standalone QMX, kept the original polygon records byte-for-byte,
+and reproduced the expected links and exact counts through native CSV export.
+CSR retained its stored entries and Float64 preserved signed zero. Duplicate,
+missing, ambiguous and wrong-provenance inputs refused without publishing.
+Removing saved polygon provenance also invalidated the affected link page.
+
+The first compile needed the direct project association include. The first
+replay copied the linked TIFF and changed its file identity. Reusing the
+actual saved image fixed the fixture without relaxing the frame check. The
+project regression needed a shorter working directory for its fixture paths.
+The 12 retained Zarr CLI commands and four native matrix/C ABI checks passed
+on the Python-disabled host. The local CLI SHA-256 is
+`222929616949e25d67c3fba45dc4c174190871c53263531213768d51592177eb`.
+
+The selected linked-table workflow is complete locally. See the
+[remaining gaps checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
+for other catalogue workflows and release qualification.
 
 [Paired fixture and expected links](../build/geo-shapes-producer/linked-fixture-03/expected.json) ·
 [Frozen provider refusal](../build/geo-shapes-producer/linked-fixture-01/matrix-baseline.log) ·
 [Zarr 3 matrix replay](../build/geo-shapes-producer/anndata-zarr3-replay-linked/producer-default.log) ·
-[Native observation links](../build/geo-shapes-producer/observation-links-replay-01/producer.log)
+[Native observation links](../build/geo-shapes-producer/observation-links-replay-01/producer.log) ·
+[Attachment and offline replay](../build/geo-shapes-producer/attachment-replay-final/offline-page-0.log)
 
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 

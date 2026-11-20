@@ -8,6 +8,18 @@ constexpr const char* typed_external_profile="external-dense-typed/1";
 constexpr const char* sparse_file_external_profile="external-sparse-file/1";
 constexpr const char* store_external_profile="external-dense-store/1";
 constexpr const char* sparse_store_external_profile="external-sparse-store/1";
+constexpr const char* linked_store_external_profile="external-linked-store/1";
+struct LinkedStoreReceipt {
+    ExternalMatrixStoreReceipt source;
+    std::string target_frame_sha256;
+};
+std::string linked_store_recipe(const LinkedStoreReceipt&,ExpressionValueDomain,const std::string& value_domain);
+std::string linked_store_source_hash(const ExpressionMatrixMetadata&);
+void write_linked_store_metadata(Database&,const ExpressionMatrixMetadata&,const LinkedStoreReceipt&);
+LinkedStoreReceipt load_linked_store_receipt(Database&);
+PolygonExpressionLink polygon_expression_link(Statement&);
+void begin_polygon_expression_links(Sha256&,std::uint64_t count);
+void hash_polygon_expression_link(Sha256&,std::uint64_t index,const PolygonExpressionLink&);
 // Separate names preserve the exact frozen inline external()/source_hash().
 bool typed_external(const ExpressionMatrixMetadata&) noexcept;
 std::string typed_external_source_hash(const ExpressionMatrixMetadata&);

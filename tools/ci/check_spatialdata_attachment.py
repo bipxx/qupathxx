@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Replay exact SpatialData table-to-polygon attachment through the native CLI."""
+
+import argparse
+from contextlib import closing
+import csv
+from hashlib import file_digest
+import json
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+
+from anndata.io import write_elem
+import numpy as np
+from scipy import sparse
+import zarr
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("cli", "matrix_manifest", "shape_manifest", "fixture", "output"):
+        parser.add_argument(name, type=lambda value: Path(value).resolve())
+    args = parser.parse_args()
+    root = args.output
+    root.mkdir()
+    store = root / "paired.zarr"
+    shutil.copytree(args.fixture / "linked.zarr", store)
+    project = args.fixture / "with-inner.qpx"
+    project_hash = digest(project)
+    expected = json.loads((args.fixture / "expected.json").read_bytes())
+    options = dict(matrix="X", observation_ids="obs/_index", feature_ids="var/_index",
+                   domain="counts", value_domain="raw-counts")
+
+    def run(label, *command, plugins=True, refusal=None):
+        manifests = ("--format-plugins", args.matrix_manifest, "--format-plugins", args.shape_manifest) if plugins else ()
+        result = subprocess.run(list(map(str, (args.cli, *manifests, *command))), capture_output=True,
+                                encoding="utf8", timeout=90)
+        (root / f"{label}.log").write_text(result.stdout + result.stderr, encoding="utf8")
+        assert result.returncode == (2 if refusal else 0), (label, result.stdout, result.stderr)
+        if refusal:
+            assert refusal in result.stderr, (label, result.stderr)
+            return None
+        return json.loads(result.stdout)
+
+    def attach(label, paired=store, original=project, refusal=None, standalone=None, selected=options):
+        qmx = standalone or root / f"{label}.qmx"
+        saved = root / f"{label}.qpx"
+        receipt = run(label, "spatialdata-table-attach", paired / "tables/expr", original, 1, qmx, saved,
+                      "--plugin-options-json", json.dumps(selected), refusal=refusal)
+        assert qmx.exists() == saved.exists() == (not refusal), (label, qmx, saved)
+        return receipt, qmx, saved
+
+    attach("missing-layer", original=args.fixture / "with-outer.qpx", refusal="no saved polygon in region")
+    clone = root / "invalid.zarr"
+    shutil.copytree(store, clone)
+    link = zarr.open_group(clone / "tables/expr", mode="r+")["obs/instance"]
+    link[0] = int(expected[2]["instance"])
+    attach("duplicate", paired=clone, refusal="Duplicate SpatialData region and instance link")
+    link[0] = 12345
+    attach("wrong-instance", paired=clone, refusal="no saved polygon in region")
+
+    outer = store / "shapes/outer"
+    duplicate_project = root / "ambiguous-source.qpx"
+    run("duplicate-polygons", "annotations-import", "org.qupathxx.spatialdata-shapes", project, 1,
+        outer / "shapes.parquet", duplicate_project, "--plugin-metadata-json", outer / "zarr.json",
+        "--plugin-options-json", json.dumps(dict(geometry="geometry", id="shape_id", coordinate_system="image")))
+    attach("ambiguous", original=duplicate_project, refusal="matches multiple saved polygons")
+
+    wrong_descriptor = root / "wrong-descriptor.zarr"
+    shutil.copytree(store, wrong_descriptor)
+    metadata = wrong_descriptor / "shapes/inner/zarr.json"
+    metadata.write_bytes(metadata.read_bytes() + b"\n")
+    attach("wrong-provenance", paired=wrong_descriptor, refusal="no saved polygon in region")
+    attach("inside-source", standalone=store / "result.qmx", refusal="input")
+
+    sparse_store = root / "sparse.zarr"
+    shutil.copytree(store, sparse_store)
+    sparse_group = zarr.open_group(sparse_store / "tables/expr", mode="r+")
+    del sparse_group["X"]
+    write_elem(sparse_group, "X", sparse.csr_matrix(np.array([row["counts"] for row in expected], dtype="uint64")))
+    sparse_receipt, sparse_qmx, sparse_saved = attach("sparse", paired=sparse_store)
+    with closing(sqlite3.connect(sparse_qmx.as_uri() + "?mode=ro", uri=True)) as db:
+        assert {(r, c): int.from_bytes(v, "little") for r, c, v in db.execute("SELECT observation,feature,value FROM counts")} == {
+            (r, c): value for r, row in enumerate(expected) for c, value in enumerate(row["counts"]) if value}
+    assert len(run("sparse-links", "project-matrix-polygon-links", sparse_saved, 1, sparse_receipt["association_id"],
+                   0, len(expected), plugins=False)["links"]) == len(expected)
+
+    continuous_store = root / "continuous.zarr"
+    shutil.copytree(store, continuous_store)
+    continuous_group = zarr.open_group(continuous_store / "tables/expr", mode="r+")
+    reals = np.array([[-0., 1.5], [3.25, -5.], [0., 2.75]], dtype="<f8")
+    write_elem(continuous_group, "X", reals)
+    _, continuous_qmx, _ = attach("continuous", paired=continuous_store,
+                                  selected=dict(options, domain="continuous", value_domain="expression"))
+    with closing(sqlite3.connect(continuous_qmx.as_uri() + "?mode=ro", uri=True)) as db:
+        assert b"".join(v for v, in db.execute("SELECT value FROM counts ORDER BY observation,feature")) == reals.tobytes()
+
+    shape_digests = {name: digest(store / "shapes" / name / "shapes.parquet") for name in ("outer", "inner")}
+    attachment, standalone, saved = attach("saved")
+    assert attachment["observations"] == len(expected) and attachment["owned"]
+    assert attachment["file_sha256"] == digest(standalone)
+    managed = root / ".qpx-expression" / (attachment["file_sha256"] + ".qmx")
+    assert digest(managed) == attachment["file_sha256"]
+    store.rename(root / "original-store-offline.zarr")
+    standalone.rename(root / "standalone-offline.qmx")
+
+    association = attachment["association_id"]
+    links = []
+    for first in (0, 2, 3):
+        links += run(f"offline-page-{first}", "project-matrix-polygon-links", saved, 1, association, first, 2,
+                     plugins=False)["links"]
+    assert [(r["observation_id"], r["region"], r["instance"], r["object_id"], r["shape_sha256"]) for r in links] == [
+        (r["observation"], r["region"], r["instance"], str(r["object"]), shape_digests[r["region"]]) for r in expected]
+
+    with closing(sqlite3.connect(managed.as_uri() + "?mode=ro", uri=True)) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (9,)
+        assert db.execute("SELECT name FROM sqlite_schema WHERE name='coordinates'").fetchone() is None
+        values = [int.from_bytes(row[0], "little") for row in db.execute("SELECT value FROM counts ORDER BY observation,feature")]
+        assert values == [count for row in expected for count in row["counts"]]
+    projection = root / "offline-counts.csv"
+    run("offline-counts", "project-matrix-export-csv", saved, 1, association, projection,
+        "--feature", "gene-1", "--feature", "gene-2", plugins=False)
+    with projection.open(encoding="utf8", newline="") as source:
+        parsed = list(csv.reader(source))
+    assert parsed[1:] == [[row["observation"], *map(str, row["counts"])] for row in expected], parsed
+    changed = root / "changed-polygon.qpx"
+    shutil.copyfile(saved, changed)
+    with closing(sqlite3.connect(changed)) as db:
+        db.execute("DELETE FROM object_properties WHERE image_id='1' AND object_id=?", (str(expected[0]["object"]),))
+        db.commit()
+    run("deleted-polygon-provenance", "project-matrix-polygon-links", changed, 1, association, 0, 2, plugins=False,
+        refusal="Linked saved polygon is missing or its imported identity changed")
+    with closing(sqlite3.connect(project.as_uri() + "?mode=ro", uri=True)) as before, closing(
+            sqlite3.connect(saved.as_uri() + "?mode=ro", uri=True)) as after:
+        for table in ("objects", "object_properties"):
+            assert before.execute(f"SELECT * FROM {table} ORDER BY 1,2").fetchall() == after.execute(
+                f"SELECT * FROM {table} ORDER BY 1,2").fetchall()
+    assert digest(project) == project_hash
+    print("SpatialData saved-project link, exact count and refusal checks passed")
+
+
+if __name__ == "__main__":
+    main()

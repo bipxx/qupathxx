@@ -72,8 +72,29 @@ SpatialData table 0.2 categorical region names and signed or unsigned integer
 instance IDs in observation order. It checks both metadata representations,
 encoded column membership, shape and category codes. The native host keeps
 region and instance separate from the original AnnData observation ID.
-Project-side association is tracked in the
-[current delivery card](../../docs/current-task.md#in-progress---attach-spatialdata-expression-rows-to-saved-polygons).
+
+## Attach a SpatialData table to saved polygons
+
+Import the named Shapes 0.3 elements into the target image first. Use the
+same shape files and registration descriptors when attaching the table. The
+native workflow selects the table inside `study.zarr/tables` and resolves each
+pair against the matching shape element under `study.zarr/shapes`. Polygon
+provenance must agree with the saved image and the exact Parquet and descriptor
+digests. Duplicate or missing matches refuse before indexing.
+[SpatialData Shapes importer](../geoparquet/README.md#spatialdata-shapes-03)
+
+```text
+qupathxx_format_import --format-plugins ABS_MANIFEST spatialdata-table-attach study.zarr/tables/expr INPUT.qpx 1 NEW.qmx NEW.qpx --plugin-options-json '{"matrix":"X","observation_ids":"obs/_index","feature_ids":"var/_index","domain":"counts","value_domain":"raw-counts"}'
+qupathxx_format_import project-matrix-polygon-links NEW.qpx 1 ASSOCIATION_ID 0 64
+```
+
+The new project owns an exact copy of the indexed QMX. Schema 9 records the
+polygon object ID, region, instance and source identities in observation order.
+It leaves the saved polygons intact and carries no derived XY coordinates.
+The link query checks the owned QMX, saved image frame and current polygon
+provenance. It can run offline with the project, its image and its owned QMX.
+The explicit standalone QMX remains a complete output if a later project save
+fails. Ordinary QMX count exports still use the original observation IDs.
 
 Dense values are read in bounded pages and never retained as a whole matrix.
 CSR/CSC import builds a sparse coordinate index of exactly16 bytes per stored

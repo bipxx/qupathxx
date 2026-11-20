@@ -690,6 +690,8 @@ void help(){
         "       qupathxx_format_import [bootstrap options] project-matrix-relink INPUT_PROJECT IMAGE_ID ASSOCIATION_ID EXACT_QMX NEW_PROJECT\n"
         "       qupathxx_format_import [bootstrap options] project-matrix-own INPUT_PROJECT IMAGE_ID ASSOCIATION_ID EXACT_QMX NEW_PROJECT\n"
         "       qupathxx_format_import [bootstrap options] matrix-attach INPUT_PROJECT IMAGE_ID QMX FILE_SHA256 NEW_PROJECT\n"
+        "       qupathxx_format_import [bootstrap options] spatialdata-table-attach TABLE INPUT_PROJECT IMAGE_ID NEW_QMX NEW_PROJECT --plugin-options-json JSON\n"
+        "       qupathxx_format_import project-matrix-polygon-links INPUT_PROJECT IMAGE_ID ASSOCIATION_ID FIRST COUNT\n"
         "       qupathxx_format_import [bootstrap options] annotations-import PROVIDER INPUT_PROJECT IMAGE_ID ANNOTATIONS NEW_PROJECT [--class-map-json JSON] [--ome-tiff-coordinates stored]\n"
         "       qupathxx_format_import [bootstrap options] points-import PROVIDER INPUT_PROJECT IMAGE_ID POINTS NEW_PROJECT [--class-map-json JSON]\n"
         "       qupathxx_format_import [bootstrap options] geojson-import INPUT_PROJECT IMAGE_ID GEOJSON NEW_PROJECT [--assume-pixels] [--allow-losses] [--qupath-precision]\n"
@@ -982,6 +984,31 @@ int execute(std::vector<std::string> args){
                 {"positions_sha256",matrix.positions_sha256},{"position_columns",matrix.position_columns},{"source_scope","directory_store"},
                 {"primary_key",receipt->primary_key},{"store_observed_sha256",receipt->observed_sha256},{"store_content_sha256",receipt->content_sha256},
                 {"store_files",receipt->files},{"store_bytes",receipt->bytes}}.dump()<<'\n';return 0;
+        }
+        if(args[0]=="spatialdata-table-attach"){
+            if(args.size()!=8 || args[6]!="--plugin-options-json")
+                throw std::invalid_argument("spatialdata-table-attach requires TABLE INPUT_PROJECT IMAGE_ID NEW_QMX NEW_PROJECT --plugin-options-json JSON");
+            const qpx::MatrixStoreProjectTarget target{args[2],args[5],image_id(args[3])};
+            const auto saved=qpx::attach_spatialdata_expression(args[1],args[4],target,{},args[7],&cancelled);
+            std::cout<<json{{"schema","qpx.format-import-cli/1"},{"state","saved"},{"command",args[0]},
+                {"output",saved.project_path},{"file_sha256",saved.file_sha256},{"association_id",saved.association_id},
+                {"observations",saved.observations},{"owned",true}}.dump()<<'\n';
+            return 0;
+        }
+        if(args[0]=="project-matrix-polygon-links"){
+            if(args.size()!=6)throw std::invalid_argument("project-matrix-polygon-links requires INPUT_PROJECT IMAGE_ID ASSOCIATION_ID FIRST COUNT");
+            const auto first=args[4]=="0"?0:native_id(args[4],"FIRST must be a zero-based observation index");
+            const auto count=native_id(args[5],"COUNT must be a positive row count");
+            if(count>4096)throw std::invalid_argument("COUNT must be at most 4096");
+            const auto project=qpx::Project::open_without_journal_recovery(args[1]);
+            const auto links=qpx::spatialdata_expression_links(*project,image_id(args[2]),args[3],first,std::size_t(count),&cancelled);
+            json rows=json::array();
+            for(const auto& row:links)rows.push_back({{"object_id",std::to_string(row.object_id)},
+                {"observation_id",row.observation_id},{"region",row.region},{"instance",row.instance},
+                {"shape_sha256",row.shape_sha256},{"descriptor_sha256",row.descriptor_sha256},
+                {"object_source_sha256",row.object_source_sha256}});
+            std::cout<<json{{"schema","qpx.format-import-cli/1"},{"command",args[0]},{"first",first},{"links",std::move(rows)}}.dump()<<'\n';
+            return 0;
         }
         if(args[0]=="matrix-attach"){
             if(args.size()!=6)
