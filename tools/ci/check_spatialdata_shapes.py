@@ -20,7 +20,7 @@ import pyarrow.parquet as pq
 from shapely.affinity import affine_transform
 from shapely.geometry import MultiPolygon, Polygon
 from spatialdata import SpatialData
-from spatialdata.models import Image2DModel, ShapesModel
+from spatialdata.models import Image2DModel, Labels2DModel, ShapesModel
 from spatialdata.transformations import Affine, Identity, Scale, Translation
 import tifffile
 
@@ -190,7 +190,9 @@ def check_range_and_raster(root, base, geom, run):
     store = root / "raster.zarr"
     scaled_raster = Image2DModel.parse(np.zeros((1, 48, 72), np.uint8), dims=("c", "y", "x"),
                                        transformations={"world": Scale([2, 4], axes=("x", "y"))})
-    SpatialData(shapes=elements, images={"sample": raster, "scaled": scaled_raster}).write(store)
+    labels = Labels2DModel.parse(np.zeros((48, 72), np.uint32), dims=("y", "x"),
+                                transformations={"world": Affine(image_affine, ("x", "y"), ("x", "y"))})
+    SpatialData(shapes=elements, images={"sample": raster, "scaled": scaled_raster}, labels={"cells": labels}).write(store)
 
     # Read the actual producer's raster affine and supply its known XY map.
     record = json.loads((store / "images/sample/zarr.json").read_bytes())
@@ -281,8 +283,10 @@ def check_range_and_raster(root, base, geom, run):
 def check_raster_metadata(root, store, shapes, geom, expected, command, run):
     affine_group = store / "images/sample/zarr.json"
     scale_group = store / "images/scaled/zarr.json"
+    label_group = store / "labels/cells/zarr.json"
     scaled = [qro_polygon(affine_transform(part, [.5, 0, 0, .25, 3, 2])) for part in geom]
-    for label, group, wanted in (("affine", affine_group, expected), ("scale", scale_group, scaled)):
+    for label, group, wanted in (("affine", affine_group, expected), ("scale", scale_group, scaled),
+                                 ("label", label_group, expected)):
         array = group.parent / "s0/zarr.json"
         before = (sha(group), sha(array))
         output = root / f"paired-{label}.qpx"
@@ -305,6 +309,19 @@ def check_raster_metadata(root, store, shapes, geom, expected, command, run):
     outside.parent.mkdir(parents=True)
     shutil.copyfile(affine_group, outside)
     run("raster-cross-store", *command(shapes, refused, image=None, raster=outside), refusal="same local store")
+
+    invalid_label = store / "labels/invalid/zarr.json"
+    invalid_array = invalid_label.parent / "s0/zarr.json"
+    invalid_array.parent.mkdir(parents=True)
+    shutil.copyfile(label_group, invalid_label)
+    label_array = json.loads((label_group.parent / "s0/zarr.json").read_bytes())
+    assert label_array["dimension_names"] == ["y", "x"]
+    invalid_array.write_text(json.dumps({**label_array, "dimension_names": ["x", "y"]}), encoding="utf8")
+    run("label-axis-mismatch", *command(shapes, refused, image=None, raster=invalid_label), refusal="matching YX")
+    invalid_array.write_text(json.dumps({**label_array, "shape": [48, 71]}), encoding="utf8")
+    run("label-dimensions", *command(shapes, refused, image=None, raster=invalid_label), refusal="dimensions differ")
+    shutil.copyfile(affine_group, invalid_label)
+    run("label-family-mismatch", *command(shapes, refused, image=None, raster=invalid_label), refusal="element family")
 
     changed_group = store / "images/test/zarr.json"
     changed_array = changed_group.parent / "s0/zarr.json"

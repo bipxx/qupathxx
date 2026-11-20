@@ -1120,17 +1120,21 @@ ProjectAnnotationImportResult import_project_annotations(const std::string& proj
                 throw std::invalid_argument("Select the SpatialData raster metadata or an explicit image affine");
             raster_input.emplace(*raster_path,c);
             const auto group=std::filesystem::u8path(raster_input->input.path());
-            const auto image_parent=group.parent_path().parent_path();
+            const auto raster_parent=group.parent_path().parent_path();
             const auto shapes_parent=metadata_file.parent_path().parent_path();
-            if(group.filename()!="zarr.json" || image_parent.filename()!="images" || shapes_parent.filename()!="shapes" ||
-               image_parent.parent_path()!=shapes_parent.parent_path())
-                throw std::invalid_argument("SpatialData shape and image groups must belong to the same local store");
+            const bool label=raster_parent.filename()=="labels";
+            if(group.filename()!="zarr.json" || (!label && raster_parent.filename()!="images") ||
+               shapes_parent.filename()!="shapes" || raster_parent.parent_path()!=shapes_parent.parent_path())
+                throw std::invalid_argument("SpatialData shape and raster groups must belong to the same local store");
             const auto array=group.parent_path()/"s0"/"zarr.json";
             level_input.emplace(array.u8string(),c);
             if(std::filesystem::u8path(level_input->input.path())!=array)
                 throw std::invalid_argument("SpatialData level-zero metadata must belong to the selected image group");
+            auto group_metadata=raster_input->read(c);
+            if(label!=group_metadata.contains(json::json_pointer("/attributes/ome/image-label")))
+                throw std::invalid_argument("SpatialData raster label metadata differs from its store element family");
             const auto& target=document->metadata();
-            bound["image_raster"]={{"group",raster_input->read(c)},{"level_zero",level_input->read(c)},
+            bound["image_raster"]={{"group",std::move(group_metadata)},{"level_zero",level_input->read(c)},
                 {"group_sha256",raster_input->input.sha256()},{"level_zero_sha256",level_input->input.sha256()},
                 {"target_width",target.width},{"target_height",target.height}};
         }

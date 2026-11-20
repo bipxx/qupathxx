@@ -11,6 +11,25 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - register polygons against a SpatialData label raster
+
+Shapes provider 1.4.0 and the shared project import service now use SpatialData
+Raster 0.3 YX label descriptors as registration references. The guarded group
+and level-zero array must come from the same store as the shapes, with matching
+XY dimensions and the declared label metadata. This is coordinate registration.
+
+All 43 shape checks and 18 string-project CLI checks passed on the cached
+Python-disabled Windows build. A SpatialData 0.8.0 label raster with a named
+affine matched the independently mapped polygon bytes. The receipt preserved
+both descriptor digests. Inconsistent axes, dimensions and element families
+failed without creating projects. The CYX registration checks passed.
+The two affected builds and both replay suites completed on their first runs.
+Local module SHA-256 `1195b625c74383a14b6188e880daf07bc99ba867abe776693a5c4ebbfbcf3e0a`.
+Local CLI SHA-256 `f60e6e1c60930ce40a5b1a26c54d8c6671ba3a61ce451c6eac019149dd40a3de`.
+
+[Producer baseline refusal](../build/geo-shapes-producer/label-anchor-baseline/refused.log) ·
+[Label registration replay](../build/geo-shapes-producer/label-anchor-shapes-replay/raster-metadata-label.log)
+
 ## Verified locally - expose guarded saved-project annotation import to the native SDK
 
 `import_project_annotations` now owns companion binding, preview, apply and

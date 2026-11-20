@@ -96,10 +96,12 @@ images with multiple planes.
 Version 1.2 can read the selected raster's transform from the same SpatialData
 store. Supply `--spatialdata-image-metadata study.zarr/images/sample/zarr.json`
 with the shape import and omit the explicit image affine. The CLI guards the
-raster group and its `s0/zarr.json` and checks that the CYX level-zero dimensions
-match the saved target. The adapter selects the same named output system in
-both elements and accepts channel-preserving, direct transforms and a level-zero
-dataset in pixel coordinates. The receipt records both raster metadata digests.
+raster group and its `s0/zarr.json` and checks that the level-zero XY dimensions
+match the saved target. Version 1.4 also accepts the same option with
+`study.zarr/labels/cells/zarr.json` for a two-dimensional YX label raster.
+The adapter selects the same named output system in both elements and requires
+the level-zero dataset to be in pixel coordinates. CYX image transforms must
+preserve channels. The receipt records both raster metadata digests.
 Select the saved image that corresponds to this raster. The import checks its
 frame dimensions and the supplied metadata. Raster pixel equivalence requires
 separate evidence. [SpatialData raster metadata producer](https://github.com/scverse/spatialdata/blob/v0.8.0/src/spatialdata/_io/_utils.py)

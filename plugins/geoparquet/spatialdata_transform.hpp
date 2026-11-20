@@ -13,6 +13,8 @@ struct Axes {
     bool operator==(const Axes&) const = default;
 };
 
+enum class AxesProfile { Shape,Image,Label };
+
 inline Axes named_axes(const json::Tree& tree,const json::Node& system,bool raster) {
     const auto& axes=tree.array(tree.get(system,"axes"));
     valid(axes.size()==(raster?3u:2u),"SpatialData transforms require XY or CYX axes for the selected element");
@@ -36,7 +38,7 @@ inline Axes named_axes(const json::Tree& tree,const json::Node& system,bool rast
 }
 
 inline std::array<double,6> named_transform(const json::Tree& tree,const json::Node& attrs,
-                                            std::string_view target,bool raster) {
+                                            std::string_view target,AxesProfile profile) {
     const auto& transforms=tree.array(tree.get(attrs,"coordinateTransformations"));
     const json::Node* selected=nullptr;
     for(const auto index:transforms) {
@@ -49,9 +51,11 @@ inline std::array<double,6> named_transform(const json::Tree& tree,const json::N
     const auto& input=tree.get(*selected,"input");
     const auto& output=tree.get(*selected,"output");
     valid(!json::string(tree.get(input,"name")).empty(),"SpatialData shape transform input must be named");
-    const auto in=named_axes(tree,input,raster), out=named_axes(tree,output,raster);
-    valid(!raster || in==Axes{2,1,0},"SpatialData raster transform input axes must match the CYX array");
-    const auto dimensions=raster?3u:2u;
+    const bool channels=profile==AxesProfile::Image;
+    const auto in=named_axes(tree,input,channels), out=named_axes(tree,output,channels);
+    if(channels)valid(in==Axes{2,1,0},"SpatialData raster transform input axes must match the CYX array");
+    if(profile==AxesProfile::Label)valid(in==Axes{1,0,3},"SpatialData label transform input axes must match the YX array");
+    const auto dimensions=channels?3u:2u;
     const auto type=json::string(tree.get(*selected,"type"));
     if(type=="identity") {
         tree.keys(*selected,{"type","input","output"});
@@ -63,7 +67,7 @@ inline std::array<double,6> named_transform(const json::Tree& tree,const json::N
         valid(in==out,"SpatialData scale or translation requires matching axis order");
         const auto& vector=tree.array(tree.get(*selected,type));
         valid(vector.size()==dimensions,"SpatialData scale or translation coefficient count differs from the axes");
-        if(raster)valid(json::real(tree.nodes[vector[in.c]])==(type=="scale"?1:0),"SpatialData raster transform must preserve channels");
+        if(channels)valid(json::real(tree.nodes[vector[in.c]])==(type=="scale"?1:0),"SpatialData raster transform must preserve channels");
         const auto x=json::real(tree.nodes[vector[in.x]]), y=json::real(tree.nodes[vector[in.y]]);
         if(type=="scale")return {x,0,0,0,y,0};
         return {1,0,x,0,1,y};
@@ -78,7 +82,7 @@ inline std::array<double,6> named_transform(const json::Tree& tree,const json::N
         valid(values.size()==dimensions+1,"SpatialData affine requires a coefficient per axis and translation");
         for(unsigned i=0;i<values.size();++i)matrix[row][i]=json::real(tree.nodes[values[i]]);
     }
-    if(raster)valid(matrix[out.x][in.c]==0 && matrix[out.y][in.c]==0 && matrix[out.c][in.x]==0 &&
+    if(channels)valid(matrix[out.x][in.c]==0 && matrix[out.y][in.c]==0 && matrix[out.c][in.x]==0 &&
         matrix[out.c][in.y]==0 && matrix[out.c][in.c]==1 && matrix[out.c][dimensions]==0,
         "SpatialData raster transform must preserve channels");
     return {matrix[out.x][in.x],matrix[out.x][in.y],matrix[out.x][dimensions],
@@ -96,7 +100,7 @@ inline std::array<double,6> pixel_transform(const json::Tree& tree,const json::N
     const auto& axes=tree.array(tree.get(attrs,"axes"));
     valid(axes.size()==2 && json::string(tree.nodes[axes[0]])=="x" && json::string(tree.nodes[axes[1]])=="y",
           "SpatialData shapes require x and y axes");
-    return named_transform(tree,attrs,target,false);
+    return named_transform(tree,attrs,target,AxesProfile::Shape);
 }
 
 inline std::array<double,6> raster_transform(const json::Tree& tree,const json::Node& raster,
@@ -111,23 +115,29 @@ inline std::array<double,6> raster_transform(const json::Tree& tree,const json::
     valid(json::string(tree.get(ome,"version"))=="0.5-dev-spatialdata" &&
           json::string(tree.get(tree.get(attrs,"spatialdata_attrs"),"version"))=="0.3",
           "SpatialData requires Raster 0.3 metadata");
+    const auto* label=tree.find(ome,"image-label");
+    if(label)valid(json::string(tree.get(*label,"version"))=="0.5","SpatialData labels require image-label 0.5 metadata");
+    const std::size_t first_spatial=label?0:1;
+    const auto dimensions=first_spatial+2;
     const auto& scenes=tree.array(tree.get(ome,"multiscales"));
     valid(scenes.size()==1,"SpatialData raster requires a single multiscales entry");
     const auto& scene=tree.nodes[scenes.front()];
     const auto& axes=tree.array(tree.get(scene,"axes"));
     const auto& names=tree.array(tree.get(array,"dimension_names"));
     const auto& shape=tree.array(tree.get(array,"shape"));
-    valid(axes.size()==3 && names.size()==3 && shape.size()==3,"SpatialData raster requires a CYX array");
+    valid(axes.size()==dimensions && names.size()==dimensions && shape.size()==dimensions,
+          label?"SpatialData label requires a YX array":"SpatialData raster requires a CYX array");
     constexpr std::array<std::string_view,3> expected{"c","y","x"};
-    for(std::size_t i=0;i<expected.size();++i) {
+    for(std::size_t i=0;i<dimensions;++i) {
         const auto& axis=tree.nodes[axes[i]];
-        valid(json::string(tree.get(axis,"name"))==expected[i] &&
-              json::string(tree.get(axis,"type"))==(i?"space":"channel") && json::string(tree.nodes[names[i]])==expected[i],
-              "SpatialData raster requires matching CYX axis declarations");
+        const auto name=expected[i+(label?1:0)];
+        valid(json::string(tree.get(axis,"name"))==name &&
+              json::string(tree.get(axis,"type"))==(i<first_spatial?"channel":"space") && json::string(tree.nodes[names[i]])==name,
+              label?"SpatialData label requires matching YX axis declarations":"SpatialData raster requires matching CYX axis declarations");
     }
-    valid(json::integer(tree.nodes[shape[0]])>0 &&
-          json::integer(tree.nodes[shape[1]])==json::integer(tree.get(raster,"target_height")) &&
-          json::integer(tree.nodes[shape[2]])==json::integer(tree.get(raster,"target_width")),
+    valid((label || json::integer(tree.nodes[shape[0]])>0) &&
+          json::integer(tree.nodes[shape[first_spatial]])==json::integer(tree.get(raster,"target_height")) &&
+          json::integer(tree.nodes[shape[first_spatial+1]])==json::integer(tree.get(raster,"target_width")),
           "SpatialData raster dimensions differ from the saved image");
     const auto& datasets=tree.array(tree.get(scene,"datasets"));
     valid(!datasets.empty(),"SpatialData raster is missing its level-zero dataset");
@@ -141,9 +151,9 @@ inline std::array<double,6> raster_transform(const json::Tree& tree,const json::
         tree.keys(transform,{"type",key});
         valid(json::string(tree.get(transform,"type"))==key,"SpatialData level-zero dataset transform order differs");
         const auto& vector=tree.array(tree.get(transform,key));
-        valid(vector.size()==3,"SpatialData level-zero dataset requires a CYX transform");
+        valid(vector.size()==dimensions,"SpatialData level-zero dataset transform dimensions differ from its axes");
         for(auto n:vector)valid(json::real(tree.nodes[n])==(i?0:1),"SpatialData level-zero dataset must be in raster pixel coordinates");
     }
-    return named_transform(tree,scene,target,true);
+    return named_transform(tree,scene,target,label?AxesProfile::Label:AxesProfile::Image);
 }
 }
