@@ -47,6 +47,7 @@ libtiff/zlib/tinyxml2/libjpeg-turbo stack and excludes proprietary decoder depen
 | OME axes | All six Z/C/T orders, explicit TiffData mappings, grouped RGB samples |
 | Pyramid | Native SubIFDs with increasing integer isotropic scales. When width-based rounding fails, both stored axes must identify one scale |
 | Plain TIFF pages | Separate series; no guessed Z/time axes |
+| Plain TIFF transparency | Marked one-bit MSB-first mask pages and matched SubIFDs. Uncompressed, PackBits or either Deflate compression tag |
 
 Raw and display requests use the same oriented top-left frame. The reader
 permutes the exact native samples and swaps the dimensions and X/Y calibration

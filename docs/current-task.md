@@ -8,6 +8,23 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - read lossless Deflate TIFF transparency masks
+
+The prior reader refused a marked one-bit Deflate mask page. The native TIFF
+reader now accepts both Deflate compression tags for its MSB-first mask
+profile, using the existing libtiff decoder. Separate tiled and strip cases
+preserved the exact UInt8 codes and display. Deflate masks at both levels of
+a rotated pyramid preserved exact RGBA coverage, raw codes and validity.
+Label import from the compressed mask series reproduced the uncompressed
+mask's raster and exact foreground measurements. A damaged compressed tile
+refused before publication.
+
+One cached build and all 132 TIFF CLI checks passed without retries. The
+tests use authored TIFF fixtures and the packaged OME ROI provider. Carry the
+Deflate mask checks into the next Windows handoff.
+[Baseline](../build/tiff-deflate-mask/baseline.log) ·
+[CLI checks](../build/tiff-deflate-mask/replay-01.log)
+
 ## Verified locally - infer exact TIFF pyramid scale on narrow grids
 
 The prior reader refused a 17 × 513 TIFF with a 2 × 33 overview. Width-only

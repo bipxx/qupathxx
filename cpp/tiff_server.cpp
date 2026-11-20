@@ -86,9 +86,9 @@ struct Ifd {
            photo!=PHOTOMETRIC_RGB && photo!=PHOTOMETRIC_PALETTE && photo!=PHOTOMETRIC_MASK))
             throw std::invalid_argument("TIFF requires a supported photometric interpretation and orientation");
         if(photo==PHOTOMETRIC_RGB && samples<3) throw std::invalid_argument("invalid TIFF RGB sample count");
-        const bool lossless= compression==COMPRESSION_NONE || compression==COMPRESSION_LZW ||
-            compression==COMPRESSION_PACKBITS || compression==COMPRESSION_ADOBE_DEFLATE ||
-            compression==COMPRESSION_DEFLATE;
+        const bool deflate=compression==COMPRESSION_ADOBE_DEFLATE || compression==COMPRESSION_DEFLATE;
+        const bool lossless=compression==COMPRESSION_NONE || compression==COMPRESSION_LZW ||
+            compression==COMPRESSION_PACKBITS || deflate;
         if(photo==PHOTOMETRIC_PALETTE &&
            (format!=SAMPLEFORMAT_UINT || (!packed_palette() && bits!=8 && bits!=16) || samples!=1 || !lossless))
             throw std::invalid_argument("TIFF palette requires one lossless unsigned 2-, 4-, 8- or 16-bit index");
@@ -100,8 +100,8 @@ struct Ifd {
             throw std::invalid_argument("TIFF 2- and 4-bit grayscale require lossless compression and most-significant-bit FillOrder");
         if(photo==PHOTOMETRIC_MASK &&
            (!packed_mask() || samples!=1 || !(subfile_type&FILETYPE_MASK) || fill_order!=FILLORDER_MSB2LSB ||
-            (compression!=COMPRESSION_NONE && compression!=COMPRESSION_PACKBITS)))
-            throw std::invalid_argument("TIFF transparency mask requires a marked one-bit mask with MSB fill order and no compression or PackBits");
+            (compression!=COMPRESSION_NONE && compression!=COMPRESSION_PACKBITS && !deflate)))
+            throw std::invalid_argument("TIFF transparency mask requires a marked one-bit mask with MSB fill order and uncompressed, PackBits or Deflate storage");
     }
 };
 

@@ -331,7 +331,7 @@ named. Raw/display/recipe availability must be recorded separately.
 
 Plain TIFF also supports explicit transparency-mask pages. Select the page
 with `--series` for raw export or project creation. The page must declare a
-one-bit mask subfile, MSB fill order, and either no compression or PackBits.
+one-bit mask subfile, MSB fill order, and uncompressed, PackBits or Deflate storage.
 Raw output preserves UInt8 0/1, and the mask page has its own black-and-white
 preview. This profile was verified locally after Windows candidate 10.
 

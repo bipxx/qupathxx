@@ -637,7 +637,7 @@ def write_packed_tiff(source, pixels, tiled, colormap=None, fill_order=1, compre
             packed = np.bitwise_or.reduce(padded.reshape(block.shape[0], -1, per_byte) << shifts, axis=2)
         if compression == 32773:
             return b''.join(bytes([len(row) - 1]) + row.tobytes() for row in packed)
-        if compression == 8:
+        if compression in (8, 32946):
             return zlib.compress(packed.tobytes())
         return packed.tobytes()
 
@@ -871,13 +871,13 @@ def test_two_bit_tiff_preserves_codes_and_display(tmp_path, photo, tiled, compre
         assert replay.read_bytes() == raw.read_bytes()
 
 
-@pytest.mark.parametrize('packbits', [False, True])
-def test_tiff_transparency_mask_page_preserves_exact_codes(tmp_path, packbits):
+@pytest.mark.parametrize(('compression', 'tiled'), [(1, False), (32773, True), (8, True), (32946, False)])
+def test_tiff_transparency_mask_page_preserves_exact_codes(tmp_path, compression, tiled):
     source = tmp_path / 'mask.tif'
     pixels = np.arange(19 * 21, dtype='u2').reshape(19, 21)
     mask = ((pixels % 7) > 3).astype('u1')
-    if packbits:
-        write_packed_tiff(source, mask, True, compression=32773, orientation=6,
+    if compression != 1:
+        write_packed_tiff(source, mask, tiled, compression=compression, orientation=6,
                           gray_photo=4, bits=1, subfile_type=4)
         expected, series = np.rot90(mask, -1), 0
     else:
@@ -891,7 +891,7 @@ def test_tiff_transparency_mask_page_preserves_exact_codes(tmp_path, packbits):
         np.testing.assert_array_equal(np.load(main)[..., 0], pixels)
     with tifffile.TiffFile(source) as tiff:
         page = tiff.pages[series]
-        assert (page.photometric, page.subfiletype, page.bitspersample) == (4, 4, 1)
+        assert (page.photometric, page.subfiletype, page.bitspersample, page.compression) == (4, 4, 1, compression)
 
     raw = tmp_path / 'mask.npy'
     result = run('--raw', source, raw, '--series', series)
@@ -912,6 +912,20 @@ def test_tiff_transparency_mask_page_preserves_exact_codes(tmp_path, packbits):
     rgba = np.full((h, w, 4), 255, dtype='u1')
     rgba[..., :3] = (255 * expected)[..., None]
     assert display.read_bytes().split(b'ENDHDR\n', 1)[1] == rgba.tobytes()
+
+
+def test_damaged_deflate_tiff_mask_refuses_before_export(tmp_path):
+    source, raw = tmp_path / 'damaged.tif', tmp_path / 'never.npy'
+    mask = (np.indices((19, 21)).sum(axis=0) % 3 == 0).astype('u1')
+    write_packed_tiff(source, mask, True, compression=8, gray_photo=4, bits=1, subfile_type=4)
+    with tifffile.TiffFile(source) as file:
+        offset = file.pages[0].dataoffsets[0]
+    damaged = bytearray(source.read_bytes())
+    damaged[offset] = 0
+    source.write_bytes(damaged)
+    result = run('--raw', source, raw)
+    assert result.returncode == 2 and 'ZIPDecode' in result.stderr, result.stderr
+    assert not raw.exists()
 
 
 @pytest.mark.parametrize('orientation', [1, 6])
@@ -966,9 +980,11 @@ def test_tiff_pyramid_masks_follow_their_stored_levels(tmp_path, orientation):
     tags = [(274, 'H', 1, orientation, False)]
     with tifffile.TiffWriter(source) as writer:
         writer.write(base, photometric='rgb', subifds=3, metadata=None, extratags=tags)
-        writer.write(reduced_mask, photometric=4, subfiletype=5, metadata=None, extratags=tags)
+        writer.write(reduced_mask, photometric=4, subfiletype=5, metadata=None, extratags=tags,
+                     compression=8 if orientation == 6 else None)
         writer.write(reduced, photometric='rgb', subfiletype=1, metadata=None, extratags=tags)
-        writer.write(base_mask, photometric=4, subfiletype=4, metadata=None, extratags=tags)
+        writer.write(base_mask, photometric=4, subfiletype=4, metadata=None, extratags=tags,
+                     compression=32946 if orientation == 6 else None)
     original = source.read_bytes()
     project = tmp_path / 'pyramid.qpx'
     result = run_format_import('project-create', source, project, '--reader', 'tiff')
@@ -1093,8 +1109,8 @@ def test_native_label_import_preserves_packed_tiff_ids(tmp_path, photo):
         stored = stored > 0
         with tifffile.TiffWriter(mask) as writer:
             writer.write(samples[..., 0].copy(), metadata=None)
-            for _ in range(2):
-                writer.write(stored, photometric=4, subfiletype=4, metadata=None)
+            for compression in (8, None):
+                writer.write(stored, photometric=4, subfiletype=4, metadata=None, compression=compression)
     else:
         # A flat palette deliberately displays every label with the same color.
         write_packed_tiff(mask, stored, False, np.zeros((3, 4), dtype='u2') if photo == 3 else None,
