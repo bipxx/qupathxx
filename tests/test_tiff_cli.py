@@ -615,7 +615,7 @@ def test_tiff_rejects_pyramid_subifd_palette_without_color_map(tmp_path):
 
 
 def write_packed_tiff(source, pixels, tiled, colormap=None, fill_order=1, compression=1,
-                      orientation=1, gray_photo=None, bits=None):
+                      orientation=1, gray_photo=None, bits=None, subfile_type=None):
     height, width = pixels.shape
     bilevel = colormap is None and gray_photo is None
     bits = bits if bits is not None else (1 if bilevel else 4)
@@ -651,6 +651,8 @@ def write_packed_tiff(source, pixels, tiled, colormap=None, fill_order=1, compre
     }
     if colormap is not None:
         tags[320] = (3, colormap.ravel().tolist())
+    if subfile_type is not None:
+        tags[254] = (4, [subfile_type])
     tags.update({322: (4, [16]), 323: (4, [16])} if tiled else {278: (4, [3])})
     base = 8 + 2 + 12 * len(tags) + 4
     position = base + sum(len(values) * (2 if kind == 3 else 4)
@@ -867,6 +869,57 @@ def test_two_bit_tiff_preserves_codes_and_display(tmp_path, photo, tiled, compre
         result = run('--raw-project', project, 1, replay)
         assert result.returncode == 0, result.stderr
         assert replay.read_bytes() == raw.read_bytes()
+
+
+@pytest.mark.parametrize('packbits', [False, True])
+def test_tiff_transparency_mask_page_preserves_exact_codes(tmp_path, packbits):
+    source = tmp_path / 'mask.tif'
+    pixels = np.arange(19 * 21, dtype='u2').reshape(19, 21)
+    mask = ((pixels % 7) > 3).astype('u1')
+    if packbits:
+        write_packed_tiff(source, mask, True, compression=32773, orientation=6,
+                          gray_photo=4, bits=1, subfile_type=4)
+        expected, series = np.rot90(mask, -1), 0
+    else:
+        with tifffile.TiffWriter(source) as writer:
+            writer.write(pixels, metadata=None)
+            writer.write(mask.astype(bool), photometric=4, subfiletype=4, metadata=None)
+        expected, series = mask, 1
+        main = tmp_path / 'main.npy'
+        result = run('--raw', source, main, '--series', 0)
+        assert result.returncode == 0, result.stderr
+        np.testing.assert_array_equal(np.load(main)[..., 0], pixels)
+    with tifffile.TiffFile(source) as tiff:
+        page = tiff.pages[series]
+        assert (page.photometric, page.subfiletype, page.bitspersample) == (4, 4, 1)
+
+    raw = tmp_path / 'mask.npy'
+    result = run('--raw', source, raw, '--series', series)
+    assert result.returncode == 0, result.stderr
+    values = np.load(raw)
+    assert values.dtype == np.uint8
+    np.testing.assert_array_equal(values[..., 0], expected)
+    project = tmp_path / 'mask.qpx'
+    result = run_format_import('project-create', source, project, '--reader', 'tiff', '--series', series)
+    assert result.returncode == 0, result.stderr
+    replay = tmp_path / 'replay.npy'
+    result = run('--raw-project', project, 1, replay)
+    assert result.returncode == 0 and replay.read_bytes() == raw.read_bytes(), result.stderr
+    display = tmp_path / 'mask.pam'
+    h, w = expected.shape
+    result = run('--project-region', project, 1, 0, 0, 0, w, h, display)
+    assert result.returncode == 0, result.stderr
+    rgba = np.full((h, w, 4), 255, dtype='u1')
+    rgba[..., :3] = (255 * expected)[..., None]
+    assert display.read_bytes().split(b'ENDHDR\n', 1)[1] == rgba.tobytes()
+
+
+def test_tiff_transparency_mask_requires_mask_subfile_flag(tmp_path):
+    source, raw = tmp_path / 'unmarked.tif', tmp_path / 'never.npy'
+    write_packed_tiff(source, np.ones((3, 5), dtype='u1'), False, gray_photo=4, bits=1)
+    result = run('--raw', source, raw)
+    assert result.returncode == 2 and 'transparency mask requires a marked one-bit mask' in result.stderr
+    assert not raw.exists()
 
 
 @pytest.mark.parametrize(('photo', 'diagnostic'), [(0, 'most-significant-bit FillOrder'),

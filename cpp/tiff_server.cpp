@@ -57,6 +57,7 @@ struct Ifd {
     std::uint32_t width=0,height=0,block_width=0,block_height=0;
     std::uint16_t bits=0,format=SAMPLEFORMAT_UINT,samples=1,planar=PLANARCONFIG_CONTIG,photo=PHOTOMETRIC_MINISBLACK,orientation=ORIENTATION_TOPLEFT,compression=COMPRESSION_NONE;
     std::uint16_t fill_order=FILLORDER_MSB2LSB;
+    std::uint32_t subfile_type=0;
     bool tiled=false,alpha=false,associated_alpha=false;
     std::vector<std::uint64_t> sub;
     std::vector<Ifd> levels;
@@ -64,7 +65,8 @@ struct Ifd {
     bool packed_gray() const {
         return (bits==1 || bits==2 || bits==4) && (photo==PHOTOMETRIC_MINISBLACK || photo==PHOTOMETRIC_MINISWHITE);
     }
-    bool packed_samples() const {return packed_gray() || packed_palette();}
+    bool packed_mask() const {return photo==PHOTOMETRIC_MASK && bits==1;}
+    bool packed_samples() const {return packed_gray() || packed_palette() || packed_mask();}
     SampleType type() const {
         if(packed_samples() && format==SAMPLEFORMAT_UINT) return SampleType::UInt8;
         if(format==SAMPLEFORMAT_IEEEFP) {if(bits==32) return SampleType::Float32;if(bits==64) return SampleType::Float64;}
@@ -80,8 +82,8 @@ struct Ifd {
           (planar!=PLANARCONFIG_CONTIG && planar!=PLANARCONFIG_SEPARATE) ||
           orientation<ORIENTATION_TOPLEFT || orientation>ORIENTATION_LEFTBOT ||
           (photo!=PHOTOMETRIC_MINISBLACK && photo!=PHOTOMETRIC_MINISWHITE &&
-           photo!=PHOTOMETRIC_RGB && photo!=PHOTOMETRIC_PALETTE))
-            throw std::invalid_argument("TIFF requires supported grayscale, RGB or palette samples and a valid orientation");
+           photo!=PHOTOMETRIC_RGB && photo!=PHOTOMETRIC_PALETTE && photo!=PHOTOMETRIC_MASK))
+            throw std::invalid_argument("TIFF requires a supported photometric interpretation and orientation");
         if(photo==PHOTOMETRIC_RGB && samples<3) throw std::invalid_argument("invalid TIFF RGB sample count");
         const bool lossless= compression==COMPRESSION_NONE || compression==COMPRESSION_LZW ||
             compression==COMPRESSION_PACKBITS || compression==COMPRESSION_ADOBE_DEFLATE ||
@@ -95,6 +97,10 @@ struct Ifd {
             throw std::invalid_argument("Packed grayscale TIFF requires one unsigned sample and a valid FillOrder");
         if(packed_gray() && bits>1 && (fill_order!=FILLORDER_MSB2LSB || !lossless))
             throw std::invalid_argument("TIFF 2- and 4-bit grayscale require lossless compression and most-significant-bit FillOrder");
+        if(photo==PHOTOMETRIC_MASK &&
+           (!packed_mask() || samples!=1 || !(subfile_type&FILETYPE_MASK) || fill_order!=FILLORDER_MSB2LSB ||
+            (compression!=COMPRESSION_NONE && compression!=COMPRESSION_PACKBITS)))
+            throw std::invalid_argument("TIFF transparency mask requires a marked one-bit mask with MSB fill order and no compression or PackBits");
     }
 };
 struct RasterAxes {
@@ -477,6 +483,7 @@ class TiffData final {
         Ifd d;d.file=active_file_;d.offset=TIFFCurrentDirOffset(handle_);if(!TIFFGetField(handle_,TIFFTAG_IMAGEWIDTH,&d.width) || !TIFFGetField(handle_,TIFFTAG_IMAGELENGTH,&d.height)) failed("TIFF directory has no dimensions");
         TIFFGetFieldDefaulted(handle_,TIFFTAG_BITSPERSAMPLE,&d.bits);TIFFGetFieldDefaulted(handle_,TIFFTAG_SAMPLEFORMAT,&d.format);TIFFGetFieldDefaulted(handle_,TIFFTAG_SAMPLESPERPIXEL,&d.samples);TIFFGetFieldDefaulted(handle_,TIFFTAG_PLANARCONFIG,&d.planar);TIFFGetFieldDefaulted(handle_,TIFFTAG_PHOTOMETRIC,&d.photo);TIFFGetFieldDefaulted(handle_,TIFFTAG_ORIENTATION,&d.orientation);
         TIFFGetFieldDefaulted(handle_,TIFFTAG_COMPRESSION,&d.compression);
+        if(d.photo==PHOTOMETRIC_MASK) TIFFGetFieldDefaulted(handle_,TIFFTAG_SUBFILETYPE,&d.subfile_type);
         if(d.packed_samples()) TIFFGetFieldDefaulted(handle_,TIFFTAG_FILLORDER,&d.fill_order);
         std::uint32_t depth=1;TIFFGetFieldDefaulted(handle_,TIFFTAG_IMAGEDEPTH,&depth);if(depth!=1) throw std::invalid_argument("volumetric TIFF IFDs are unsupported; use OME plane IFDs");
         d.tiled=TIFFIsTiled(handle_)!=0;if(d.tiled) {TIFFGetField(handle_,TIFFTAG_TILEWIDTH,&d.block_width);TIFFGetField(handle_,TIFFTAG_TILELENGTH,&d.block_height);TIFFGetFieldDefaulted(handle_,TIFFTAG_TILEDEPTH,&depth);if(depth!=1) throw std::invalid_argument("volumetric TIFF tiles are unsupported");}
@@ -572,6 +579,8 @@ class TiffData final {
         for(auto index:selected) {auto& root=roots_[index];root.validate();
             if(root.orientation!=orientation)
                 throw std::invalid_argument("OME-TIFF plane orientations differ");
+            if(root.packed_mask() && raw_->dimension_order!="XYC")
+                throw std::invalid_argument("TIFF transparency masks are supported as plain TIFF pages");
             if(ome_bit_ && (!root.packed_gray() || root.bits!=1))
                 throw std::invalid_argument("OME bit pixels require one-bit grayscale TIFF storage");
             if(!ome_bit_ && raw_->dimension_order!="XYC" && root.packed_gray())
@@ -682,7 +691,7 @@ class TiffData final {
     }
     std::pair<double,double> display_range() const {
         const auto& root=roots_[mapping_.front().ifd];
-        if(root.packed_gray()) return {0.,double((1u<<root.bits)-1)};
+        if(root.packed_gray() || root.packed_mask()) return {0.,double((1u<<root.bits)-1)};
         return range(raw_->sample_type);
     }
     struct OpenInput {};

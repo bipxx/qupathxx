@@ -8,6 +8,25 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - read explicit TIFF transparency-mask pages
+
+TIFF 6.0 recommends FillOrder=2 only for bilevel input, so existing
+2- and 4-bit admission stays unchanged. A standard two-page TIFF authored
+with tifffile failed when the mask page was selected. The shared TIFF reader
+now reads marked one-bit pages with MSB fill order and either no compression
+or PackBits. Selection leaves the main image independent. Raw output
+preserves exact UInt8 0/1 and the standalone preview displays black and white.
+
+All 112 TIFF CLI checks passed after one cached native build, including
+unaligned rows, rotated PackBits tiles, exact project replay and refusal
+without the mask subfile flag. The fixture writer lacked optional imagecodecs,
+so the existing independent PackBits fixture encoder supplied those bytes.
+[Prior refusal](../build/tmpuw7t2ivd/baseline.log) ·
+[Native CLI checks](../build/tmpuw7t2ivd/tiff-cli.log)
+
+The change is ready for the next selected build. Mask-to-parent compositing
+and separate label-import selection require their own workflow and evidence.
+
 ## Verified locally - identify malformed QuPath assisted exchange entries
 
 Copies of the pinned two-image exchange reproduced entryless calibration

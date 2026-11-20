@@ -329,6 +329,12 @@ named. Raw/display/recipe availability must be recorded separately.
 | I25 | CellH5, published HDF5 image schemas | Unreviewed per schema; reuse admitted native HDF5 where compatible | HDF5 is a container. Select datasets, typed axes/units and exact allowed filters; no arbitrary external filter loading |
 | I26 | Micro-Manager / HCS / TIFF image collections | Reuse OME exports first; each published open collection profile Candidate after review | Collection membership, positions, plate/well/field/series, acquisition metadata and view model; large sets need the source contract first |
 
+Plain TIFF also supports explicit transparency-mask pages. Select the page
+with `--series` for raw export or project creation. The page must declare a
+one-bit mask subfile, MSB fill order, and either no compression or PackBits.
+Raw output preserves UInt8 0/1, and the mask page has its own black-and-white
+preview. This profile was verified locally after Windows candidate 10.
+
 ### Whole-slide and vendor-format coverage
 
 The current [OpenSlide upstream index](https://openslide.org/formats/) names
