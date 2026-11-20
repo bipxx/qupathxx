@@ -57,6 +57,23 @@ Pass `zarr.json` as the primary key and select the physical table directory.
 The same matrix and axis options apply. The old `.zattrs` route remains
 available. Building without the archive keeps the Zarr 2-only product.
 
+### Offline source handoff
+
+To build and install a provider with its corresponding sources, also set
+`QUPATHXX_ANNDATA_ZARR_ZLIB_ARCHIVE` and `QUPATHXX_ANNDATA_ZARR_BLOSC_ARCHIVE`
+to the pinned zlib 1.3.2 and C-Blosc 1.21.6 archives, and supply the matching
+`QUPATHXX_READER_PLUGIN_KIT_PREFIX` alongside the FormatPluginKit. This
+mode builds the codecs from local archives. The install includes the provider,
+manifest, license notices, codec archives, build recipes and required headers.
+
+The installed source tree supplies the codec and kit paths for a fresh build
+with the same Windows x64 MSVC profile. The host is a separate product.
+
+```text
+cmake -S "<install>/source/plugins/anndata_zarr" -B ann-build -G "Visual Studio 17 2022" -A x64 -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+cmake --build ann-build --config Release --target qpx_anndata_zarr_plugin
+```
+
 The Zarr 3 profile reads regular chunks with default chunk keys, a numeric
 bytes or VLenUTF8 serializer, and optional Zstandard. Indexed shards use a
 bytes index, with optional CRC32C, at either end. The reader holds one lease

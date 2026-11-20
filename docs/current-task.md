@@ -294,6 +294,24 @@ uniqueness. The cached Python-disabled CLI SHA-256 is
 [Prior incorrect link](../build/geo-shapes-producer/legacy-single-region-baseline-02/wrong-link.log) ·
 [Corrected refusal](../build/geo-shapes-producer/legacy-alias-named-replay/legacy-sibling-alias.log)
 
+## Verified locally - rebuild the AnnData Zarr 3 provider from its installed sources
+
+The previous 1.4.0 install lacked the provider and codec sources. The offline
+source build installs the DLL and manifest with the pinned zlib, C-Blosc and
+Zstandard archives, license notices, ABI headers and build recipes. The source
+tree rebuilt from a path with spaces with SDK lookup and FetchContent downloads
+disabled. A bad zlib archive refused during configure. The installed and
+rebuilt DLLs each passed 18 linked-project checks on the retained Python-disabled
+CLI. The rebuilt DLL also passed all 12 Zarr 2/3 regression commands.
+
+The 44 archive members were checked against their digests. The rebuilt DLL has
+its own manifest and binary identity. The local Windows x64 ZIP is 6,709,469 bytes
+with SHA-256 `21d7a2a76c520dcc93d98af06f0b4049ad8552b7514442852c0afe8ec98f67a6`.
+Use a compatible native host with the matrix observation-link extension.
+
+[Local plugin ZIP](../build/geo-shapes-producer/qupathxx-anndata-zarr-1.4.0-windows-x64-local.zip) ·
+[Source and binary receipt](../build/geo-shapes-producer/ann-source-handoff-receipt.json)
+
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 
 Stack writer 1.3.0 copies an aligned level-zero crop across selected stored

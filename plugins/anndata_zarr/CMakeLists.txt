@@ -1,7 +1,17 @@
 cmake_minimum_required(VERSION 3.24)
 project(qupathxx_anndata_zarr_plugin VERSION 1.2.0 LANGUAGES CXX)
 
+get_filename_component(qpx_packet_source "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+if(EXISTS "${qpx_packet_source}/third_party/c-blosc-1.21.6.tar.gz")
+  set(QUPATHXX_FORMAT_PLUGIN_KIT_PREFIX "${qpx_packet_source}/format-plugin-kit" CACHE PATH "Matching FormatPluginKit")
+  set(QUPATHXX_READER_PLUGIN_KIT_PREFIX "${qpx_packet_source}/reader-plugin-kit" CACHE PATH "Matching ReaderPluginKit for C-Blosc")
+  set(QUPATHXX_ANNDATA_ZARR_ZSTD_ARCHIVE "${qpx_packet_source}/third_party/zstd-1.5.7.tar.gz" CACHE FILEPATH "Pinned Zstandard archive")
+  set(QUPATHXX_ANNDATA_ZARR_ZLIB_ARCHIVE "${qpx_packet_source}/third_party/zlib-1.3.2.tar.gz" CACHE FILEPATH "Pinned zlib archive")
+  set(QUPATHXX_ANNDATA_ZARR_BLOSC_ARCHIVE "${qpx_packet_source}/third_party/c-blosc-1.21.6.tar.gz" CACHE FILEPATH "Pinned C-Blosc archive")
+endif()
 set(QUPATHXX_ANNDATA_ZARR_ZSTD_ARCHIVE "" CACHE FILEPATH "Pinned Zstandard archive; enables the AnnData Zarr 3 profile")
+set(QUPATHXX_ANNDATA_ZARR_ZLIB_ARCHIVE "" CACHE FILEPATH "Pinned zlib archive for an offline source build")
+set(QUPATHXX_ANNDATA_ZARR_BLOSC_ARCHIVE "" CACHE FILEPATH "Pinned C-Blosc archive for an offline source build")
 
 set(qpx_provider_target qpx_anndata_zarr_plugin)
 set(qpx_provider_source anndata_zarr.cpp)
@@ -18,7 +28,12 @@ endif()
 set(qpx_provider_abi 4)
 set(qpx_provider_manifest_name anndata-zarr-format-plugins.json)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../format-common/plugin_build.cmake")
+target_compile_definitions(${qpx_provider_target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+set(qpx_blosc_inputs "${CMAKE_CURRENT_SOURCE_DIR}/../blosc-bytes")
 
+if(QUPATHXX_ANNDATA_ZARR_ZLIB_ARCHIVE OR QUPATHXX_ANNDATA_ZARR_BLOSC_ARCHIVE)
+  include("${CMAKE_CURRENT_SOURCE_DIR}/LocalCodecSources.cmake")
+else()
 # Read the exact retained SDK only to locate its admitted prefixed zlib archive.
 # No application core object, Python, Java or arbitrary installed codec is linked.
 find_package(qupathxx 0.1.0 CONFIG REQUIRED COMPONENTS core)
@@ -50,14 +65,12 @@ if(NOT qpx_anndata_zconf MATCHES "#define Z_PREFIX 1")
   message(FATAL_ERROR "The selected static zlib requires matching prefixed headers")
 endif()
 target_include_directories(qpx_anndata_zarr_plugin PRIVATE "${QUPATHXX_ANNDATA_ZARR_ZLIB_INCLUDE}")
-target_compile_definitions(qpx_anndata_zarr_plugin PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(qpx_anndata_zarr_plugin PRIVATE "${qpx_anndata_zlib}")
 
 # Reuse the exact admitted C-Blosc/LZ4 static product from the optional byte
 # provider. AnnData's store reader must decode already-observed bytes in memory.
 set(QUPATHXX_ANNDATA_ZARR_BLOSC_LIBRARY "" CACHE FILEPATH "Verified qpx_blosc.lib from the Blosc byte provider")
 set(QUPATHXX_ANNDATA_ZARR_BLOSC_INCLUDE "" CACHE PATH "Matching C-Blosc 1.21.6 header directory")
-set(qpx_blosc_inputs "${CMAKE_CURRENT_SOURCE_DIR}/../blosc-bytes")
 file(READ "${qpx_blosc_inputs}/source-lock.json" qpx_blosc_lock)
 foreach(header IN ITEMS blosc.h blosc-export.h)
   string(JSON expected GET "${qpx_blosc_lock}" members "blosc/${header}")
@@ -72,6 +85,8 @@ if(NOT qpx_blosc_sha STREQUAL "804c02c3b167de146c3c18b7caa3511b237f23fafbbef8fb1
 endif()
 target_include_directories(qpx_anndata_zarr_plugin PRIVATE "${QUPATHXX_ANNDATA_ZARR_BLOSC_INCLUDE}")
 target_link_libraries(qpx_anndata_zarr_plugin PRIVATE "${QUPATHXX_ANNDATA_ZARR_BLOSC_LIBRARY}")
+set(qpx_anndata_zlib_license "${qpx_anndata_sdk}/share/qupathxx/licenses/tiff-zlib/LICENSE")
+endif()
 if(QUPATHXX_ANNDATA_ZARR_ZSTD_ARCHIVE)
   enable_language(C)
   set(QUPATHXX_NGFF05_ZSTD_ARCHIVE "${QUPATHXX_ANNDATA_ZARR_ZSTD_ARCHIVE}")
@@ -81,6 +96,6 @@ if(QUPATHXX_ANNDATA_ZARR_ZSTD_ARCHIVE)
 endif()
 install(FILES "${qpx_blosc_inputs}/source-lock.json" "${qpx_blosc_inputs}/THIRD_PARTY_NOTICES.txt"
   DESTINATION licenses/blosc)
-install(FILES "${qpx_anndata_sdk}/share/qupathxx/licenses/tiff-zlib/LICENSE" DESTINATION licenses/zlib)
+install(FILES "${qpx_anndata_zlib_license}" DESTINATION licenses/zlib)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.txt"
               "${CMAKE_CURRENT_SOURCE_DIR}/source-lock.json" DESTINATION .)

@@ -115,6 +115,12 @@
     "contract": "anndata-zarr-typed/2",
     "container": "Physical Zarr 3 table group; primary zarr.json; no inline consolidated metadata",
     "observation_links": "Optional ABI4 extension version 1 for SpatialData table 0.2 categorical regions and exact int64 or uint64 instances",
+    "offline_source_build": {
+      "recipe": "plugins/anndata_zarr/LocalCodecSources.cmake",
+      "zlib_recipe": "cmake/PinnedZlib.cmake",
+      "blosc_source_lock": "plugins/blosc-bytes/source-lock.json",
+      "bundled_codec_sources": "Intact versioned upstream archives with original licenses. No retained SDK or static libraries required."
+    },
     "codecs": "Regular numeric bytes or VLenUTF8; optional Zstandard; optional indexed shards with bounded bytes/CRC32C index",
     "zstd": {
       "version": "1.5.7",

@@ -13,6 +13,11 @@ matching sources and build configuration available with any distribution.
 The decoder target installs the Zstandard license under licenses/zstd.
 No system or external codec fallback is used.
 
+The optional offline source handoff compiles the same pinned codec sources
+with the supplied build recipes. It includes the intact original archives
+and their component licenses, plus the required first-party headers and
+build scripts. The DLL manifest identifies the particular binary build.
+
 Nonexecuted, unmodified schema/reference context, retained separately:
 
 1. AnnData0.12.7, scverse and Theis Lab contributors, BSD-3-Clause.
