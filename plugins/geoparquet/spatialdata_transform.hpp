@@ -53,7 +53,16 @@ inline std::array<double,6> pixel_transform(const json::Tree& tree,const json::N
         valid(input_x==output_x,"SpatialData identity requires matching axis order");
         return {1,0,0,0,1,0};
     }
-    valid(type=="affine","SpatialData requires a direct identity or affine");
+    if(type=="scale" || type=="translation") {
+        tree.keys(*selected,{"type","input","output",type});
+        valid(input_x==output_x,"SpatialData scale or translation requires matching axis order");
+        const auto& vector=tree.array(tree.get(*selected,type));
+        valid(vector.size()==2,"SpatialData scale or translation requires two coefficients");
+        const auto x=json::real(tree.nodes[vector[input_x]]), y=json::real(tree.nodes[vector[1-input_x]]);
+        if(type=="scale")return {x,0,0,0,y,0};
+        return {1,0,x,0,1,y};
+    }
+    valid(type=="affine","SpatialData requires a direct identity, scale, translation or affine");
     tree.keys(*selected,{"type","input","output","affine"});
     const auto& rows=tree.array(tree.get(*selected,"affine"));
     valid(rows.size()==2,"SpatialData affine must contain two rows");

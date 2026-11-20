@@ -68,11 +68,18 @@ GeoPandas and Shapely are development fixture producers.
 The separate `org.qupathxx.spatialdata-shapes` provider imports one selected
 SpatialData Zarr 3 shapes element with WKB Polygon or MultiPolygon rows.
 Supply the element's sibling `shapes.parquet` and `zarr.json`, its geometry
-and materialized ID columns, and the named output coordinate system that
-corresponds to the target image's level-zero pixels. The adapter uses the
-selected direct two-axis identity or affine and interprets rows and columns by
-their declared `x` and `y` axes. Native import checks the mapped geometry
-against the saved image. [SpatialData Shapes 0.3 producer](https://github.com/scverse/spatialdata/blob/v0.8.0/src/spatialdata/_io/io_shapes.py)
+column, and a named output coordinate system. Version 1.1 uses the declared
+pandas RangeIndex when `id` is omitted. It checks signed 64-bit bounds, a
+nonzero step and exact agreement with the Parquet row count. Supply `id` to
+select a materialized ID column. [Apache Arrow index metadata](https://arrow.apache.org/docs/python/pandas.html#handling-pandas-indexes)
+
+The adapter uses a direct two-axis identity, scale, translation or affine and
+interprets its values by the declared `x` and `y` axes. If the selected system
+already represents level-zero image pixels, omit `image_to_coordinate_system`.
+Otherwise provide the saved image's explicit pixel-to-system affine in
+row-major order `[a,b,tx,c,d,ty]` in the plugin options. The reader applies
+the inverse image affine to the mapped shapes and the native importer checks
+their bounds on the saved image. [SpatialData Shapes 0.3 producer](https://github.com/scverse/spatialdata/blob/v0.8.0/src/spatialdata/_io/io_shapes.py)
 
 ```powershell
 qupathxx_format_import --format-plugins ABS_MANIFEST annotations-import org.qupathxx.spatialdata-shapes study.qpx 1 study.zarr/shapes/regions/shapes.parquet new.qpx --plugin-options-json '{"geometry":"geometry","id":"region_id","coordinate_system":"image"}' --plugin-metadata-json study.zarr/shapes/regions/zarr.json
@@ -80,10 +87,10 @@ qupathxx_format_import --format-plugins ABS_MANIFEST annotations-import org.qupa
 
 The CLI guards both files through project publication. The receipt stores the
 exact Parquet and metadata digests and the selected transform document. Imported
-objects retain their exact source IDs and metadata digest. Select Z and time
-explicitly for target images with multiple planes. This profile covers a known
-pixel coordinate system. Raster registration, implicit row indices, dataset
-discovery and linked tables require their own contracts.
+objects retain their exact source IDs and metadata digest. The receipt also
+records the supplied image affine. Select Z and time explicitly for target
+images with multiple planes. Automatic raster binding, dataset discovery and
+linked tables require their own contracts.
 
 Enable `-DQUPATHXX_READ_SPATIALDATA_SHAPES=ON` with the shared offline Parquet
 build inputs above, then build `qpx_spatialdata_shapes_plugin`. The standalone

@@ -15,11 +15,12 @@ from check_imagej_roi import qro
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 from shapely.affinity import affine_transform
 from shapely.geometry import MultiPolygon, Polygon
 from spatialdata import SpatialData
-from spatialdata.models import ShapesModel
-from spatialdata.transformations import Affine, Identity
+from spatialdata.models import Image2DModel, ShapesModel
+from spatialdata.transformations import Affine, Identity, Scale, Translation
 import tifffile
 
 
@@ -142,11 +143,101 @@ def main():
         "--plugin-options-json", json.dumps(projected_options))
     with closing(sqlite3.connect(projected_project.as_uri()+"?mode=ro", uri=True)) as db:
         assert [row[0] for row in db.execute("SELECT geometry FROM objects ORDER BY CAST(id AS INTEGER)")] == expected
+    check_range_and_raster(root, base, geom, run)
     assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
     assert all(sha(path) == digest for path, digest in known.items())
     print(json.dumps({"checks": checks, "producer": version("spatialdata"), "geopandas": version("geopandas"),
                       "module_sha256": providers[PROVIDER]["module_sha256"], "cli_sha256": sha(args.cli),
                       "shape_sha256": known[parquet], "shape_metadata_sha256": known[metadata]}, indent=2))
+
+
+def check_range_and_raster(root, base, geom, run):
+    image_affine = np.array([[2, 0, 4], [0, -4, 40], [0, 0, 1]])
+    raster = Image2DModel.parse(np.zeros((1, 48, 72), np.uint8), dims=("c", "y", "x"),
+                                transformations={"world": Affine(image_affine, ("x", "y"), ("x", "y"))})
+    negative = -(2**63)
+    indices = {"default": pd.RangeIndex(2), "descending": pd.RangeIndex(negative+7, negative+1, -3)}
+    elements = {}
+    for name, index in indices.items():
+        frame = gpd.GeoDataFrame(geometry=geom, index=index)
+        elements[name] = ShapesModel.parse(frame, transformations={
+            "world": Translation([6, 8], axes=("x", "y")),
+            "scaled": Scale([2, 4], axes=("x", "y")),
+        })
+    identity = Polygon([(-0., 2.), (4., 2.), (4., 7.), (-0., 7.)])
+    elements["identity"] = ShapesModel.parse(gpd.GeoDataFrame(geometry=[identity]), transformations={"world": Identity()})
+    store = root / "raster.zarr"
+    SpatialData(shapes=elements, images={"sample": raster}).write(store)
+
+    # Read the actual producer's raster affine and supply its known XY map.
+    record = json.loads((store / "images/sample/zarr.json").read_bytes())
+    transform, = record["attributes"]["ome"]["multiscales"][0]["coordinateTransformations"]
+    source_axes = [axis["name"] for axis in transform["input"]["axes"]]
+    target_axes = [axis["name"] for axis in transform["output"]["axes"]]
+    matrix = transform["affine"]
+    registered = [matrix[target_axes.index(axis)][col]
+                  for axis in ("x", "y") for col in (source_axes.index("x"), source_axes.index("y"), -1)]
+    assert registered == [2, 0, 4, 0, -4, 40]
+    expected = [qro_polygon(affine_transform(part, [.5, 0, 0, -.25, 1, 8])) for part in geom]
+
+    def command(folder, output, system="world", image=registered):
+        options = {"geometry": "geometry", "coordinate_system": system, "image_to_coordinate_system": image}
+        return ("annotations-import", PROVIDER, base, 1, folder / "shapes.parquet", output,
+                "--plugin-options-json", json.dumps(options), "--plugin-metadata-json", folder / "zarr.json")
+
+    for name, index in indices.items():
+        folder = store / "shapes" / name
+        source = folder / "shapes.parquet"
+        assert gpd.read_parquet(source).index.tolist() == index.tolist()
+        output = root / f"range-{name}.qpx"
+        result = run(f"range-{name}", *command(folder, output))
+        assert [row["source_id"] for row in result["objects"]] == list(map(str, index.tolist()))
+        assert json.loads(result["receipt"]["options"])["image_to_coordinate_system"] == registered
+        with closing(sqlite3.connect(output.as_uri()+"?mode=ro", uri=True)) as db:
+            assert [row[0] for row in db.execute("SELECT geometry FROM objects ORDER BY CAST(id AS INTEGER)")] == expected
+            assert all(b"pandas-range" in row[0] for row in db.execute("SELECT payload FROM object_properties"))
+
+    identity_output = root / "identity.qpx"
+    run("identity-bits", *command(store / "shapes/identity", identity_output, image=[1, 0, 0, 0, 1, 0]))
+    with closing(sqlite3.connect(identity_output.as_uri()+"?mode=ro", uri=True)) as db:
+        assert db.execute("SELECT geometry FROM objects").fetchone()[0] == qro_polygon(identity)
+
+    grouped = root / "multiple-groups"
+    grouped.mkdir()
+    descending = store / "shapes/descending"
+    shutil.copyfile(descending / "zarr.json", grouped / "zarr.json")
+    pq.write_table(pq.read_table(descending / "shapes.parquet"), grouped / "shapes.parquet", row_group_size=1)
+    grouped_result = run("range-multiple-groups", *command(grouped, root / "grouped.qpx"))
+    assert [row["source_id"] for row in grouped_result["objects"]] == list(map(str, indices["descending"].tolist()))
+
+    folder = store / "shapes/default"
+    scale_out = root / "shape-scale.qpx"
+    run("shape-scale", *command(folder, scale_out, "scaled", [2, 0, -16, 0, 4, -32]))
+    with closing(sqlite3.connect(scale_out.as_uri()+"?mode=ro", uri=True)) as db:
+        scaled = [qro_polygon(affine_transform(part, [1, 0, 0, 1, 8, 8])) for part in geom]
+        assert [row[0] for row in db.execute("SELECT geometry FROM objects ORDER BY CAST(id AS INTEGER)")] == scaled
+
+    refused = root / "range-refused.qpx"
+    run("singular-image-affine", *command(folder, refused, image=[1, 0, 0, 1, 0, 0]), refusal="must be invertible")
+    invalid = root / "invalid-index"
+    invalid.mkdir()
+    shutil.copyfile(folder / "zarr.json", invalid / "zarr.json")
+    table = pq.read_table(folder / "shapes.parquet")
+    footer = dict(table.schema.metadata)
+    for label, key, value, message in (
+        ("zero-step", "step", 0, "invalid step"),
+        ("wrong-length", "stop", 42, "length differs from the Parquet row count"),
+        ("inexact-integer", "start", 0.5, "signed 64-bit integers"),
+    ):
+        pandas = json.loads(footer[b"pandas"])
+        pandas["index_columns"][0][key] = value
+        pq.write_table(table.replace_schema_metadata({**footer, b"pandas": json.dumps(pandas).encode("ascii")}),
+                       invalid / "shapes.parquet")
+        run(label, *command(invalid, refused), refusal=message)
+    pq.write_table(table.replace_schema_metadata({k: v for k, v in footer.items() if k != b"pandas"}),
+                   invalid / "shapes.parquet")
+    run("missing-range", *command(invalid, refused), refusal="Missing or oversized SpatialData pandas index metadata")
+    assert not refused.exists()
 
 
 if __name__ == "__main__":

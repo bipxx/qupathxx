@@ -33,9 +33,9 @@ struct Options {
     bool registered() const {return !crs.empty() || spatialdata_provider;}
 };
 
-void validate_affine(const std::array<double,6>& affine) {
+std::array<double,4> inverse_linear(const std::array<double,6>& affine) {
     try {
-        qpx::detail::affine_inverse_linear(affine);
+        return qpx::detail::affine_inverse_linear(affine);
     } catch (const std::invalid_argument&) {
         fail(spatialdata_provider?"SpatialData affine must be invertible and well-conditioned":
              "GeoParquet affine must be invertible and well-conditioned", QPX_READER_INVALID_REQUEST);
@@ -52,7 +52,8 @@ std::string_view epsg_code(std::string_view code) {
 Options options(const json::Tree& tree, qpx_reader_cancel_v1 cancel) {
     const auto& root = tree.root();
     if constexpr(spatialdata_provider)
-        tree.keys(root,{"coordinate_system","geometry","id","name","class","companion_metadata","companion_sha256","companion_name"});
+        tree.keys(root,{"coordinate_system","geometry","id","name","class","companion_metadata","companion_sha256","companion_name",
+                        "image_to_coordinate_system"});
     else tree.keys(root, {"coordinate_space", "geometry", "id", "name", "class", "source_crs", "source_to_pixels"});
 
     auto name = [&](std::string_view key, bool required) -> std::string_view {
@@ -65,7 +66,7 @@ Options options(const json::Tree& tree, qpx_reader_cancel_v1 cancel) {
         utf8(value, cancel);
         return value;
     };
-    Options out{name("geometry", true), name("id", true), name("name", false), name("class", false), {}, {}, {}, {}};
+    Options out{name("geometry", true), name("id", !spatialdata_provider), name("name", false), name("class", false), {}, {}, {}, {}};
     const std::array selected{out.geometry, out.id, out.name, out.classification};
     for (auto at = selected.begin(); at != selected.end(); ++at)
         require(at->empty() || std::find(selected.begin(), at, *at) == at, "GeoParquet columns must be distinct");
@@ -76,6 +77,22 @@ Options options(const json::Tree& tree, qpx_reader_cancel_v1 cancel) {
     require(out.metadata_sha256.size()==64 && out.metadata_sha256.find_first_not_of("0123456789abcdef")==std::string_view::npos,
             "Invalid SpatialData metadata SHA-256");
     out.affine=qpx_spatialdata::pixel_transform(tree,tree.get(root,"companion_metadata"),out.coordinate_system);
+    if(const auto* transform=tree.find(root,"image_to_coordinate_system")) {
+        const auto& values=tree.array(*transform);
+        require(values.size()==6,"SpatialData image affine requires six row-major coefficients");
+        std::array<double,6> image{};
+        for(std::size_t i=0;i<image.size();++i)image[i]=json::real(tree.nodes[values[i]]);
+        const auto i=inverse_linear(image);
+        const std::array<double,6> linear{i[0],i[1],0,i[2],i[3],0};
+        try {
+            const auto x=qpx::detail::affine_map_xy(linear,out.affine[0],out.affine[3]);
+            const auto y=qpx::detail::affine_map_xy(linear,out.affine[1],out.affine[4]);
+            const auto t=qpx::detail::affine_map_xy(linear,out.affine[2]-image[2],out.affine[5]-image[5]);
+            out.affine={x[0],y[0],t[0],x[1],y[1],t[1]};
+        } catch(const std::invalid_argument&) {
+            fail("SpatialData image registration composition overflow",QPX_READER_INVALID_REQUEST);
+        }
+    }
 #else
     const auto space = json::string(tree.get(root, "coordinate_space"));
     require(space == "image-pixels" || space == "projected-xy",
@@ -95,7 +112,7 @@ Options options(const json::Tree& tree, qpx_reader_cancel_v1 cancel) {
     for (std::size_t i = 0; i < coefficients.size(); ++i)
         out.affine[i] = json::real(tree.nodes[coefficients[i]]);
 #endif
-    validate_affine(out.affine);
+    (void)inverse_linear(out.affine);
     return out;
 }
 
@@ -107,19 +124,54 @@ struct GeometryMetadata {
     std::array<double, 4> bbox{};
 };
 
-std::string_view geo_entry(const File& file) {
+std::string_view metadata_entry(const File& file,std::string_view key) {
     const auto& kv = file.key_value_metadata();
-    std::string_view geo;
+    std::string_view value;
     if (kv) {
         for (int64_t i = 0; i < kv->size(); ++i) {
-            if (kv->key(i) != "geo")
+            if (kv->key(i) != key)
                 continue;
-            valid(geo.empty() && !kv->value(i).empty(), "GeoParquet must contain one nonempty geo metadata entry");
-            geo = kv->value(i);
+            valid(value.empty() && !kv->value(i).empty(), "Parquet metadata entry must be unique and nonempty");
+            value = kv->value(i);
         }
     }
-    valid(!geo.empty() && geo.size() <= 65536, "Missing or oversized GeoParquet geo metadata");
-    return geo;
+    valid(!value.empty() && value.size()<=65536,key=="geo"?"Missing or oversized GeoParquet geo metadata":
+          "Missing or oversized SpatialData pandas index metadata");
+    return value;
+}
+
+std::int64_t signed_index(const json::Node& node) {
+    valid(node.kind==json::Kind::Number,"SpatialData RangeIndex requires integer bounds and step");
+    std::int64_t result=0;
+    const auto end=node.raw.data()+node.raw.size();
+    const auto parsed=std::from_chars(node.raw.data(),end,result);
+    valid(parsed.ec==std::errc{} && parsed.ptr==end,"SpatialData RangeIndex requires signed 64-bit integers");
+    return result;
+}
+
+struct RangeIndex {
+    std::int64_t next,step;
+    std::uint64_t remaining;
+};
+
+RangeIndex range_index(const File& file,std::pmr::memory_resource* memory,qpx_reader_cancel_v1 cancel) {
+    const json::Tree tree(metadata_entry(file,"pandas"),memory,cancel,128,8192,16);
+    const auto& columns=tree.array(tree.get(tree.root(),"index_columns"));
+    valid(columns.size()==1 && tree.nodes[columns.front()].kind==json::Kind::Object,
+          "SpatialData requires a physical ID column or one pandas RangeIndex");
+    const auto& range=tree.nodes[columns.front()];
+    tree.keys(range,{"kind","name","start","stop","step"});
+    valid(json::string(tree.get(range,"kind"))=="range","SpatialData requires pandas RangeIndex metadata");
+    const auto start=signed_index(tree.get(range,"start"));
+    const auto stop=signed_index(tree.get(range,"stop"));
+    const auto step=signed_index(tree.get(range,"step"));
+    valid((step>0 && start<stop) || (step<0 && start>stop),"SpatialData RangeIndex is empty or has an invalid step");
+    // Unsigned differences represent distances across the full signed domain.
+    const auto span=step>0?std::uint64_t(stop)-std::uint64_t(start):std::uint64_t(start)-std::uint64_t(stop);
+    const auto stride=step>0?std::uint64_t(step):0-std::uint64_t(step);
+    const auto count=1+(span-1)/stride;
+    valid(count==file.rows(),"SpatialData RangeIndex length differs from the Parquet row count");
+    return {start,step,count};
 }
 
 void check_crs(const json::Tree& tree, const json::Node* crs, std::string_view selected) {
@@ -227,7 +279,7 @@ struct GeometryImport {
               "Geometry type is absent from GeoParquet geometry_types");
         if (metadata.has_bbox)
             bounds.include(node, cancel);
-        if (selection.registered()) {
+        if (selection.registered() && (!spatialdata_provider || selection.affine!=std::array<double,6>{1,0,0,0,1,0})) {
             auto project = [&](Point& source) {
                 const auto xy = qpx::detail::affine_map_xy(selection.affine, source.x, source.y);
                 source = {xy[0], xy[1]};
@@ -249,6 +301,7 @@ struct GeometryImport {
             fact(facts,"spatialdata.version","0.3");
             fact(facts,"spatialdata.coordinate_system",selection.coordinate_system);
             fact(facts,"spatialdata.metadata_sha256",selection.metadata_sha256);
+            if(selection.id.empty())fact(facts,"spatialdata.index_encoding","pandas-range");
         }
         const auto first = handle.rows.size();
         emit(handle, node, "", facts, name, cancel, source_id);
@@ -274,9 +327,11 @@ void decode_wkb(File& source, GeometryImport& output) {
         valid(text_column(*schema.Column(index)), "GeoParquet name and class columns must be UTF-8");
         return index;
     };
-    const int id = column_index(schema, selection.id), name = text_index(selection.name),
+    const int id = selection.id.empty()?-1:column_index(schema, selection.id), name = text_index(selection.name),
               classification = text_index(selection.classification);
-    const auto integer = numeric_id_column(schema, id);
+    const auto integer = id<0?std::nullopt:numeric_id_column(schema, id);
+    std::optional<RangeIndex> range;
+    if(id<0)range=range_index(source,memory,cancel);
     if (integer)
         output.record_id_type(*integer);
     std::pmr::vector<Labels> labels(memory);
@@ -286,7 +341,16 @@ void decode_wkb(File& source, GeometryImport& output) {
         auto add_id = [&](std::size_t row, std::string_view text) {
             labels[row].id = output.id(text);
         };
-        if (integer)
+        if(range) {
+            for(std::size_t row=0;row<std::size_t(group.rows);++row) {
+                if((row&1023)==0)poll(cancel);
+                std::array<char,32> value{};
+                const auto result=std::to_chars(value.data(),value.data()+value.size(),range->next);
+                valid(result.ec==std::errc{} && range->remaining,"SpatialData RangeIndex exceeds the Parquet row count");
+                add_id(row,{value.data(),std::size_t(result.ptr-value.data())});
+                if(--range->remaining)range->next+=range->step;
+            }
+        } else if (integer)
             read_integer_ids(group, *integer, add_id);
         else
             group.strings(id, false, 256, add_id);
@@ -305,6 +369,7 @@ void decode_wkb(File& source, GeometryImport& output) {
             output.append(node, label.id, label.name, label.classification);
         });
     });
+    valid(!range || !range->remaining,"SpatialData RangeIndex differs from the decoded row count");
 }
 
 struct NativeProjection {
@@ -432,7 +497,7 @@ void decode_native(File& source, GeometryImport& output) {
 
 void decode_geometries(Handle& handle, Bytes bytes, const Options& selection, qpx_reader_cancel_v1 cancel) {
     File source(bytes, pool_limit, File::Layout::Nested);
-    const json::Tree tree(geo_entry(source), &handle.arena.memory, cancel, 128, 8192, 16);
+    const json::Tree tree(metadata_entry(source,"geo"), &handle.arena.memory, cancel, 128, 8192, 16);
     const auto metadata = geometry_metadata(tree, selection);
     GeometryImport output(handle, selection, metadata, cancel);
     if (metadata.native_kind)

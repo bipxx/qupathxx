@@ -150,9 +150,25 @@ options string before checking its fields.
 [Producer probe](../build/geo-shapes-producer/probe.log) ·
 [Windows replay](../build/geo-shapes-producer/replay-03.log)
 
-Next, trace the default SpatialData row-index representation and explicit
-image registration for a saved shape element. Keep general NGFF tables and
-full-container discovery open.
+## Verified locally - import SpatialData default indices and registered raster pixels
+
+Adapter 1.1.0 reads exact signed pandas RangeIndex IDs when no physical ID
+column is selected. It accepts direct identity, scale, translation and affine
+shape transforms and composes them with the optional explicit saved-image
+affine. The native receipt retains the supplied image mapping.
+
+All 23 checks passed with SpatialData 0.8.0 producer artifacts on the
+unchanged Python-disabled native host. The replay verified default and signed
+descending indices across row groups, exact identity coordinates, registered
+geometry, malformed or missing metadata refusal and retained GeoParquet routes.
+The existing decoder SDK was reused and adapter 1.0.0 was preserved separately.
+
+[Raster and index probe](../build/geo-shapes-producer/raster-probe.log) ·
+[Windows replay](../build/geo-shapes-producer/replay-index-02.log)
+
+Next, trace a guarded raster metadata route for the named image transform so
+SpatialData users can supply the paired image descriptor without transcribing
+its coefficients. General NGFF tables and container discovery remain open.
 
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 

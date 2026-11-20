@@ -13,9 +13,9 @@ roadmaps retain individual profiles and acceptance criteria. G01–G05 below
 and all 22 selected fluorescence and spatial-omics contracts are complete.
 [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
 
-**Latest delivery.** The optional SpatialData Shapes 0.3 reader imports selected
-polygon elements using their named XY transforms and exact feature IDs.
-[SpatialData replay](current-task.md#verified-locally---import-registered-spatialdata-shapes)
+**Latest delivery.** SpatialData Shapes reader 1.1.0 imports default RangeIndex
+IDs and composes named shape transforms with an explicit saved-image affine.
+[SpatialData replay](current-task.md#verified-locally---import-spatialdata-default-indices-and-registered-raster-pixels)
 
 The optional WKT and WKB polygon writers preserve binary64
 XY, holes, multipart regions and ordered selections in an explicit image frame.
