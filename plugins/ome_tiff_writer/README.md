@@ -43,3 +43,30 @@ enabled and Python disabled. Build `qupathxx_region` and `qupathxx_format_import
 
 `PACKAGE.json` identifies the package files. Close the executables before
 removal and preserve pre-existing DLLs, manifests, projects and exports.
+
+## Plain TIFF scalar exchange
+
+Use `org.qupathxx.tiff-writer` for one selected scalar channel at one Z/T
+position. The output is an uncompressed, top-left, min-is-black classic TIFF
+with one directory and a 512 MiB limit. It preserves signed and unsigned
+8-, 16-, 32- and 64-bit integer samples and the exact Float32 and Float64 bits.
+The file carries scalar data and XY resolution. Use the OME profiles for
+channel names, Z/T metadata or provenance.
+
+For calibrated input, the writer stores pixels per centimetre as unsigned
+rationals in `XResolution` and `YResolution`. The stored pitch is within
+1e-8 relative error of the effective input pitch. Readers that convert the
+rationals to floats may round again. When both pitches are unknown, the writer
+uses unitless resolution with a 1:1 aspect ratio. A single known axis or a pitch
+outside the representable resolution range causes the export to fail before
+publication. The crop must be fully valid and the destination must be new.
+[TIFF 6.0 specification](https://www.itu.int/itudoc/itu-t/com16/tiff-fx/docs/tiff6.pdf)
+
+Build the separate AGPL-3.0-only module and its manifest without a TIFF codec.
+
+```powershell
+cmake -S plugins/ome_tiff_writer -B build/plain-tiff-writer -G "Visual Studio 17 2022" -A x64 -T version=14.44.35207 -DQUPATHXX_TIFF_WRITE_PLAIN=ON
+cmake --build build/plain-tiff-writer --config Release --target qpx_tiff_writer
+$manifest = 'build/plain-tiff-writer/Release/tiff-writer-plugins.json'
+qupathxx_region.exe --format-plugins $manifest --raw-project study.qpx 1 crop.tif --x 20 --y 30 --width 128 --height 128 --channel 0 --writer org.qupathxx.tiff-writer
+```

@@ -5,6 +5,7 @@
 #include <array>
 #include <charconv>
 #include <limits>
+#include <numeric>
 
 namespace {
 using namespace qpx_binary;
@@ -13,6 +14,11 @@ using Request = qpx_image_writer_request_v1;
 constexpr bool bigtiff=true;
 #else
 constexpr bool bigtiff=false;
+#endif
+#ifdef QPX_TIFF_PLAIN
+constexpr bool plain_tiff=true;
+#else
+constexpr bool plain_tiff=false;
 #endif
 constexpr std::uint64_t maximum_bytes = (bigtiff?8192ull:512ull) * 1024 * 1024;
 constexpr std::size_t page_samples = 8192;
@@ -41,10 +47,13 @@ PixelType pixel_type(std::uint32_t sample) {
     case QPX_READER_INT16: return {"int16",2,2};
     case QPX_READER_UINT32: return {"uint32",4,1};
     case QPX_READER_INT32: return {"int32",4,2};
+    case QPX_READER_UINT64: if (plain_tiff) return {nullptr,8,1}; break;
+    case QPX_READER_INT64: if (plain_tiff) return {nullptr,8,2}; break;
     case QPX_READER_FLOAT32: return {"float",4,3};
     case QPX_READER_FLOAT64: return {"double",8,3};
-    default: fail("OME-TIFF has no selected encoding for this sample type",QPX_READER_UNSUPPORTED);
+    default: break;
     }
+    fail("TIFF writer has no selected encoding for this sample type",QPX_READER_UNSUPPORTED);
 }
 
 void xml_text(std::string& output, qpx_reader_string_v1 input, std::size_t limit,
@@ -159,9 +168,42 @@ struct StoredLevel {
     std::uint64_t width,height,strip_bytes,stride,raster_offset;
 };
 
+struct Resolution {
+    std::uint32_t numerator=1,denominator=1;
+};
+
+Resolution resolution(double pitch_um) {
+    constexpr double limit=UINT32_MAX;
+    constexpr double relative_tolerance=1e-8;
+    const bool invert=pitch_um>10000;
+    const double ratio=invert?pitch_um/10000:10000/pitch_um;
+    require(ratio<=limit,
+            "Plain TIFF pixel pitch exceeds the resolution field range");
+    const auto denominator=static_cast<std::uint32_t>(std::floor(limit/ratio));
+    const auto numerator=static_cast<std::uint32_t>(std::round(ratio*denominator));
+    const double relative_pitch=invert?numerator/(ratio*denominator):ratio*denominator/numerator;
+    require(std::abs(relative_pitch-1)<=relative_tolerance,
+            "Plain TIFF cannot represent pixel pitch to the required precision");
+    const auto factor=std::gcd(numerator,denominator);
+    if (invert) return {denominator/factor,numerator/factor};
+    return {numerator/factor,denominator/factor};
+}
+
 std::vector<char> header(const Request& request,PixelType type,const std::vector<StoredLevel>& levels,
                          std::uint64_t raster_bytes,const PlaneGrid& grid,std::uint32_t ifds) {
-    const auto xml = ome_xml(request,type,grid,ifds);
+    const auto xml = plain_tiff ? std::string{} : ome_xml(request,type,grid,ifds);
+    std::array<Resolution,2> xy{};
+    std::uint16_t resolution_unit=1;
+    if (plain_tiff) {
+        require(std::isfinite(request.pitch_x) && std::isfinite(request.pitch_y) &&
+                request.pitch_x>=0 && request.pitch_y>=0,"Invalid plain TIFF pixel pitch");
+        require((request.pitch_x==0)==(request.pitch_y==0),
+                "Plain TIFF requires both pixel pitches or neither");
+        if (request.pitch_x) {
+            xy={resolution(request.pitch_x),resolution(request.pitch_y)};
+            resolution_unit=3; // Centimetres.
+        }
+    }
     constexpr unsigned common_tags=11, tag_bytes=4+2*offset_bytes;
     constexpr unsigned header_bytes=bigtiff?16:8;
     const auto ifd_size = [](unsigned tags) {
@@ -169,18 +211,19 @@ std::vector<char> header(const Request& request,PixelType type,const std::vector
         return bigtiff?align_value(length):length;
     };
     const auto reduced_count=levels.size()-1;
-    const auto primary_tags=common_tags+(reduced_count?1u:0u);
-    const auto primary_end=header_bytes+ifd_size(primary_tags+1)+(ifds-1)*ifd_size(primary_tags);
+    const auto primary_tags=common_tags+(reduced_count?1u:0u)+(plain_tiff?3u:0u);
+    const auto primary_end=header_bytes+ifd_size(primary_tags+!plain_tiff)+(ifds-1)*ifd_size(primary_tags);
     const auto reduced_ifd_bytes=ifd_size(common_tags+1);
     const auto sub_offset=[&](std::size_t level,std::uint32_t plane) {
         return primary_end+((level-1)*ifds+plane)*reduced_ifd_bytes;
     };
     const auto table_offset=sub_offset(levels.size(),0);
-    const auto xml_offset=table_offset+(reduced_count>1?ifds*reduced_count*offset_bytes:0);
-    const auto xml_bytes = xml.size()+1;
-    const auto prefix_bytes = align_value(xml_offset+xml_bytes);
+    const auto aux_offset=table_offset+(reduced_count>1?ifds*reduced_count*offset_bytes:0);
+    const auto xml_bytes = plain_tiff?0:xml.size()+1;
+    constexpr unsigned rational_bytes=8;
+    const auto prefix_bytes = align_value(aux_offset+xml_bytes+(plain_tiff?xy.size()*rational_bytes:0));
     const auto total = prefix_bytes + raster_bytes;
-    require(total <= request.max_output_bytes, "OME-TIFF exceeds its output byte limit");
+    require(total <= request.max_output_bytes, "TIFF exceeds its output byte limit");
     std::vector<char> bytes{'I','I'};
     bytes.reserve(prefix_bytes);
     little(bytes,bigtiff?43:42,2);
@@ -193,7 +236,7 @@ std::vector<char> header(const Request& request,PixelType type,const std::vector
         const auto& raster=levels[level];
         for(std::uint32_t c=0;c<ifds;++c) {
             if((c&255)==0)poll(request.cancel);
-            const bool description=level==0 && c==0;
+            const bool description=!plain_tiff && level==0 && c==0;
             little(bytes,level?common_tags+1:primary_tags+description,entry_count_bytes);
             if(level)tag(254,4,1,1); // Reduced image.
             tag(256,4,1,raster.width);
@@ -201,12 +244,17 @@ std::vector<char> header(const Request& request,PixelType type,const std::vector
             tag(258,3,1,8u*type.bytes);
             tag(259,3,1,1); // Uncompressed.
             tag(262,3,1,1); // Min-is-black single-channel plane.
-            if(description)tag(270,2,xml_bytes,xml_offset);
+            if(description)tag(270,2,xml_bytes,aux_offset);
             tag(273,bigtiff?16:4,1,prefix_bytes+raster.raster_offset+c*raster.stride);
             tag(274,3,1,1); // Top-left.
             tag(277,3,1,1);
             tag(278,4,1,raster.height);
             tag(279,bigtiff?16:4,1,raster.strip_bytes);
+            if (plain_tiff) {
+                tag(282,5,1,aux_offset);
+                tag(283,5,1,aux_offset+rational_bytes);
+                tag(296,3,1,resolution_unit);
+            }
             if(!level && reduced_count)tag(330,bigtiff?18:13,reduced_count,
                 reduced_count==1?sub_offset(1,c):table_offset+c*reduced_count*offset_bytes);
             tag(339,3,1,type.format);
@@ -222,6 +270,12 @@ std::vector<char> header(const Request& request,PixelType type,const std::vector
             for(std::size_t level=1;level<levels.size();++level)little(bytes,sub_offset(level,c),offset_bytes);
         }
     }
+    if (plain_tiff) {
+        for (const auto axis : xy) {
+            little(bytes,axis.numerator,4);
+            little(bytes,axis.denominator,4);
+        }
+    }
     bytes.insert(bytes.end(),xml.begin(),xml.end());
     bytes.resize(prefix_bytes,0);
     return bytes;
@@ -235,7 +289,8 @@ void encode_image(const Request* request,const PlaneGrid& grid,Read read,
             request->channels && request->channels<=64 && request->width &&
             request->width<=UINT32_MAX && request->height && request->height<=UINT32_MAX &&
             request->max_output_bytes && request->max_output_bytes<=maximum_bytes,
-            "Invalid OME-TIFF request");
+            "Invalid TIFF request");
+    if (plain_tiff) require(request->channels==1,"Plain TIFF requires exactly one scalar channel");
     poll(request->cancel);
     require(grid.z && grid.time && std::uint64_t(grid.z)*grid.time<=65534/request->channels &&
             std::isfinite(grid.pitch_z) && grid.pitch_z>=0 && std::isfinite(grid.time_interval) && grid.time_interval>=0,

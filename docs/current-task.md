@@ -32,8 +32,32 @@ was built without Python for this local Windows check.
 [NGFF export report](../build/gui-aggregation/catalogue-closure/ome-tiff-pyramid-writer/from-ngff.json) ·
 [Native raw-image suite](../build/gui-aggregation/catalogue-closure/ome-tiff-pyramid-writer/raw-image.log)
 
-Next, trace the plain TIFF exchange profile for tools that need exact raw
-sample codes and pixel pitch without OME metadata.
+## Verified locally - export calibrated scalar crops as plain TIFF
+
+Optional ABI1 writer 1.0.0 reuses the native sample stream and TIFF encoder.
+Both physical axes use centimetre resolution. Uncalibrated files use unitless
+resolution. Partial and out-of-range calibration fail before publication.
+
+The 22 Windows replay checks verified independent TIFF tags and all ten sample
+types bit-for-bit. Saved-project reopen and native bundle export recovered the
+exact samples and XY pitch within the TIFF reader's float precision. The 13
+OME crop and 19 classic stack regression checks passed with the existing
+Python-disabled native host. The first compile used the wrong shared-helper
+signature. The first stack replay used exported, cropped data as its input
+fixture. The two-argument helper and the retained full input fixed those checks.
+
+The plain module was built from writer source SHA-256
+`9c0651de11c53a70e0481e9f9e9c62adbf8459c1f848a78651ff0c96512d5ccd` and
+CMake source SHA-256
+`122a1bdf3c140a53d2fbb6ec40dd98d4b4a5915735ece8739ecd0b2ad407cc2b`.
+This is a local verification of the new module.
+
+[Plain TIFF replay](../build/gui-aggregation/catalogue-closure/plain-tiff-writer/replay-02.json) ·
+[OME crop regression](../build/gui-aggregation/catalogue-closure/plain-tiff-writer/ome-regression.json) ·
+[OME stack regression](../build/gui-aggregation/catalogue-closure/plain-tiff-writer/stack-regression-02.json)
+
+Next, trace the color-managed PNG exchange candidate against a concrete
+ICC-profile round trip and the current native color-metadata boundary.
 
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 

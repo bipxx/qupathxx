@@ -433,6 +433,12 @@ those state machines or use Python to consolidate its results.
 | X04 | OMERO, DICOMweb, IIIF, HTTP/object stores/S3 | [Native OMERO metadata/previews, explicitly linked NGFF raw blocks and ROI/result files](omero-integration.md) are locally verified in a separate optional service. Saved raw bundles now support offline verification and exact NPY extraction. Raw Blosc bytes reuse an optional existing-ABI provider; native Zarr/geometry authorities retain interpretation. Public raw/point exchange pass; IDR live masks, private/write-back OMERO and other remote providers remain separate selections. These services do not extend the path-only file ABI |
 | X05 | Camera RAW/DNG, AVI/MOV/video, PDF/EPS/full SVG, spreadsheets/R/Seurat serialized objects and remaining Bio-Formats entries | Unreviewed lower-priority intake. Identify native decoder/schema/terms and a representable research output before promotion. Demosaicing, frame timing, vector rasterization or model projection must be explicit; no executable object deserialization or language-runtime fallback is selected |
 
+The optional [plain TIFF scalar writer](../plugins/ome_tiff_writer/README.md#plain-tiff-scalar-exchange)
+adds a locally verified X02 exchange profile. It preserves one selected scalar
+channel, including signed and unsigned 64-bit integers and exact float bits,
+and stores calibrated XY pitch in standard TIFF resolution tags. Its separate
+Windows x64 module uses the existing image-writer ABI and links no TIFF codec.
+
 The optional [OME-Zarr directory writer](../plugins/ome_zarr_writer/DIRECTORY.md)
 adds direct local stores to X02's level-zero crop profile. It uses the same
 CYX metadata and exact sample encoding as the archive writer. The native host
