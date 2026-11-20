@@ -22,10 +22,30 @@ def sha(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+def producer_archive(path, values, channels):
+    axes = [{"name": "c", "type": "channel"}]
+    axes += [{"name": name, "type": "space", "unit": "micrometer"} for name in ("y", "x")]
+    ome = {"version": "0.5", "multiscales": [{"name": "Independent crop", "axes": axes, "datasets": [
+        {"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [1, .75, .325]}]}
+    ]}]}
+    if channels:
+        window = {"start": 0, "end": 65535, "min": 0, "max": 65535}
+        ome["omero"] = {"channels": [{"label": label, "color": color, "window": window}
+                                     for label, color in zip(channels, ("FF0000", "00FF00"))]}
+    with zarr.storage.ZipStore(path, mode="w") as store:
+        group = zarr.create_group(store=store, zarr_format=3, attributes={"ome": ome})
+        group.create_array("0", data=values, chunks=(1, 5, 7), dimension_names=("c", "y", "x"),
+                           compressors=None)
+    with zipfile.ZipFile(path) as archive:
+        entries = archive.infolist()
+        assert len(entries) == 20 and all(entry.extract_version == 20 for entry in entries)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("bin", "manifest", "writer_fixtures", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
+    parser.add_argument("--independent-producer", action="store_true")
     args = parser.parse_args()
     root = args.output / "保存"
     root.mkdir(parents=True)
@@ -34,6 +54,7 @@ def main():
     prefix = ("--reader-plugins", args.manifest)
     reader = (region, *prefix, "--reader", PROVIDER)
     checks = {}
+    entry, = json.loads(args.manifest.read_bytes())["plugins"]
 
     def run(label, *command, expected=None):
         result = subprocess.run(list(map(str, command)), capture_output=True, encoding="utf8", timeout=60)
@@ -111,15 +132,37 @@ def main():
     struct.pack_into("<H", altered, target.header_offset + 8, 8)
     invalid_local.write_bytes(altered)
     run("bad-local", *reader, "--raw", invalid_local, refused, "--channels", 2,
-        expected="unsupported ZIP member header")
+        expected=("unsupported ZIP member header" if entry["version"] == "1.0.0" else
+                  "central directory differs from ZIP member"))
 
     # Replace the archive with a different valid image and check the saved link.
     shutil.copyfile(args.writer_fixtures / "uint64.zip", source)
     run("changed-project-source", region, *prefix, "--raw-project", project, 1, refused,
         expected="changed")
     assert not refused.exists() and sha(project) == saved_project
+    if args.independent_producer:
+        independent = np.arange(1, 481, dtype="<u2").reshape(2, 12, 20)
+        independent[1] += 30000
+        labels = ["Nucleus μ", "Marker B"]
+        for label, channel_names in (("producer-standard-labels", labels), ("producer-default-labels", [])):
+            path = root / f"{label}.ome.zarr.zip"
+            producer_archive(path, independent, channel_names)
+            native = root / f"{label}.npy"
+            report = run(label, *reader, "--raw", path, native, "--channels", 2)
+            raw = report["reader_snapshot"]["raw"]
+            assert raw["channel_names"] == (channel_names or ["Channel 0", "Channel 1"])
+            assert (raw["pixel_width_um"], raw["pixel_height_um"]) == (.325, .75)
+            actual = np.load(native)
+            assert actual.dtype == independent.dtype
+            np.testing.assert_array_equal(actual, np.moveaxis(independent, 0, -1))
+        external_project = root / "independent.qpx"
+        run("producer-project", host, *prefix, "project-create", path, external_project, "--reader", PROVIDER)
+        reopened = root / "producer-reopened.npy"
+        run("producer-project-reopen", region, *prefix, "--raw-project", external_project, 1, reopened,
+            "--channels", 2)
+        np.testing.assert_array_equal(np.load(reopened), np.moveaxis(independent, 0, -1))
+
     assert not any(path.is_dir() for path in root.iterdir())
-    entry, = json.loads(args.manifest.read_bytes())["plugins"]
     assert sha(args.manifest.parent / entry["module"]["path"]) == entry["module"]["sha256"]
     print(json.dumps({"passed": True, "checks": checks, "region_sha256": sha(region),
                       "catalog_host_sha256": sha(host), "module_sha256": entry["module"]["sha256"],

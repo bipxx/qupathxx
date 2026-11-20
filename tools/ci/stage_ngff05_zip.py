@@ -19,7 +19,7 @@ PROVIDER = "org.qupathxx.ngff05-zip"
 TARGET = "qpx_ngff05_zip_plugin"
 MODULE = TARGET + ".dll"
 MANIFEST = "ngff05-zip-reader-plugins.json"
-MODULE_SHA = "51b11d35301cbc28d47c739a4522786f05511cbc3b25b701accf491f94349bff"
+MODULE_SHA = "3e883a7816cbb5d0d634c1cbd7623dc47156d95d4f3b4ff25fedf5f130a1d942"
 READER_ZIP_SHA = "3b782989ea8b2b64c85cfa9416b390f2757a1ada29364f0fdefacc5d28b2831e"
 HOST_ZIP_SHA = "241a517e2dfdf6ddad0960be4b49552512574dbb76573bc063acd4ae572c6c08"
 
@@ -42,9 +42,9 @@ def main():
     args = parser.parse_args()
     assert not args.output.exists() and not args.zip.exists()
 
-    validation = WORK / "check-03.json"
+    validation = WORK / "compatibility-check-01.json"
     result = load(validation)
-    assert result["passed"] and len(result["checks"]) == 21 and result["module_sha256"] == MODULE_SHA
+    assert result["passed"] and len(result["checks"]) == 25 and result["module_sha256"] == MODULE_SHA
     host_products = {name: digest for name, (_, digest) in PRODUCTS.items()}
     assert all(result[key] == digest for key, digest in PRODUCTS.values())
     host = load(HOST_BASE / "package-admission.json")
@@ -77,7 +77,7 @@ def main():
     runtime = cache / "Release"
     manifest = load(runtime / MANIFEST)
     entry, = manifest["plugins"]
-    assert (entry["provider_id"], entry["contract"], entry["version"]) == (PROVIDER, "ngff05-zarr3-zip-crop/1", "1.0.0")
+    assert (entry["provider_id"], entry["contract"], entry["version"]) == (PROVIDER, "ngff05-zarr3-zip-crop/2", "1.1.0")
     assert entry["capabilities"] == {"display_rgba": True, "raw_samples": True}
     assert entry["module"] == {"path": MODULE, "sha256": MODULE_SHA}
     assert entry["dependencies"] == [{"path": "libopenslide-1.dll",

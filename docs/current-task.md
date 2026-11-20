@@ -8,6 +8,42 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - open independent OME-Zarr ZipStore crop archives
+
+Zarr-Python 3.1.6 emitted a complete NGFF 0.5 CYX crop whose stored ZIP32
+headers use version 20, timestamps and platform attributes. The packaged
+version 1.0 reader rejected this valid archive before reaching NGFF metadata.
+Accept ordinary stored ZIP32 framing with the same exact local/central checks
+and complete grid rules. Resolve standard OMERO labels through the existing
+NGFF authority when native crop names are absent.
+
+Use a new module identity and rebuild only the changed NGFF plugin objects.
+Verify an independent Zarr-Python producer, portable OMERO channel labels,
+exact samples and saved-project binding. Replay the native writer fixtures
+and malformed archive controls. Keep the 1.0 package available for its
+existing saved links.
+
+The local module, relocated package and offline reader rebuild each passed
+25 checks. Zarr-Python crops with standard Unicode labels or numbered
+defaults retained exact UInt16 samples and calibration. The independent
+archive reopened as a saved project. Its OMERO display matched all 240
+expected RGBA pixels. An existing version 1.0 binding reopened with its
+original module and required explicit adoption under version 1.1.
+
+The 204-member Windows x64 ZIP has SHA-256
+`8598cb578839e6448a004b4a89d443558975e94e191fddffa0d066b84ba32e9b`.
+Selective removal deleted 201 package files and preserved 30 protected
+files. The package reuses the retained native host and SDK inputs. The
+initial rejection isolated the framing discrepancy, and the cached build
+reused the compiled codec libraries.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/ngff05-zip/compatibility-handoff/qupathxx-ngff05-zip-1.1.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ngff05-zip/compatibility-handoff/relocated-replay.json) ·
+[Offline reader replay](../build/gui-aggregation/catalogue-closure/ngff05-zip/compatibility-handoff/rebuilt-replay.json) ·
+[Producer display](../build/gui-aggregation/catalogue-closure/ngff05-zip/compatibility-handoff/producer-display.json) ·
+[Frozen binding refusal](../build/gui-aggregation/catalogue-closure/ngff05-zip/frozen-link-refusal.log) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ngff05-zip/compatibility-handoff/removal/receipt.json)
+
 ## Verified locally - reopen native OME-Zarr crop archives directly
 
 The X02 crop archive currently needs extraction for native replay. Add a

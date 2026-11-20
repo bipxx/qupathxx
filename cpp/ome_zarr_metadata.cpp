@@ -526,17 +526,20 @@ ZarrMetadata zarr_metadata(const ZarrStore& store,const std::atomic<bool>* cance
                      a.prefixed_chunk_key && a.separator=="/" && !a.undefined_fill,
                      "unsupported crop archive array layout");
         store.require_complete_zip(a.level.shape,a.level.chunks,a.decoded_bytes,cancelled);
-        const auto& names=group.at("attributes").at("qpx_channel_names");
-        zarr_require(names.is_array() && names.size()==result.raw.channels,
-                     "crop archive names differ from channel axis");
-        for(const auto& name:names) {
-            auto label=name.is_null()?std::string{}:name.get<std::string>();
-            bounded_utf8(label,1024);
-            result.raw.channel_names.push_back(std::move(label));
+        const auto& root_attrs=group.at("attributes");
+        if(root_attrs.contains("qpx_channel_names")){
+            const auto& names=root_attrs.at("qpx_channel_names");
+            zarr_require(names.is_array() && names.size()==result.raw.channels,
+                         "crop archive names differ from channel axis");
+            for(const auto& name:names) {
+                auto label=name.is_null()?std::string{}:name.get<std::string>();
+                bounded_utf8(label,1024);
+                result.raw.channel_names.push_back(std::move(label));
+            }
         }
-    } else
+    }
 #endif
-    if(attrs.contains("omero") && attrs["omero"].contains("channels")){
+    if(result.raw.channel_names.empty() && attrs.contains("omero") && attrs["omero"].contains("channels")){
         const auto& omero=attrs["omero"];
         const auto& channels=omero["channels"];
         zarr_require(channels.is_array() && channels.size()==result.raw.channels,"channel labels differ from axis");

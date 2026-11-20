@@ -13,9 +13,9 @@ roadmaps retain individual profiles and acceptance criteria. G01–G05 below
 and all 22 selected fluorescence and spatial-omics contracts are complete.
 [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
 
-**Latest delivery.** The optional Windows x64 crop archive reader opens the
-native OME-Zarr writer's ZipStore directly and binds it to a saved project.
-[Crop archive reader receipt](current-task.md#verified-locally---reopen-native-ome-zarr-crop-archives-directly)
+**Latest delivery.** The optional Windows x64 crop archive reader opens
+complete stored ZIP32 CYX crops from QuPathxx and Zarr-Python and binds them
+to saved projects. [Crop archive compatibility receipt](current-task.md#verified-locally---open-independent-ome-zarr-zipstore-crop-archives)
 
 ### Format and integration candidates
 

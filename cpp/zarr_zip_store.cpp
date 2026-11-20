@@ -76,7 +76,7 @@ std::vector<std::uint8_t> ZarrZipStore::read(const std::string& key,std::size_t 
 
 void ZarrZipStore::require_complete(const std::vector<std::uint64_t>& shape,
     const std::vector<std::uint64_t>& chunks,std::size_t bytes,const std::atomic<bool>* cancelled)const {
-    require(shape.size()==3 && chunks.size()==3,"crop must use a CYX array");
+    require(shape.size()==3 && chunks.size()==3 && entries_.size()>2,"crop must use a complete CYX array");
     std::array<std::uint64_t,3> count{};
     auto expected=std::uint64_t(1);
     for(std::size_t i=0;i<count.size();++i) {

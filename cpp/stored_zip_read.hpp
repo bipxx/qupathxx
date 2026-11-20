@@ -93,7 +93,7 @@ public:
             invalid("truncated ZIP member");
         return result;
     }
-    // Variable member names in the canonical layout produced by our ZIP writer.
+    // Bounded stored ZIP32 entries with local and central records in file order.
     std::vector<StoredEntry> stored_entries(std::size_t maximum) {
         if (size_<22 || size_>=UINT32_MAX) invalid("invalid ZIP32 archive size");
         const auto end_offset=size_-22;
@@ -110,23 +110,23 @@ public:
         std::uint64_t next=0;
         for (unsigned i=0;i<count;++i) {
             const auto header=record<46>();
-            const auto length=read_little(header.data()+28,2);
-            if (!length || length>64 || offset_+length>end_offset)
-                invalid("invalid stored ZIP name length");
+            const auto field=[&](unsigned at,unsigned width){return read_little(header.data()+at,width);};
+            const auto length=field(28,2),needed=field(6,2),flags=field(8,2);
+            const auto size=field(24,4),at=field(42,4);
+            if (field(0,4)!=0x02014b50u || (needed!=10 && needed!=20) ||
+                (flags & ~0x800u) || field(10,2)!=0 || field(20,4)!=size ||
+                field(30,2)!=0 || field(32,2)!=0 || field(34,2)!=0 ||
+                !length || length>64 || offset_+length>end_offset || at!=next)
+                invalid("unsupported stored ZIP central member header");
             std::string name(length,'\0');
             read(name.data(),length);
-            const Member entry{name,read_little(header.data()+42,4),read_little(header.data()+24,4),
-                               read_little(header.data()+16,4)};
-            if (entry.offset!=next || header!=central_header(entry))
-                invalid("noncanonical stored ZIP entry");
             const auto return_to=offset_;
-            seek(entry.offset);
-            const auto local=member(name,entry.size);
-            if (local.size!=entry.size || local.crc!=entry.crc)
-                invalid("stored ZIP headers disagree");
-            next=offset_+entry.size;
+            const auto crc=field(16,4);
+            ExchangeMember checked{{name,at,size,crc},size,0,0};
+            next=std::uint64_t(at)+30+length+size;
             if (next>directory) invalid("stored ZIP payload overlaps the directory");
-            result.push_back({std::move(name),zip_size(static_cast<std::size_t>(offset_)),entry.size,entry.crc});
+            read_exchange_local(checked,header,static_cast<std::uint32_t>(next));
+            result.push_back({std::move(name),checked.data_offset,size,crc});
             seek(return_to);
         }
         if (next!=directory || offset_!=end_offset) invalid("unindexed bytes in stored ZIP");
