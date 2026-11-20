@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
         auto text = [&](std::size_t i) { return qpx_reader_text_v1{description[i].data(), description[i].size(), 0}; };
         info.provider_id = text(0); info.format_id = text(1); info.display_name = text(2);
         info.version = text(3); info.contract = text(4); info.profile = text(5);
-        check(api.describe(&info, &error) == QPX_READER_OK && info.domain == QPX_FORMAT_ANNOTATION &&
+        check(api.describe(&info, &error) == QPX_READER_OK && info.domain == QPX_FORMAT_ANNOTATION_WRITER &&
               std::string(info.contract.data, std::size_t(info.contract.size)) == "ome-2016-06-vector-roi-writer/1",
               "Unexpected writer description");
 

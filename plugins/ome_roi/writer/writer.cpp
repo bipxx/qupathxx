@@ -199,15 +199,14 @@ qpx_reader_status_v1 QPX_FORMAT_CALL describe(qpx_format_info_v1* out, qpx_reade
     return boundary(error, [&]() -> qpx_reader_status_v1 {
         require(out && out->struct_size == sizeof(*out), "Invalid OME ROI writer descriptor");
         out->abi_version = QPX_ANNOTATION_WRITER_ABI_V1;
-        out->domain = QPX_FORMAT_ANNOTATION;
+        out->domain = QPX_FORMAT_ANNOTATION_WRITER;
         out->reserved = 0;
         bool fit = text(out->provider_id, "org.qupathxx.ome-roi-writer");
         fit = text(out->format_id, "ome-roi-xml") && fit;
         fit = text(out->display_name, "OME ROI XML writer") && fit;
         fit = text(out->version, "1.0.0") && fit;
         fit = text(out->contract, "ome-2016-06-vector-roi-writer/1") && fit;
-        // The native host will supply admission and a package profile.
-        fit = text(out->profile, "source-validation") && fit;
+        fit = text(out->profile, QPX_OME_WRITER_PROFILE) && fit;
         return fit ? QPX_READER_OK : QPX_READER_BUFFER_TOO_SMALL;
     });
 }

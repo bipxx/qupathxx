@@ -35,8 +35,9 @@ std::string format_family_catalog_json() {
             row["unavailable_reason"]=has_expression_matrix_storage()?"":"Native project/SQLite storage is disabled";
             row["can_open"]=false;row["can_import"]=true;matrices.push_back(std::move(row));
         } else {
-            row["import_text"]=false;row["import_file"]=true;row["export_text"]=false;row["export_file"]=false;
-            row["clipboard"]=false;row["class_context"]=true;annotations.push_back(std::move(row));
+            const bool writer=value.domain==FormatPluginDomain::AnnotationWriter;
+            row["import_text"]=false;row["import_file"]=!writer;row["export_text"]=false;row["export_file"]=writer;
+            row["clipboard"]=false;row["class_context"]=!writer;annotations.push_back(std::move(row));
         }
     }
     Json result{{"schema","qpx.format-catalog/1"},{"matrix",std::move(matrices)},

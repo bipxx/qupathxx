@@ -5,6 +5,7 @@
 #include <windows.h>
 #endif
 #include "qupathxx/format_import.hpp"
+#include "qupathxx/annotation_export.hpp"
 #include "qupathxx/backed_spatial_import.hpp"
 #include "qupathxx/expression_matrix_project.hpp"
 #include "qupathxx/interchange.hpp"
@@ -57,7 +58,9 @@ std::uint64_t image_id(const std::string& value){
 }
 json provider_json(const qpx::FormatPluginInfo& p){
     json dependencies=json::array();for(const auto& d:p.dependencies)dependencies.push_back({{"name",d.name},{"sha256",d.sha256}});
-    return {{"domain",p.domain==qpx::FormatPluginDomain::Matrix?"matrix":"annotation"},{"provider_id",p.provider_id},{"format_id",p.format_id},{"display_name",p.display_name},{"version",p.version},{"contract",p.contract},{"profile",p.profile},{"abi",p.abi},{"module_sha256",p.module_sha256},{"implementation_sha256",p.implementation_sha256},{"dependencies",std::move(dependencies)},{"default_options",p.default_options}};
+    const auto domain=p.domain==qpx::FormatPluginDomain::Matrix?"matrix":
+        (p.domain==qpx::FormatPluginDomain::AnnotationWriter?"annotation-write":"annotation");
+    return {{"domain",domain},{"provider_id",p.provider_id},{"format_id",p.format_id},{"display_name",p.display_name},{"version",p.version},{"contract",p.contract},{"profile",p.profile},{"abi",p.abi},{"module_sha256",p.module_sha256},{"implementation_sha256",p.implementation_sha256},{"dependencies",std::move(dependencies)},{"default_options",p.default_options}};
 }
 std::map<std::string,std::string> class_map(const std::string& value){
     if(value.size()>65536)throw std::length_error("Class-map JSON exceeds64KiB");std::set<std::string> keys;
@@ -600,6 +603,24 @@ int project_objects_command(const std::vector<std::string>& args) {
                     {"issues",interchange_issues(result.issues)},{"objects",std::move(objects)}}.dump()<<'\n';
     return 0;
 }
+int annotation_export_command(const std::vector<std::string>& args) {
+    if(args.size()<5)throw std::invalid_argument("annotations-export needs PROVIDER INPUT_PROJECT IMAGE_ID NEW_XML");
+    const auto image=native_id(args[3],"Annotation export needs a positive image ID");
+    std::vector<std::uint64_t> objects;
+    bool losses=false;
+    for(std::size_t at=5;at<args.size();++at) {
+        if(args[at]=="--allow-losses" && !losses) losses=true;
+        else if(args[at]=="--object" && at+1<args.size())
+            objects.push_back(native_id(args[++at],"--object must be a positive native object ID"));
+        else throw std::invalid_argument("Invalid annotation export option: "+args[at]);
+    }
+    const auto result=qpx::save_project_annotations_with_plugin(args[2],image,args[1],args[4],
+        objects,losses,&cancelled);
+    std::cout<<json{{"schema","qpx.format-import-cli/1"},{"state","saved"},{"command",args[0]},
+        {"output",result.path},{"image_id",image},{"objects",result.objects},{"bytes",result.bytes},
+        {"writer_sha256",result.writer_sha256},{"issues",interchange_issues(result.issues)}}.dump()<<'\n';
+    return 0;
+}
 void help(){
     std::cout<<"Usage: qupathxx_format_import [--format-plugins ABS_MANIFEST] [--reader-plugins ABS_MANIFEST] catalog\n"
         "       qupathxx_format_import [bootstrap options] --formats\n"
@@ -633,6 +654,7 @@ void help(){
         "       qupathxx_format_import [bootstrap options] points-import PROVIDER INPUT_PROJECT IMAGE_ID POINTS NEW_PROJECT [--class-map-json JSON]\n"
         "       qupathxx_format_import [bootstrap options] geojson-import INPUT_PROJECT IMAGE_ID GEOJSON NEW_PROJECT [--assume-pixels] [--allow-losses] [--qupath-precision]\n"
         "       qupathxx_format_import [bootstrap options] geojson-export INPUT_PROJECT IMAGE_ID NEW_GEOJSON [--nested-hierarchy] [--allow-losses]\n"
+        "       qupathxx_format_import [bootstrap options] annotations-export PROVIDER INPUT_PROJECT IMAGE_ID NEW_XML [--object ID ...] [--allow-losses]\n"
         "       qupathxx_format_import [bootstrap options] measurements-export INPUT_PROJECT IMAGE_ID NEW_CSV [--object ID ...]\n"
         "       qupathxx_format_import [bootstrap options] qupath-project-preview PROJECT.qpproj [--source ENTRY_ID IMAGE] [--exchange DIRECTORY]\n"
         "       qupathxx_format_import [bootstrap options] qupath-project-import PROJECT.qpproj NEW_PROJECT [--source ENTRY_ID IMAGE] [--exchange DIRECTORY] [--expect-review SHA256] [--allow-losses]\n"
@@ -679,6 +701,7 @@ int execute(std::vector<std::string> args){
         }
         if(args[0]=="geojson-import" || args[0]=="geojson-export" || args[0]=="measurements-export")
             return project_objects_command(args);
+        if(args[0]=="annotations-export")return annotation_export_command(args);
         if(args[0]=="project-images")return project_images(args,!reader_manifests.empty());
         if(args[0]=="ome-tiff-export-xml") {
             const bool resolve=args.size()==4 && args[3]=="--resolve-metadata";

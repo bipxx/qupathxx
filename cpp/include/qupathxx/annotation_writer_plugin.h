@@ -4,6 +4,7 @@
 #include <qupathxx/format_plugin.h>
 
 #define QPX_ANNOTATION_WRITER_ABI_V1 1u
+#define QPX_FORMAT_ANNOTATION_WRITER 3u
 #define QPX_WRITER_POINT 1u
 #define QPX_WRITER_LINE 2u
 #define QPX_WRITER_RECTANGLE 3u

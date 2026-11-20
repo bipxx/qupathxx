@@ -2,7 +2,7 @@
 # are disabled. The loader/runtime implement explicit disabled-provider errors.
 target_sources(qupathxx_core PRIVATE
   cpp/format_plugin_loader.cpp cpp/format_plugin_runtime.cpp cpp/format_import.cpp
-  cpp/expression_matrix_attach.cpp cpp/annotation_geometry_value.cpp)
+  cpp/expression_matrix_attach.cpp cpp/annotation_geometry_value.cpp cpp/annotation_export.cpp)
 
 if(QUPATHXX_BUILD_FORMAT_PLUGINS)
   if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR
@@ -38,6 +38,7 @@ if(QUPATHXX_BUILD_FORMAT_PLUGINS)
     "set(QUPATHXX_FORMAT_PLUGIN_ANNOTATION_MAX_ABI_VERSION 6)\n"
     "set(QUPATHXX_FORMAT_PLUGIN_PROFILE_ID \"${QUPATHXX_FORMAT_PLUGIN_PROFILE_ID}\")\n")
   install(FILES cpp/include/qupathxx/reader_plugin.h cpp/include/qupathxx/format_plugin.h
+    cpp/include/qupathxx/annotation_writer_plugin.h
     DESTINATION include/qupathxx COMPONENT FormatPluginKit)
   install(FILES "${CMAKE_CURRENT_BINARY_DIR}/generated/format-plugin-profile.cmake"
     DESTINATION "${qpx_format_kit}" RENAME profile.cmake COMPONENT FormatPluginKit)

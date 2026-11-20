@@ -70,7 +70,8 @@ struct DuplicateKeys {
     }
 };
 Json implementation_json(const FormatPluginInfo& info) {
-    if(info.domain!=FormatPluginDomain::Matrix && info.domain!=FormatPluginDomain::Annotation)refuse("invalid domain");
+    if(info.domain!=FormatPluginDomain::Matrix && info.domain!=FormatPluginDomain::Annotation &&
+       info.domain!=FormatPluginDomain::AnnotationWriter)refuse("invalid domain");
     if((info.abi!=1 && !((info.abi>=2 && info.abi<=QPX_MATRIX_ABI_V5) && info.domain==FormatPluginDomain::Matrix) &&
         !((info.abi>=2 && info.abi<=QPX_ANNOTATION_ABI_V6) && info.domain==FormatPluginDomain::Annotation)) || !valid_reader_plugin_id(info.provider_id))refuse("invalid provider identity");
     clean(info.format_id,64);clean(info.display_name,256);clean(info.version,256);clean(info.contract,256);clean(info.profile,256);
@@ -111,7 +112,9 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
     info.contract=field(descriptor,"contract");info.profile=field(descriptor,"profile");
     const auto domain=field(descriptor,"domain",16);
     if(domain=="matrix")info.domain=FormatPluginDomain::Matrix;
-    else if(domain=="annotation")info.domain=FormatPluginDomain::Annotation;else refuse("unsupported domain");
+    else if(domain=="annotation")info.domain=FormatPluginDomain::Annotation;
+    else if(domain=="annotation-write")info.domain=FormatPluginDomain::AnnotationWriter;
+    else refuse("unsupported domain");
     const auto& abi=descriptor.at("abi");
     if(!abi.is_number_unsigned() || (abi!=1 && !((abi==2 || abi==3 || abi==4 || abi==QPX_MATRIX_ABI_V5) && info.domain==FormatPluginDomain::Matrix) &&
         !((abi==2 || abi==3 || abi==4 || abi==5 || abi==QPX_ANNOTATION_ABI_V6) && info.domain==FormatPluginDomain::Annotation)) ||
@@ -123,6 +126,8 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
         std::set<std::string>{"qmx","matrix-market","h5ad"}:std::set<std::string>{"geojson","measurements-csv"};
     if(reserved.count(info.format_id))refuse("format ID collides with a built-in");
     if(descriptor.contains("options"))info.default_options=normalize_reader_plugin_options(descriptor.at("options").dump());
+    if(info.domain==FormatPluginDomain::AnnotationWriter && descriptor.contains("options"))
+        refuse("annotation writer ABI1 does not take default options");
     const auto file=[](const Json& item){return NativePluginFile{field(item,"path",32768),field(item,"sha256",64)};};
     std::vector<NativePluginFile> dependencies;
     const auto& list=descriptor.at("dependencies");if(!list.is_array() || list.size()>63)refuse("invalid dependency count");
@@ -133,7 +138,15 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
     info.implementation_sha256=format_plugin_implementation_identity(info);
     std::array<char,4096> errors{};qpx_reader_text_v1 error{errors.data(),errors.size(),0};
     qpx_reader_status_v1 status;
-    if(info.domain==FormatPluginDomain::Matrix && matrix_directory_abi(info.abi)) {
+    if(info.domain==FormatPluginDomain::AnnotationWriter) {
+        auto entry=reinterpret_cast<decltype(&qpx_annotation_writer_entry_v1)>(
+            result->module->symbol("qpx_annotation_writer_entry_v1"));
+        auto& api=result->annotation_writer;api.struct_size=sizeof(api);
+        try{status=entry(info.abi,&api,&error);}catch(...){refuse("annotation writer entry threw across C ABI");}
+        returned(error,errors.data(),errors.size(),status);
+        if(api.struct_size!=sizeof(api) || api.abi_version!=info.abi)refuse("annotation writer API table mismatch");
+        result->module->callback(api.describe);result->module->callback(api.encode);
+    } else if(info.domain==FormatPluginDomain::Matrix && matrix_directory_abi(info.abi)) {
         auto& api=result->matrix_store;api.struct_size=sizeof(api);
         if(info.abi==4) {
             auto entry=reinterpret_cast<qpx_matrix_format_entry_fn_v4>(result->module->symbol("qpx_matrix_format_entry_v4"));
@@ -215,7 +228,16 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
     std::array<std::array<char,256>,6> buffers{};qpx_format_info_v1 actual{};actual.struct_size=sizeof(actual);
     qpx_reader_text_v1* fields[]={&actual.provider_id,&actual.format_id,&actual.display_name,&actual.version,&actual.contract,&actual.profile};
     for(unsigned i=0;i<6;++i)*fields[i]={buffers[i].data(),buffers[i].size(),0};error.size=0;
-    try{status=info.domain==FormatPluginDomain::Matrix?(matrix_directory_abi(info.abi)?result->matrix_store.describe(&actual,&error):(info.abi>=2?result->matrix_typed.describe(&actual,&error):result->matrix.describe(&actual,&error))):(info.abi>=3?result->metadata.describe(&actual,&error):(info.abi==2?result->geometry.describe(&actual,&error):result->annotation.describe(&actual,&error)));}
+    try {
+        if(info.domain==FormatPluginDomain::AnnotationWriter)
+            status=result->annotation_writer.describe(&actual,&error);
+        else if(info.domain==FormatPluginDomain::Matrix)
+            status=matrix_directory_abi(info.abi)?result->matrix_store.describe(&actual,&error):
+                (info.abi>=2?result->matrix_typed.describe(&actual,&error):result->matrix.describe(&actual,&error));
+        else
+            status=info.abi>=3?result->metadata.describe(&actual,&error):
+                (info.abi==2?result->geometry.describe(&actual,&error):result->annotation.describe(&actual,&error));
+    }
     catch(...){refuse("describe threw across C ABI");}
     returned(error,errors.data(),errors.size(),status);
     std::array<std::string,6> values;

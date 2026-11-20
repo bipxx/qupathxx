@@ -8,7 +8,7 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
-## In progress - export saved pixel annotations as OME ROI XML
+## Verified locally - export saved pixel annotations as OME ROI XML
 
 The optional writer DLL now has a separately negotiated encoding entry.
 It emits standalone OME 2016-06 ROI XML from bounded typed image-pixel
@@ -23,10 +23,19 @@ assertions reused the writer. The first native import exposed an ellipse
 extending before the image origin. The writer now refuses that geometry,
 and an in-frame ellipse passes. The optional GeoJSON diagnostic reported
 its ellipse polygonization and independently retained the exact analytic
-bounds. No host rebuild was needed. Next, add manifest admission and
-connect native project selection, representation/loss checks and
-protected new-file publication to the writer.
+bounds. No host rebuild was needed for the encoder checks.
 [Writer validation](../build/gui-aggregation/catalogue-closure/ome-roi/writer-01/receipt.json)
+
+The native host now admits the writer with the existing format manifest
+loader and projects saved annotations through the typed ABI. The thin CLI
+publishes through the shared protected new-file authority. All ten CLI
+checks passed, including exact selection and reimport, explicit loss
+reporting, hole refusal, wrong digest and protected destinations. Two
+CLI outputs passed the pinned XSD. The first test expected the wrong
+protected-path wording. It reused the same host and module after the
+assertion correction. Next, stage the module with matching host source,
+notices and install/removal evidence.
+[Saved-project validation](../build/gui-aggregation/catalogue-closure/ome-roi/writer-02/receipt.json)
 
 ## Verified locally - stage the NGFF 0.5 series collection module
 
