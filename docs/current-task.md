@@ -11,6 +11,36 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the Loom delivery.
 
+## Verified locally - verify native H5AD spatial provenance on project reattachment
+
+The native H5AD writer embeds the saved coordinate frame and continuous
+domain. The existing indexed H5AD reader consumes XY but relies on a caller
+supplied frame and domain. The new project CLI and SDK route reuse the shared
+decoder and publication guards to check the embedded frame, native value and
+XY types, and selected domain before indexing or attaching the export.
+
+Local and relocated runs each passed 13 checks. Both saved projects retained
+exact ordered IDs, UInt64 counts, binary64 values including signed zero,
+sparse entries, XY bits and canonical frame through reopen and re-export.
+A same-size image with changed pixels refused. Wrong domains, wrong value
+kind, oversized frame strings and missing frames refused without publishing.
+The existing `h5ad` and `h5ad_matrix` suites passed on the changed native core.
+
+The Windows x64 archive has 178 admitted members and SHA-256
+`52990ac595a649155e52ddaf8dc05795bdd1f751d6397853d4b3a0477dc80b1d`.
+Selective removal deleted 178 owned files and preserved 27 files. The host
+source overlay reproduced the exact compiler-input manifest. The cached build
+reused the writer, native runtime dependencies and Python-free configuration.
+The established H5AD catalogue mapping still reconstructs feature names and
+types. Keep extended catalogue metadata in the format backlog and return to
+the next demonstrated workflow gap.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/h5ad-frame-replay/handoff/qupathxx-h5ad-frame-replay-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/h5ad-frame-replay/handoff/relocated-replay.json) ·
+[Legacy native tests](../build/gui-aggregation/catalogue-closure/h5ad-frame-replay/legacy-tests.log) ·
+[Source replay](../build/gui-aggregation/catalogue-closure/h5ad-frame-replay/handoff/source-replay.log) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/h5ad-frame-replay/handoff/relocated%20and%20removed/receipt.json)
+
 ## Verified locally - reattach native Loom exports without a positions TSV
 
 Reader 1.1.0 adds an independently versioned optional matrix ABI5 extension.

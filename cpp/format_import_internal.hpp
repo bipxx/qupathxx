@@ -76,5 +76,8 @@ ExpressionMatrixImportResult import_matrix_store_guarded(const std::string& prov
     const std::string& input, const std::string& positions, const std::string& output,
     const MatrixStorePluginImportOptions&, const std::optional<std::string>&,
     const std::function<void()>& verify_target, const std::atomic<bool>*);
+ExpressionMatrixImportResult import_h5ad_matrix_guarded(const std::string& input,const std::string& output,
+    H5adOptions,const ExpressionMatrixImportOptions&,const std::function<void()>& verify_native_target,
+    const std::atomic<bool>*);
 
 }

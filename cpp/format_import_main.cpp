@@ -652,6 +652,7 @@ void help(){
         "       qupathxx_format_import [bootstrap options] matrix-index PROVIDER INPUT POSITIONS IMAGE NEW_QMX [--plugin-options-json JSON]\n"
         "       qupathxx_format_import [bootstrap options] matrix-project-index PROVIDER INPUT POSITIONS INPUT_PROJECT IMAGE_ID NEW_QMX [--plugin-options-json JSON]\n"
         "       qupathxx_format_import [bootstrap options] matrix-project-index-embedded PROVIDER INPUT INPUT_PROJECT IMAGE_ID NEW_QMX [--plugin-options-json JSON]\n"
+        "       qupathxx_format_import [bootstrap options] matrix-project-index-h5ad INPUT INPUT_PROJECT IMAGE_ID NEW_QMX VALUE_DOMAIN\n"
         "       qupathxx_format_import [bootstrap options] matrix-store-index PROVIDER STORE PRIMARY_KEY POSITIONS IMAGE NEW_QMX [--plugin-options-json JSON]\n"
         "       qupathxx_format_import [bootstrap options] matrix-project-store-index PROVIDER STORE PRIMARY_KEY POSITIONS INPUT_PROJECT IMAGE_ID NEW_QMX [--plugin-options-json JSON]\n"
         "       qupathxx_format_import matrix-info QMX\n"
@@ -861,6 +862,26 @@ int execute(std::vector<std::string> args){
             if(const auto view=server->tiff_view())report["series"]=view->series;
             project->save_new(output,512ull*1024*1024,1024ull*1024*1024,&cancelled,verify);
             std::cout<<report.dump()<<'\n';
+            return 0;
+        }
+        if(args[0]=="matrix-project-index-h5ad") {
+            if(args.size()<6 || (args.size()-6)%2)
+                throw std::invalid_argument("matrix-project-index-h5ad requires INPUT INPUT_PROJECT IMAGE_ID NEW_QMX VALUE_DOMAIN");
+            const auto selection=source_options(args,6,SourceOptionsFor::MatrixProject);
+            if(selection.format_options)throw std::invalid_argument("Native H5AD indexing does not use plugin options");
+            qpx::H5adOptions options;
+            options.frame.plane=selection.matrix_plane;
+            options.value_domain=args[5];
+            options.domain=options.value_domain=="raw-counts"?qpx::ExpressionValueDomain::Counts:qpx::ExpressionValueDomain::Continuous;
+            const auto indexed=qpx::index_native_h5ad_for_project(args[1],args[4],args[2],image_id(args[3]),
+                std::move(options),{},&cancelled);
+            const auto& meta=indexed.metadata;
+            std::cout<<json{{"schema","qpx.format-import-cli/1"},{"state","indexed"},{"command",args[0]},
+                {"output",indexed.path},{"file_sha256",indexed.file_sha256},{"source_sha256",meta.source_sha256},
+                {"features",meta.features},{"observations",meta.observations},{"entries",meta.entries},
+                {"frame_sha256",meta.spatial_frame.value().sha256()},{"input_profile",meta.input_profile},
+                {"value_domain",meta.value_domain},{"positions_sha256",meta.input_sha256[0]},
+                {"position_source","embedded"}}.dump()<<'\n';
             return 0;
         }
         if(args[0]=="matrix-index" || args[0]=="matrix-project-index" || args[0]=="matrix-project-index-embedded"){

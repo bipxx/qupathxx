@@ -32,6 +32,8 @@ public:
     // Includes catalogue/cache/block/chunk work; excludes allocator/process RSS.
     std::size_t stream_work_bytes() const;
     void require_current(const std::atomic<bool>* cancelled=nullptr) const;
+    // Verify the native writer profile against canonical saved-frame JSON.
+    void require_native_export(const std::string& frame_json,const std::atomic<bool>* cancelled=nullptr) const;
     // Native streaming sink; no retained matrix or Python callback. Entries are
     // observation-major for dense/CSR, feature-major for CSC. Missing sparse
     // coordinates are measured zeros; duplicate stored coordinates refuse.

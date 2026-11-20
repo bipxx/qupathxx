@@ -427,6 +427,23 @@ ExpressionMatrixImportResult import_expression_matrix_store_plugin(const std::st
         const MatrixStorePluginImportOptions& options,const std::optional<std::string>& plugin_options,const std::atomic<bool>* c) {
     return detail::import_matrix_store_guarded(provider_id,input,positions,store,options,plugin_options,{},c);
 }
+ExpressionMatrixImportResult index_native_h5ad_for_project(const std::string& input,const std::string& new_qmx,
+        const std::string& input_project,std::uint64_t image,H5adOptions options,
+        const ExpressionMatrixImportOptions& limits,const std::atomic<bool>* c) {
+    workflow_checkpoint(c);
+    const auto output=detail::export_path(new_qmx);
+    const auto source=detail::export_path(input);
+    const MatrixProjectImage target(input_project,image,c);
+    const detail::ReaderFileGuard guard(source);
+    const auto protect=[&]{
+        target.verify(output,c);
+        guard.verify();
+        detail::protect_spatial_path(source,guard.version()->identity,output);
+    };
+    protect();
+    options.frame=target.frame(options.frame.plane,c);
+    return detail::import_h5ad_matrix_guarded(source,output,std::move(options),limits,protect,c);
+}
 ExpressionMatrixImportResult detail::import_matrix_store_guarded(const std::string& provider_id,
         const std::string& input,const std::string& positions,const std::string& store,
         const MatrixStorePluginImportOptions& options,const std::optional<std::string>& plugin_options,

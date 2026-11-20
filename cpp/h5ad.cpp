@@ -84,7 +84,8 @@ void hard_path(hid_t file,const std::string& path){
 std::vector<hsize_t> dimensions(hid_t space){const auto rank=H5Sget_simple_extent_ndims(space);require(rank>=0 && rank<=2,"unsupported rank");std::vector<hsize_t> dims(rank);status(H5Sget_simple_extent_dims(space,dims.data(),nullptr),"read dimensions");return dims;}
 struct Strings {
     std::size_t used=0;
-    static void* alloc(std::size_t n,void* context){auto& self=*static_cast<Strings*>(context);if(n>257 || self.used+n+sizeof(std::size_t)>256u*1024)return nullptr;auto* p=static_cast<std::size_t*>(std::malloc(n+sizeof(std::size_t)));if(!p)return nullptr;*p=n;self.used+=n+sizeof(std::size_t);return p+1;}
+    std::size_t max_bytes=256;
+    static void* alloc(std::size_t n,void* context){auto& self=*static_cast<Strings*>(context);if(!n || n>self.max_bytes+1 || self.used+n+sizeof(std::size_t)>256u*1024)return nullptr;auto* p=static_cast<std::size_t*>(std::malloc(n+sizeof(std::size_t)));if(!p)return nullptr;*p=n;self.used+=n+sizeof(std::size_t);return p+1;}
     static void free(void* ptr,void* context){if(!ptr)return;auto* p=static_cast<std::size_t*>(ptr)-1;static_cast<Strings*>(context)->used-=*p+sizeof(std::size_t);std::free(p);}
 };
 std::string attribute(hid_t object,const char* name){
@@ -115,6 +116,34 @@ void dataset(hid_t data,const H5adOptions& p){
     const auto filters=H5Pget_nfilters(dcpl);require(filters>=0 && filters<=3,"filter count exceeds admitted subset");
     for(int i=0;i<filters;++i){unsigned flags=0;std::size_t count=16;unsigned values[16];const auto f=H5Pget_filter2(dcpl,i,&flags,&count,values,0,nullptr,nullptr);require(f==H5Z_FILTER_DEFLATE || f==H5Z_FILTER_SHUFFLE || f==H5Z_FILTER_FLETCHER32,"unreviewed dataset filter");require(count<=16,"filter parameters exceed limit");}
     if(layout==H5D_CHUNKED){hsize_t dims[2];const auto n=H5Pget_chunk(dcpl,2,dims);require(n>0 && n<=2,"unsupported chunk rank");Handle type(H5Dget_type(data));std::uint64_t bytes=H5Tget_size(type);for(int i=0;i<n;++i){require(dims[i] && bytes<=p.chunk_bytes/dims[i],"decoded chunk exceeds byte limit");bytes*=dims[i];}}
+}
+std::string scalar_string(hid_t file,const std::string& path,const H5adOptions& options,std::size_t maximum) {
+    hard_path(file,path);
+    Handle data(H5Dopen2(file,path.c_str(),H5P_DEFAULT)),space(H5Dget_space(data)),type(H5Dget_type(data));
+    dataset(data,options);
+    encoding(data,"string","0.2.0");
+    require(H5Sget_simple_extent_type(space)==H5S_SCALAR && H5Tget_class(type)==H5T_STRING &&
+        H5Tis_variable_str(type)>0 && H5Tget_cset(type)==H5T_CSET_UTF8,"expected scalar UTF-8 dataset "+path);
+    Handle transfer(H5Pcreate(H5P_DATASET_XFER));
+    Strings strings{0,maximum};
+    status(H5Pset_vlen_mem_manager(transfer,Strings::alloc,&strings,Strings::free,&strings),"bound scalar UTF-8 allocation");
+    char* value=nullptr;
+    const auto result=H5Dread(data,type,space,space,transfer,&value);
+    std::string text;
+    try {
+        status(result,"read bounded scalar "+path);
+        require(value && strings.used>sizeof(std::size_t),"missing bounded scalar "+path);
+        const auto bytes=strings.used-sizeof(std::size_t);
+        require(value[bytes-1]=='\0' && !std::memchr(value,'\0',bytes-1),"invalid scalar UTF-8 storage "+path);
+        text.assign(value,bytes-1);
+        detail::bounded_utf8(text,maximum);
+    } catch(...) {
+        if(value && !strings.used)H5free_memory(value);
+        else H5Treclaim(type,space,transfer,&value);
+        throw;
+    }
+    status(H5Treclaim(type,space,transfer,&value),"release bounded scalar");
+    return text;
 }
 struct Number {bool integer=false,signed_integer=false;std::uint64_t u=0;std::int64_t i=0;double d=0;};
 std::uint64_t index(const Number& n){require(n.integer,"sparse index/shape is not integer");if(n.signed_integer){require(n.i>=0,"negative sparse index/shape");return std::uint64_t(n.i);}return n.u;}
@@ -173,6 +202,32 @@ std::size_t H5adReader::stream_work_bytes() const {
     if(d.meta.encoding!="array"){const bool csr=d.meta.encoding=="csr_matrix";const auto outer=csr?d.meta.observations.size():d.meta.features.size(),inner=csr?d.meta.features.size():d.meta.observations.size();charge(used,(outer+1+2*inner)*sizeof(std::uint64_t),d.options.work_bytes);}return used;
 }
 void H5adReader::require_current(const std::atomic<bool>* c)const{workflow_checkpoint(c);detail::ReaderFileGuard guard(data_->path);const auto& a=*guard.version();const auto& b=*data_->version;if(a.identity!=b.identity || a.identity_scheme!=b.identity_scheme || a.bytes!=b.bytes || a.modified_token!=b.modified_token || a.change_token!=b.change_token || a.stamp_scheme!=b.stamp_scheme)throw WorkflowInputChanged("H5AD source changed");guard.verify();}
+void H5adReader::require_native_export(const std::string& frame_json,const std::atomic<bool>* c) const {
+    const auto& d=*data_;
+    auto lock=library_lock(c);
+    detail::ReaderFileGuard guard(d.path);
+    require_current(c);
+    require(d.options.matrix=="X" && d.options.spatial=="obsm/spatial" && d.meta.encoding=="csr_matrix",
+        "native export requires CSR X and obsm/spatial");
+    Errors errors;
+    auto file=open_file(d.path);
+    hard_path(file,"uns");
+    Handle uns(H5Gopen2(file,"uns",H5P_DEFAULT));
+    encoding(uns,"dict","0.1.0");
+    require(scalar_string(file,"uns/qpx_coordinate_frame",d.options,4096)==frame_json,
+        "embedded H5AD frame differs from the saved image frame");
+    const auto domain=H5Lexists(uns,"qpx_matrix_domain",H5P_DEFAULT);
+    status(domain,"check native H5AD domain metadata");
+    const bool counts=d.meta.domain==ExpressionValueDomain::Counts;
+    require(counts?domain==0:domain>0 && scalar_string(file,"uns/qpx_matrix_domain",d.options,128)==d.meta.value_domain,
+        "embedded H5AD value domain differs from the requested domain");
+    Handle values(H5Dopen2(file,"X/data",H5P_DEFAULT)),value_type(H5Dget_type(values));
+    Handle xy(H5Dopen2(file,"obsm/spatial",H5P_DEFAULT)),xy_type(H5Dget_type(xy));
+    require(H5Tequal(xy_type,H5T_IEEE_F64LE)>0 && H5Tequal(value_type,counts?H5T_STD_U64LE:H5T_IEEE_F64LE)>0,
+        "native H5AD value or coordinate type differs from the writer profile");
+    guard.verify();
+    require_current(c);
+}
 void H5adReader::stream(const std::function<void(const H5adEntry&)>& sink,const std::atomic<bool>* c)const {
     require(bool(sink),"native entry sink required");auto lock=library_lock(c);require_current(c);const auto& d=*data_;const auto& m=d.meta;Errors errors;auto file=open_file(d.path);
     const auto emit=[&](std::uint64_t obs,std::uint64_t feature,const Number& n){H5adEntry e;e.observation=obs;e.feature=feature;if(m.domain==ExpressionValueDomain::Counts)e.count=count(n);else e.continuous=real(n);sink(e);};
@@ -198,6 +253,7 @@ H5adReader::H5adReader(const std::string&,H5adOptions,const std::atomic<bool>*){
 const H5adMetadata& H5adReader::metadata()const{throw std::runtime_error("H5AD unavailable");}
 std::size_t H5adReader::stream_work_bytes()const{throw std::runtime_error("H5AD unavailable");}
 void H5adReader::require_current(const std::atomic<bool>*)const{throw std::runtime_error("H5AD unavailable");}
+void H5adReader::require_native_export(const std::string&,const std::atomic<bool>*) const{throw std::runtime_error("H5AD unavailable");}
 void H5adReader::stream(const std::function<void(const H5adEntry&)>&,const std::atomic<bool>*)const{throw std::runtime_error("H5AD unavailable");}
 #endif
 }

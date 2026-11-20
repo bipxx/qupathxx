@@ -440,6 +440,12 @@ Windows host also verify the embedded image frame and restore XY coordinates
 without a separate table. Observation display names remain outside the
 current QMX import profile.
 
+The native H5AD reader also verifies the writer's embedded image frame and
+value domain when indexing for a saved project. The exact counts, continuous
+samples and XY positions survive reopen and re-export. Feature names and types
+follow the existing H5AD-to-QMX catalogue mapping.
+[Native H5AD reattachment](../plugins/h5ad_writer/README.md)
+
 ### Candidate source evidence and risk decisions
 
 Checked2026-11-14. These are planning references, not newly admitted dependency

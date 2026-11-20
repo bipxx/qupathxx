@@ -21,6 +21,22 @@ Windows native CLI to export an attached matrix.
 qupathxx_format_import --format-plugins C:/plugins/h5ad/h5ad-writer-plugins.json project-matrix-export INPUT_PROJECT IMAGE_ID ASSOCIATION_ID NEW_H5AD org.qupathxx.h5ad-writer
 ```
 
+To reattach a framed native export, use a host with `matrix-project-index-h5ad`
+and the original saved image. The command verifies the embedded frame and the
+requested value domain, then indexes the existing XY array and sparse `X`.
+Use `raw-counts` for counts and the original domain label for continuous data.
+
+```powershell
+qupathxx_format_import matrix-project-index-h5ad export.h5ad INPUT_PROJECT IMAGE_ID restored.qmx raw-counts
+qupathxx_format_import matrix-attach INPUT_PROJECT IMAGE_ID restored.qmx FILE_SHA256 NEW_PROJECT
+```
+
+The `file_sha256` comes from the index report. This route uses the existing
+native H5AD reader and its QMX catalogue mapping. It keeps axis IDs while
+feature names and types are reconstructed by that mapping, and observation
+display names remain outside the QMX profile. Use the general H5AD import for
+external files that require a caller-supplied frame or different dataset keys.
+
 The encoder creates a new staging file, and the host publishes only to a
 new, unprotected destination. The profile caps each axis at two million
 rows, stored entries at fifty million, and published output at 4 GiB.

@@ -2,6 +2,7 @@
 #include "qupathxx/core.hpp"
 #include "qupathxx/expression_matrix.hpp"
 #include "qupathxx/format_plugins.hpp"
+#include "qupathxx/h5ad.hpp"
 #include "qupathxx/directory_store.hpp"
 #include "qupathxx/spatial_counts.hpp"
 #include <map>
@@ -52,6 +53,10 @@ ExpressionMatrixImportResult index_embedded_expression_matrix_for_project(const 
     const std::string& input,const std::string& new_qmx,const std::string& input_project,
     std::uint64_t image,MatrixPluginImportOptions options={},
     const std::optional<std::string>& plugin_options=std::nullopt,const std::atomic<bool>* cancelled=nullptr);
+// Verify the embedded frame and selected value domain of a native H5AD export.
+ExpressionMatrixImportResult index_native_h5ad_for_project(const std::string& input,const std::string& new_qmx,
+    const std::string& input_project,std::uint64_t image,H5adOptions,
+    const ExpressionMatrixImportOptions& limits={},const std::atomic<bool>* cancelled=nullptr);
 // ABI3 only: one explicitly selected local store, complete native positions and
 // protected new-only QMX. Inventory observations and content hashes are separate.
 ExpressionMatrixImportResult import_expression_matrix_store_plugin(const std::string& provider_id,
