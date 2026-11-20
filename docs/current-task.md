@@ -11,6 +11,35 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the Loom delivery.
 
+## Verified locally - preserve straight alpha in raw PNG crops
+
+Select X02's transparent PNG crop workflow. The native PNG reader exposes
+straight RGBA samples, including RGB under zero alpha. The current PNG writer
+profiles produced grayscale or RGB. The optional RGBA writer uses the same
+raw region ABI and accepts the PNG reader's ordered straight-alpha channels.
+
+The relocated package and an offline writer rebuild each passed 10 checks.
+Independent PNG readback and the native PNG reader preserved all four UInt8
+and UInt16 samples, including RGB at zero alpha. The complete saved-project
+crop retained its calibration. Four identically named TIFF channels refused
+because their source did not establish straight alpha. Rebuilt grayscale and
+RGB modules each passed their 12 checks. All three packaged writer profiles
+were admitted together.
+
+The 95-member Windows x64 archive SHA-256 is
+`54095b9c35418bbd44b872d2522dc3c93a11a0da6ae9a68ecac16f74e836bd93`.
+Selective removal deleted 95 owned files and preserved 110 reader, writer
+and research files. The host binaries were reused. The initial stage found
+that the reader's earlier manifest lacked a source-license member. The final
+88-member reader companion admission matched the exact retained archive.
+Broader alpha-bearing source profiles require explicit alpha association.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/png-rgba-writer/handoff/qupathxx-png-rgba-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/png-rgba-writer/handoff/relocated-replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/png-rgba-writer/handoff/rebuilt-replay.json) ·
+[Combined catalogue](../build/gui-aggregation/catalogue-closure/png-rgba-writer/handoff/coadmission.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/png-rgba-writer/handoff/relocated%20and%20removed/receipt.json)
+
 ## Verified locally - preserve H5AD feature names and types on project replay
 
 The frozen host reproduced the metadata loss by changing `feature` to

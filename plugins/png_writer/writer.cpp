@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <qupathxx/image_writer_plugin.h>
 #include "../format-common/reader_input.hpp"
+#include "../format-common/json_tree.hpp"
 #include "../../cpp/stored_zip_write.hpp"
 #include <charconv>
 
@@ -10,8 +11,10 @@ using Request = qpx_image_writer_request_v1;
 constexpr std::uint64_t maximum_bytes = 512ull * 1024 * 1024;
 constexpr std::uint32_t maximum_dimension = 0x7fffffffu;
 constexpr std::size_t block_bytes = 32768;
-constexpr bool rgb = QPX_PNG_COLOR_TYPE == 2;
-constexpr std::uint32_t channels = rgb ? 3 : 1;
+constexpr bool rgba = QPX_PNG_COLOR_TYPE == 6;
+constexpr bool color = QPX_PNG_COLOR_TYPE != 0;
+constexpr std::uint32_t channels = rgba ? 4 : color ? 3 : 1;
+constexpr std::uint32_t buffered_channels = channels-1;
 constexpr std::uint64_t plane_buffer_limit = 128ull * 1024 * 1024;
 constexpr std::uint64_t page_samples = 8192;
 
@@ -22,31 +25,45 @@ void request_samples(const Request& request,std::uint32_t channel,std::uint64_t 
     if (status!=QPX_READER_OK) fail("PNG sample source refused",status);
 }
 
-void require_rgb_names(const Request& request) {
-    constexpr std::array<std::string_view,3> names{"Red","Green","Blue"};
-    for (std::size_t c=0;c<names.size();++c) {
+void require_color_names(const Request& request) {
+    constexpr std::array<std::string_view,4> names{"Red","Green","Blue","Alpha"};
+    for (std::size_t c=0;c<channels;++c) {
         const auto& label=request.channel_names[c];
         require(label.data && label.size==names[c].size() &&
                 std::string_view(label.data,std::size_t(label.size))==names[c],
-                "PNG truecolor writer requires ordered Red, Green and Blue channels");
+                rgba ? "PNG alpha writer requires ordered Red, Green, Blue and Alpha channels" :
+                    "PNG truecolor writer requires ordered Red, Green and Blue channels");
     }
+}
+
+void require_straight_alpha(const Request& request) {
+    // Channel names describe layout but do not establish alpha association.
+    // The retained native PNG reader supplies unassociated PNG sample codes.
+    const auto& input=request.provenance_json;
+    require(input.data && input.size>=2 && input.size<=128u*1024,"Invalid PNG source provenance");
+    Arena arena(1024u*1024);
+    const qpx_native_json::Tree tree({input.data,std::size_t(input.size)},&arena.memory,request.cancel,64,2048,16);
+    const auto& root=tree.root();
+    require(qpx_native_json::string(tree.get(root,"schema"))=="qpx.raw-image-export/1" &&
+            qpx_native_json::string(tree.get(root,"reader"))=="org.qupathxx.png",
+            "PNG alpha writer requires straight-alpha samples from the native PNG reader");
 }
 
 class RasterSamples {
     const Request& request_;
     std::size_t sample_bytes_;
     std::vector<char> earlier_;
-    std::array<char,rgb ? page_samples*2 : 0> tail_;
+    std::array<char,color ? page_samples*2 : 0> tail_;
     const std::uint64_t pixels_;
 
 public:
     RasterSamples(const Request& request,std::size_t sample_bytes)
         :request_(request),sample_bytes_(sample_bytes),pixels_(request.width*request.height) {
-        if constexpr (rgb) {
+        if constexpr (color) {
             const auto bytes_per_plane=pixels_*sample_bytes_;
-            require(bytes_per_plane<=plane_buffer_limit/2,"PNG RGB plane buffers exceed 128 MiB");
-            earlier_.resize(std::size_t(2*bytes_per_plane));
-            for (std::uint32_t c=0;c<2;++c)
+            require(bytes_per_plane<=plane_buffer_limit/std::max(1u,buffered_channels),"PNG color plane buffers exceed 128 MiB");
+            earlier_.resize(std::size_t(buffered_channels*bytes_per_plane));
+            for (std::uint32_t c=0;c<buffered_channels;++c)
                 for (std::uint64_t first=0;first<pixels_;) {
                     const auto count=std::min(page_samples,pixels_-first);
                     request_samples(request_,c,first,count,earlier_.data()+(c*pixels_+first)*sample_bytes_);
@@ -56,13 +73,14 @@ public:
     }
 
     void write(std::uint64_t first,std::uint64_t count,char* dest) {
-        if constexpr (rgb) {
-            request_samples(request_,2,first,count,tail_.data());
-            const auto* red=earlier_.data()+first*sample_bytes_;
-            const auto* green=red+pixels_*sample_bytes_;
-            const auto* blue=tail_.data();
+        if constexpr (color) {
+            request_samples(request_,buffered_channels,first,count,tail_.data());
+            std::array<const char*,channels> planes{};
+            for (std::size_t c=0;c<buffered_channels;++c)
+                planes[c]=earlier_.data()+(c*pixels_+first)*sample_bytes_;
+            planes.back()=tail_.data();
             for (std::size_t i=0;i<count;++i)
-                for (const auto* plane : {red,green,blue})
+                for (const auto* plane : planes)
                     for (std::size_t b=sample_bytes_;b>0;--b)
                         *dest++=plane[i*sample_bytes_+b-1];
         } else {
@@ -194,9 +212,13 @@ qpx_reader_status_v1 QPX_FORMAT_CALL encode(const Request* request,qpx_reader_te
                 request->width && request->width<=maximum_dimension &&
                 request->height && request->height<=maximum_dimension && request->max_output_bytes &&
                 request->max_output_bytes<=maximum_bytes,"Invalid PNG writer request");
-        if constexpr (rgb) {
+        if constexpr (rgba) {
+            require(request->channels==channels,"PNG alpha writer requires exactly four channels");
+            require_color_names(*request);
+            require_straight_alpha(*request);
+        } else if constexpr (color) {
             require(request->channels==channels,"PNG truecolor writer requires exactly three channels");
-            require_rgb_names(*request);
+            require_color_names(*request);
         } else {
             require(request->channels==channels,"PNG grayscale writer requires exactly one channel");
         }
@@ -215,7 +237,7 @@ qpx_reader_status_v1 QPX_FORMAT_CALL encode(const Request* request,qpx_reader_te
         ihdr[9]=QPX_PNG_COLOR_TYPE;
         png.chunk("IHDR",{ihdr.data(),ihdr.size()});
         calibration(png);
-        if constexpr (!rgb) png.international_text("QuPathxx channel",request->channel_names[0],1024);
+        if constexpr (!color) png.international_text("QuPathxx channel",request->channel_names[0],1024);
         png.international_text("QuPathxx raw crop",request->provenance_json,128u*1024);
         raster(png,sample_bytes);
         png.chunk("IEND",{});
