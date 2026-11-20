@@ -108,10 +108,11 @@ the historical pixel result remains intact.
 OpenSlide can use additional files. Its official [format inventory](https://openslide.org/formats/)
 and [MIRAX](https://openslide.org/formats/mirax/) / [Hamamatsu](https://openslide.org/formats/hamamatsu/)
 descriptions document such layouts. The native MIRAX path observes the declared
-metadata, index and tile files in `compound_files` and checks their versions on
-display reads. The default OpenSlide observation remains `primary_file`, which
-covers the supplied file. Dependencies for other multi-file layouts still need
-reader-specific observation.
+metadata, index and tile files in `compound_files`. The bounded Hamamatsu VMS
+profile records same-directory JPEGs for focal plane zero, the map and any
+available declared macro or optimization file. Both paths check file versions on
+display reads. Other OpenSlide layouts, including VMS with an absent declared
+optimization file or unsupported path syntax, retain `primary_file` coverage.
 
 `request_source` hashes the captured descriptor's locator on the existing native
 worker and exposes the immutable `association` alongside `result`. A mismatch is

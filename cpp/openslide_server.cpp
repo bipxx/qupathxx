@@ -1,7 +1,9 @@
 #include <filesystem>
+#include "ascii_case.hpp"
 #include "reader_file_guard.hpp"
 #include "qupathxx/image_server.hpp"
 #include "qupathxx/workflow.hpp"
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <locale>
@@ -31,21 +33,27 @@ std::string_view property(openslide_t* slide, const char* name) {
     check(slide);
     return value ? std::string_view(value) : std::string_view{};
 }
+bool plain_companion_name(std::string_view name) {
+    return !name.empty() && name != "." && name != ".." && name.find_first_of("/\\:") == name.npos;
+}
+int positive_count(std::string_view text) {
+    if (text.empty()) return 0;
+    const auto end = text.data() + text.size();
+    int count = 0;
+    const auto parsed = std::from_chars(text.data(), end, count);
+    return parsed.ec == std::errc{} && parsed.ptr == end && count > 0 ? count : 0;
+}
 std::vector<std::string> mirax_companions(openslide_t* slide, const std::string& locator) {
     auto directory = std::filesystem::u8path(locator);
     directory.replace_extension();
-    const auto count_text = property(slide, "mirax.DATAFILE.FILE_COUNT");
-    if (count_text.empty()) throw std::runtime_error("MIRAX is missing the data file count");
-    const auto end = count_text.data() + count_text.size();
-    int count = 0;
-    const auto parsed = std::from_chars(count_text.data(), end, count);
+    const int count = positive_count(property(slide, "mirax.DATAFILE.FILE_COUNT"));
     // Slidedat.ini and the index also count toward the 63-companion source limit.
-    if (parsed.ec != std::errc{} || parsed.ptr != end || count < 1 || count > 61)
+    if (count < 1 || count > 61)
         throw std::runtime_error("MIRAX data file count is outside the supported range");
 
     std::vector<std::string> paths{(directory / "Slidedat.ini").u8string()};
     auto add = [&](std::string_view name) {
-        if (name.empty() || name == "." || name == ".." || name.find_first_of("/\\:") != name.npos)
+        if (!plain_companion_name(name))
             throw std::runtime_error("MIRAX requires named companion files directly inside its slide directory");
         paths.push_back((directory / std::filesystem::u8path(name)).u8string());
     };
@@ -53,6 +61,58 @@ std::vector<std::string> mirax_companions(openslide_t* slide, const std::string&
     for (int i = 0; i < count; ++i)
         add(property(slide, ("mirax.DATAFILE.FILE_" + std::to_string(i)).c_str()));
     return paths;
+}
+
+std::vector<std::string> vms_companions(openslide_t* slide, const std::filesystem::path& directory) {
+    const int cols = positive_count(property(slide, "hamamatsu.NoJpegColumns"));
+    const int rows = positive_count(property(slide, "hamamatsu.NoJpegRows"));
+    if (!cols || !rows || rows > 62 / cols) return {};
+
+    std::vector<std::string> paths;
+    auto add = [&](std::string_view name) {
+        // The published property is the literal INI value. Escaped and nested
+        // names need their own observation contract.
+        if (!plain_companion_name(name)) return false;
+        paths.push_back((directory / std::filesystem::u8path(name)).u8string());
+        return true;
+    };
+    if (!add(property(slide, "hamamatsu.MapFile"))) return {};
+    for (int row = 0; row < rows; ++row) {
+        for (int col = 0; col < cols; ++col) {
+            const auto position = std::to_string(col) + "," + std::to_string(row) + ")";
+            auto name = property(slide, ("hamamatsu.ImageFile(" + position).c_str());
+            if (name.empty()) name = property(slide, ("hamamatsu.ImageFile(0," + position).c_str());
+            if (name.empty() && !row && !col) {
+                name = property(slide, "hamamatsu.ImageFile");
+                if (name.empty()) name = property(slide, "hamamatsu.ImageFile(0)");
+            }
+            // OpenSlide has already validated that each decoded grid slot is unique.
+            if (!add(name)) return {};
+        }
+    }
+    const auto macro = property(slide, "hamamatsu.MacroImage");
+    if (!macro.empty() && !add(macro)) return {};
+    const auto hints = property(slide, "hamamatsu.OptimisationFile");
+    if (!hints.empty()) {
+        if (!add(hints)) return {};
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(std::filesystem::u8path(paths.back()), error)) return {};
+    }
+    std::sort(paths.begin(), paths.end());
+    paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+    return paths.size() <= 63 ? paths : std::vector<std::string>{};
+}
+
+std::vector<std::string> slide_companions(openslide_t* slide, const std::string& locator) {
+    const auto vendor = property(slide, OPENSLIDE_PROPERTY_NAME_VENDOR);
+    if (vendor == "mirax") return mirax_companions(slide, locator);
+    if (vendor == "hamamatsu") {
+        const auto path = std::filesystem::u8path(locator);
+        auto extension = path.extension().u8string();
+        detail::ascii_lower_in_place(extension);
+        if (extension == ".vms") return vms_companions(slide, path.parent_path());
+    }
+    return {};
 }
 
 std::optional<double> calibration(openslide_t* handle, const char* key) {
@@ -69,16 +129,15 @@ public:
         detail::ReaderFileGuard guard(locator_);
         auto pending = open_handle(locator_);
         FileGuards companions;
-        if (property(pending.get(), OPENSLIDE_PROPERTY_NAME_VENDOR) == "mirax") {
-            const auto paths = mirax_companions(pending.get(), locator_);
+        const auto paths = slide_companions(pending.get(), locator_);
+        if (!paths.empty()) {
             for (const auto& companion : paths)
                 companions.push_back(std::make_unique<detail::ReaderFileGuard>(companion));
             // Reopen with the full set guarded before using metadata or decoded pixels.
             pending.reset();
             pending = open_handle(locator_);
-            if (property(pending.get(), OPENSLIDE_PROPERTY_NAME_VENDOR) != "mirax" ||
-                mirax_companions(pending.get(), locator_) != paths)
-                throw WorkflowInputChanged("MIRAX companion set changed during opening");
+            if (slide_companions(pending.get(), locator_) != paths)
+                throw WorkflowInputChanged("OpenSlide companion set changed during opening");
         }
         auto count = openslide_get_level_count(pending.get()); check(pending.get());
         if (count <= 0) throw std::runtime_error("OpenSlide returned no pyramid levels");
@@ -125,7 +184,7 @@ public:
                 companion = *guards.back()->version();
             }
             if (!detail::same_reader_files(*source_, observed))
-                throw WorkflowInputChanged("MIRAX source files changed; reopen the slide");
+                throw WorkflowInputChanged("OpenSlide source files changed; reopen the slide");
         }
         PixelBuffer result(r.width,r.height);
         std::vector<std::uint32_t> argb(result.bytes().size()/4);

@@ -355,6 +355,11 @@ OpenSlide4.0.1 pin. The runtime version/build needs its own evidence.
 | W05 | DM3/DM4, DeltaVision, MetaMorph, Andor SIF, SPE, SlideBook and remaining microscopy/acquisition dialects | Unreviewed individually; reconcile the [Bio-Formats index](https://bio-formats.readthedocs.io/en/stable/supported-formats.html) at FP00. Native implementation, schema rights, codec and fixture evidence are independent requirements. Do not promise a port of every Java reader |
 | W06 | General medical DICOM / volumetric series | Contract first: native series/file identity, pixel/affine/spacing/photometric interpretation and typed view. This is a separate workflow from WSI, with no clinical claim |
 
+The [authored Hamamatsu VMS JPEG profile](current-task.md#verified-locally---bind-hamamatsu-vms-jpeg-companions-to-project-verification)
+also verifies exact level-zero seam and map replay through W01 with observed
+same-directory companions. Scanner-specific VMS layouts and VMU are separate
+qualification targets.
+
 Candidate discovery must use current primary sources: QuPath's
 [format guide](https://qupath.readthedocs.io/en/stable/docs/intro/formats.html)
 describes a useful reference, not our acceptance target. An older claim that no

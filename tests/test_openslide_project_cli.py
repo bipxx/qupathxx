@@ -135,3 +135,57 @@ def test_openslide_primary_file_relocation(tmp_path):
     assert Path(receipt["reader_source"]["primary"]["path"]) == moved
     assert after.read_bytes() == before.read_bytes()
     assert verified.read_bytes() == original_project
+
+
+def test_vms_project_jpeg_companions(tmp_path):
+    importer = os.environ.get("QUPATHXX_TEST_FORMAT_IMPORT")
+    region = os.environ.get("QUPATHXX_TEST_TIFF_REGION")
+    if not (importer and region):
+        pytest.skip("Both native CLI paths are required")
+    image = pytest.importorskip("PIL.Image")
+    for name, width, height, phase in (("left.jpg", 128, 96, 0), ("right.jpg", 128, 96, 32),
+                                        ("map.jpg", 64, 24, 96), ("macro.jpg", 32, 24, 128)):
+        samples = bytes((2 * x + 3 * y + 41 * c + phase) % 256
+                        for y in range(height) for x in range(width) for c in range(3))
+        image.frombytes("RGB", (width, height), samples).save(
+            tmp_path / name, quality=95, subsampling=0, restart_marker_blocks=4)
+    source = tmp_path / "authored.vms"
+    source.write_text("[Virtual Microscope Specimen]\nNoLayers=1\nNoJpegColumns=2\nNoJpegRows=1\n"
+                      "ImageFile=left.jpg\nImageFile(0,1,0)=right.jpg\nImageFile(1,0,0)=ignored.jpg\n"
+                      "MapFile=map.jpg\nMacroImage=macro.jpg\nPhysicalWidth=128000\nPhysicalHeight=72000\n",
+                      encoding="ascii")
+    created, verified, recovered = (tmp_path / name for name in ("source.qpx", "verified.qpx", "recovered.qpx"))
+    project = report(importer, "project-create", source, created)
+    assert (project["reader"], project["width"], project["height"]) == ("openslide", 256, 96)
+    image_id = project["image_id"]
+    review = report(importer, "project-review-source", created, image_id, source)
+    assert review["scope"] == "compound_files" and review["coverage"] == "compound_primary_only"
+    assert [Path(member["path"]).name for member in review["companions"]] == [
+        "left.jpg", "macro.jpg", "map.jpg", "right.jpg"]
+    report(importer, "project-adopt-source", created, image_id, source, review["review_sha256"], verified)
+    before = verified.read_bytes()
+
+    crops = ((112, 12, 0, 32, 24), (64, 16, 2, 16, 12))
+    for i, crop in enumerate(crops):
+        output = tmp_path / f"before-{i}.pam"
+        report(region, "--project-region", verified, image_id, *crop, output, "--receipt")
+        pixels = output.read_bytes().split(b"ENDHDR\n", 1)[1]
+        assert set(pixels[3::4]) == {255} and len(set(pixels[::4])) > 1
+
+    tile = tmp_path / "right.jpg"
+    old_tile = tile.rename(tmp_path / "old-tile.jpg")
+    shutil.copyfile(old_tile, tile)
+    refused = tmp_path / "refused.pam"
+    result = run(region, "--project-region", verified, image_id, *crops[0], refused, "--receipt")
+    assert result.returncode == 1 and "differs from saved source verification" in result.stderr, result.stderr
+    assert not refused.exists()
+    changed = report(importer, "project-review-source", verified, image_id, source)
+    assert changed["primary_sha256"] == review["primary_sha256"]
+    assert changed["comparison"] == "changed_dependencies" and changed["requires_acceptance"]
+    report(importer, "project-adopt-source", verified, image_id, source, changed["review_sha256"],
+           recovered, "--accept-changed")
+    for i, crop in enumerate(crops):
+        output = tmp_path / f"after-{i}.pam"
+        report(region, "--project-region", recovered, image_id, *crop, output, "--receipt")
+        assert output.read_bytes() == (tmp_path / f"before-{i}.pam").read_bytes()
+    assert verified.read_bytes() == before

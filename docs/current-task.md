@@ -8,6 +8,25 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - bind Hamamatsu VMS JPEG companions to project verification
+
+The native reader opened an authored two-column Hamamatsu VMS slide, but
+review listed no companions. The bounded same-directory VMS profile now
+records the declared focal-plane-zero JPEGs, map and named optional companions.
+The fixture reports two JPEG tiles, a map and a macro. A byte-identical tile
+replacement requires explicit adoption before export. Recovered level-zero
+seam and level-two map crops match all 960 pixels from the frozen Windows
+reader. The pinned decoder reports six levels and 0.5 × 0.75 µm spacing.
+
+One cached importer/region build and the VMS, MIRAX and Huron CLI checks
+passed without retries. The regression generates its pixels locally, which
+avoids downloading a scanner archive for this contract. Unrecognized VMS
+layouts, VMU and absent declared optimization files retain primary-only
+coverage. Keep the tested authored profile with the next native handoff.
+[Baseline](../build/openslide-vms-coverage/baseline-review.log) ·
+[CLI regression](../build/openslide-vms-coverage/replay-01.log) ·
+[Exact crop comparison](../build/openslide-vms-coverage/frozen-comparison.log)
+
 ## Verified locally - align primary-only source relocation review and replay
 
 The native importer accepted a byte-identical copy of a verified Huron TIFF
