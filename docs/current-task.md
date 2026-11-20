@@ -8,6 +8,25 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - stage the NGFF 0.5 chunk key module and corresponding source
+
+The independent Windows x64 archive for version 1.18.0 contains 144 verified
+members and binds the exact compiler inputs, notices and two producer
+receipts. Its SHA-256 is
+`3b782989ea8b2b64c85cfa9416b390f2757a1ada29364f0fdefacc5d28b2831e`.
+The relocated archive and the offline rebuild from its source each passed
+all 16 checks with the existing native host. The rebuild used the admitted
+SDK and produced module SHA-256
+`61be23e4249a5ebc5ccecafd33fa55ce8622ef2054f0c745a6f6eea98071b2af`.
+Selective removal deleted 143 package files and preserved the two host
+executables, their three shared DLLs and the study file. The existing host and
+SDK avoided a second product build. Next, confirm an admitted producer store
+and define the contract for NGFF 0.5 label descriptions.
+[Archive and admission](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/package.log) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/zip-replay.log) ·
+[Offline replay](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/offline-replay.log) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/removal-v118/receipt.json)
+
 ## Verified locally - read the declared Zarr 3 chunk key encoding
 
 The optional NGFF 0.5 plugin refused a valid store with migrated v2-style
@@ -22,7 +41,7 @@ regular and sharded producer stores. The affected native Zarr 2 suites also
 passed. The first project assertion expected a different guard message. The
 first sharded producer invocation used the wrong sample type. Correcting the
 test expectation and passing the fixture's big-endian Float32 options reused
-the same module. Corresponding-source staging for this version remains open.
+the same module. The matching Windows package has its own receipt above.
 NGFF 0.5 label descriptions still require their own provider contract.
 [Baseline](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/baseline.log) ·
 [Targeted checks](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/replay-02.log) ·

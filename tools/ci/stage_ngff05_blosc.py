@@ -7,7 +7,7 @@ from pathlib import Path
 import zipfile
 
 from check_material_staging import check_archive, inventory
-from check_ngff05 import FLEXIBLE_INDEX_CONTRACT
+from check_ngff05 import CHUNK_KEY_CONTRACT, FLEXIBLE_INDEX_CONTRACT
 from stage_ngff05 import (INVENTORY, LABELS, PACKET, PROVIDER, ImagePackage, compiled_inputs)
 from stage_ngff_labels import ROOT, encoded, file_sha, load
 
@@ -16,6 +16,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("runtime", "output", "zip"):
         parser.add_argument(f"--{key}", type=Path, required=True)
+    parser.add_argument("--chunk-key-validation-dir", type=Path,
+                        help="Use the 1.18.0 regular and sharded producer receipts")
     parser.add_argument("--write-inventory", action="store_true")
     args = parser.parse_args()
     assert not args.output.exists() and not args.zip.exists()
@@ -54,29 +56,41 @@ def main():
     module = runtime / "qpx_ngff05_plugin.dll"
     manifest = runtime / "ngff05-reader-plugins.json"
     entry, = load(manifest)["plugins"]
-    assert (entry["provider_id"], entry["version"], entry["contract"]) == (PROVIDER, "1.17.0", FLEXIBLE_INDEX_CONTRACT)
+    chunk_keys = args.chunk_key_validation_dir
+    version, contract = ("1.18.0", CHUNK_KEY_CONTRACT) if chunk_keys else ("1.17.0", FLEXIBLE_INDEX_CONTRACT)
+    assert (entry["provider_id"], entry["version"], entry["contract"]) == (PROVIDER, version, contract)
     binary_sha = file_sha(module)
     assert binary_sha == entry["module"]["sha256"] == file_sha(PACKET / "cache/Release" / module.name)
     host_sha = file_sha(runtime / "qupathxx_region.exe")
     validation = {}
-    for label, count, kind in (
+    legacy_cases = (
         ("v117-index-start-check-v117-02", 13, "checks"),
         ("v117-index-end-check-v117", 12, "checks"),
         ("v117-index-end-crc-check-v117", 13, "checks"),
         ("sharded-producer-01-check-v117", 13, "checks"),
         ("v117-legacy-shards", 46, "commands"),
-    ):
-        path = PACKET / label / "results.json"
+    )
+    cases = (("producer-regular", 30, "commands"), ("producer-sharded-f32", 43, "commands")) if chunk_keys else legacy_cases
+    for label, count, kind in cases:
+        path = (chunk_keys or PACKET) / label / "results.json"
         result = load(path)
         assert result["passed"] and len(result[kind]) == count
         assert result["module_sha256"] == binary_sha and result["region_sha256"] == host_sha
         assert result["manifest_sha256"] == file_sha(manifest)
+        if chunk_keys:
+            sharded = label == "producer-sharded-f32"
+            assert result["sharded"] is sharded and result["codec"] == "bytes"
+            assert (result["data_type"], result["endian"]) == (("float32", "big") if sharded else ("uint16", "little"))
         validation[label] = file_sha(path)
-    frames = PACKET / "v117-frame-regression/results.json"
-    frame_check = load(frames)
-    assert frame_check["passed"] and len(frame_check["checks"]) == 19
-    assert frame_check["manifest_sha256"] == file_sha(manifest)
-    validation["frames"] = file_sha(frames)
+    if chunk_keys:
+        path = "tests/test_ngff05_chunk_keys.py"
+        package.add("source/" + path, (ROOT / path).read_bytes(), path)
+    else:
+        frames = PACKET / "v117-frame-regression/results.json"
+        frame_check = load(frames)
+        assert frame_check["passed"] and len(frame_check["checks"]) == 19
+        assert frame_check["manifest_sha256"] == file_sha(manifest)
+        validation["frames"] = file_sha(frames)
     parents.extend([package.members[source], package.members[snappy_source],
                     package.members["source/third_party/zstd-1.5.7.tar.gz"],
                     package.members["bin/libopenslide-1.dll"], package.members["FROZEN-SOURCE-AVAILABILITY.json"]])

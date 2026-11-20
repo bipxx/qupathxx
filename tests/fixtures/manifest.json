@@ -109536,6 +109536,358 @@
             "qupathxx-root-license"
           ]
         }
+      },
+      {
+        "filename": "ome_zarr.cpp",
+        "source": "cpp/ome_zarr.cpp",
+        "bytes": 22411,
+        "sha256": "521573651d9b1fd3e5c4df5af833ce5695ef11cc13c944359c9e164c19dada0b",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr_internal.hpp",
+        "source": "cpp/ome_zarr_internal.hpp",
+        "bytes": 4137,
+        "sha256": "0f24dfa38da386b59c3311b8aa852fbfedf9a872e72384c5c1442d7ab3288a83",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-code-0f24dfa38da386b59c3311b8",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "ome_zarr_metadata.cpp",
+        "source": "cpp/ome_zarr_metadata.cpp",
+        "bytes": 35060,
+        "sha256": "525fa1528458fe0f6efce9fcdca796f0ead46db85845c5763345e64d9494caab",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-code-525fa1528458fe0f6efce9fc",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "plugin_build.cmake",
+        "source": "plugins/image-common/plugin_build.cmake",
+        "bytes": 4315,
+        "sha256": "8cc0d259e056e9835a9a65749ed7d3ae45cb29c9e436dd3be0a21369ec6bf455",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-code-8cc0d259e056e9835a9a6574",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "rgba8_reader.hpp",
+        "source": "plugins/image-common/rgba8_reader.hpp",
+        "bytes": 20930,
+        "sha256": "7b05a4222a5557a8dd1650d25621738c221260a136d7b2afc6631ef60c9d063f",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-code-7b05a4222a5557a8dd1650d2",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "write_manifest.cmake",
+        "source": "plugins/image-common/write_manifest.cmake",
+        "bytes": 1977,
+        "sha256": "2b09171d351926a9c81d1b726fb1fe09bc81ae062cab45c8c0f98c868f1c6755",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-code-2b09171d351926a9c81d1b72",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "CMakeLists.txt",
+        "source": "plugins/ngff05/CMakeLists.txt",
+        "bytes": 2250,
+        "sha256": "7f9222ed4065fc55b1bc8ce3f988b4bceface38936c403fad51c5e99e188e9ec",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-code-7f9222ed4065fc55b1bc8ce3",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "check_ngff05.py",
+        "source": "tools/ci/check_ngff05.py",
+        "bytes": 51768,
+        "sha256": "0d8615675a8c35c87572202fd6095a514ae9becfe94c377e194d404a126a2fe4",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-code-0d8615675a8c35c87572202f",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "stage_ngff05_blosc.py",
+        "source": "tools/ci/stage_ngff05_blosc.py",
+        "bytes": 7319,
+        "sha256": "b619d1163b06903489c932191f26611c70dfeb7809262519c6737b2c8069283b",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-code-b619d1163b06903489c93219",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "test_ngff05_chunk_keys.py",
+        "source": "tests/test_ngff05_chunk_keys.py",
+        "bytes": 6172,
+        "sha256": "d23326ac47f755ca06dbcea03fab91d1de16ae49e265c14cefba209972d272a9",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-code-d23326ac47f755ca06dbcea0",
+          "category": "admitted_open",
+          "kind": "code",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "qpx_ngff05_plugin.dll",
+        "source": "Validated NGFF 0.5 Blosc DLL",
+        "bytes": 2598400,
+        "sha256": "a6989e155dd191487964c9f1c8360834833653e5b403221d4de4f056ce9e2185",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-derived_asset-a6989e155dd191487964c9f1-d5fb137a0bdf",
+          "category": "admitted_open",
+          "kind": "derived_asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "imagej-roi-MIT-80742b0081e0ac5094ad4d7a",
+            "imagej-roi-MIT-2b75a051d2f82fd95f613c70",
+            "imagej-roi-MIT-cebb5441f1ce851444f47a7d",
+            "imagej-roi-MIT-5f227d243c0d5c0d67c4c72b",
+            "imagej-roi-MIT-20b9bc4469ee490bc626d8db",
+            "imagej-roi-MIT-46429c1b87ea71962ffb68dc",
+            "imagej-roi-MIT-5c9b21e0a13ac0bab8dea676",
+            "imagej-roi-MIT-a025807281c5d92fdfddcc99",
+            "imagej-roi-MIT-9e617825317910352f2a2025",
+            "imagej-roi-MIT-01fa7af8fdd1ba7b1c12089b",
+            "imagej-roi-MIT-0ed6fdb0ef91f163cca312b7",
+            "imagej-roi-MIT-a8b73e55242731375c088133",
+            "imagej-roi-MIT-b4a762967b174de0c43896b4",
+            "imagej-roi-MIT-0239037872b622a5f3f42fa1",
+            "imagej-roi-MIT-bf015623518c5aab4762d9a4",
+            "imagej-roi-MIT-c6f0664c4965287154505837",
+            "imagej-roi-MIT-3c562f1783e1fc9476ed53d8",
+            "imagej-roi-MIT-960d1fefbe7cb220292b07e4",
+            "imagej-roi-MIT-6f072fb2b9e151ad9645cb03",
+            "imagej-roi-MIT-40a03177d519ba378e59bed0",
+            "imagej-roi-MIT-e622910868b019ba09460c96",
+            "imagej-roi-MIT-9c5b54a455e96c63788c157d",
+            "imagej-roi-MIT-5d133945d0859acaa82c50c1",
+            "imagej-roi-MIT-76012b860dc76e7c28efead6",
+            "imagej-roi-MIT-626b7e10290a2bb558634b8b",
+            "imagej-roi-MIT-4629b547aa6b6629c266b1b4",
+            "imagej-roi-MIT-e09dd80f2263ff192d60bad1",
+            "imagej-roi-MIT-71e606c586174ff875f5996a",
+            "imagej-roi-MIT-d144ac2ab6bb92be35bfda7e",
+            "imagej-roi-MIT-37ff788879d4b14ffa2e79bd",
+            "imagej-roi-MIT-e60398b282767374747db20a",
+            "imagej-roi-MIT-257716f0958e9fd6c1dc3f03",
+            "imagej-roi-MIT-d5da966796c089fa89cba547",
+            "imagej-roi-MIT-c340e7b148543b0abfd719dd",
+            "imagej-roi-MIT-cdf56265d14b80505796dfb9",
+            "imagej-roi-MIT-3322dce8f63e69930806bd86",
+            "imagej-roi-MIT-4c079acb8f6936c4f787fd57",
+            "imagej-roi-MIT-fb30fb50c325a1b5610a62a9",
+            "imagej-roi-MIT-cb12b0e5903b1ec90aaa96a4",
+            "imagej-roi-MIT-85e2fbdfe07f1a44b90d5422",
+            "imagej-roi-MIT-67ed7b164db48556bb4ae409",
+            "imagej-roi-MIT-88d7eb42b19599cab4885657",
+            "imagej-roi-MIT-8777a878c20a412dd04c8011",
+            "imagej-roi-MIT-2d4e2d9f6e6a0c2d2adadcb6",
+            "imagej-roi-MIT-1547b367895f8be9f8283ae2",
+            "imagej-roi-MIT-ddf06784ca9448b4899db96a",
+            "ngff05-Zlib-code-ae13d72e1dbe3d06a5a1b87a-5cf3fefbd381",
+            "ngff05-Zlib-code-818667d6ab6a37fe7469cb06-5cf3fefbd381",
+            "ngff-labels-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+            "ngff05-AGPL-3.0-only-code-f8d44fd0434c1a745aa3ed7c",
+            "ngff05-AGPL-3.0-only-code-c52eb49be284290f3cc496e4",
+            "ngff05-AGPL-3.0-only-code-cf536158a3fc7804c86a612e",
+            "ngff05-AGPL-3.0-only-code-9f6c462bd0ff2a1f4bbd7ea3",
+            "ngff05-AGPL-3.0-only-code-8bd63035bd2c8d9cf5b74b0b",
+            "ngff05-AGPL-3.0-only-code-331a1d5cc8d18e269d1583d5",
+            "ngff05-AGPL-3.0-only-code-ee01037fa1c2a28334cd89e1",
+            "ngff05-AGPL-3.0-only-code-39776adde7410d19d15e335e",
+            "ngff05-AGPL-3.0-only-code-ac46d8d6ac26cc5bb5e9fb8b",
+            "ngff05-AGPL-3.0-only-code-fa8f23f95717d3e774ed2430",
+            "ngff05-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+            "ngff05-AGPL-3.0-only-code-0f24dfa38da386b59c3311b8",
+            "ngff05-AGPL-3.0-only-code-525fa1528458fe0f6efce9fc",
+            "ngff05-AGPL-3.0-only-code-67fb2bb1f7197d0d1829aa5f",
+            "ngff05-AGPL-3.0-only-code-9ef083a84d390f461f9a9931",
+            "ngff05-AGPL-3.0-only-code-4eb7e3abcfc233501d12a71c",
+            "ngff05-AGPL-3.0-only-code-9affc3daeb32c3d810a2a669",
+            "ngff05-AGPL-3.0-only-code-5ad461bfd870aa041e18a0fe",
+            "ngff05-AGPL-3.0-only-code-ba411fc5d6a1d958eb0b4c32",
+            "ngff05-AGPL-3.0-only-code-8cc0d259e056e9835a9a6574",
+            "ngff05-AGPL-3.0-only-code-2b518d78a7dd9270b8a2614a",
+            "ngff05-AGPL-3.0-only-code-7b05a4222a5557a8dd1650d2",
+            "ngff05-AGPL-3.0-only-code-02f6217f284dc00d2dd8a975",
+            "ngff05-AGPL-3.0-only-code-f8a80800a000d271b8d8d82e",
+            "ngff05-AGPL-3.0-only-code-2b09171d351926a9c81d1b72",
+            "ngff05-AGPL-3.0-only-code-3c21423c9aed5072e7ce58bb",
+            "ngff05-AGPL-3.0-only-code-05521d38784f1ea2d8c88291",
+            "ngff05-AGPL-3.0-only-code-7f9222ed4065fc55b1bc8ce3",
+            "ngff05-AGPL-3.0-only-code-f1c0b2abb68254c5cb139945",
+            "ngff05-AGPL-3.0-only-code-67b97a2cec99965c67009457",
+            "ngff05-AGPL-3.0-only-code-ab416e822b88de4089a4651b",
+            "ngff05-AGPL-3.0-only-code-fcdcfae1432b784831bbdb28",
+            "ngff05-AGPL-3.0-only-code-35fb2d608cd8db4bea2278f6",
+            "ngff05-AGPL-3.0-only-code-75f83f9d84274dcc091ce400",
+            "ngff05-AGPL-3.0-only-code-b4c1859f05e7b8870edc7b52",
+            "ngff05-AGPL-3.0-only-code-e550efc2713d26ba91f19a4b",
+            "ngff05-AGPL-3.0-only-code-639c6dcb840ec2b592a01b69",
+            "ngff05-AGPL-3.0-only-code-0d8615675a8c35c87572202f",
+            "ngff05-AGPL-3.0-only-code-a8ce20822234563af5049520",
+            "ngff05-AGPL-3.0-only-code-293313b87dbdaa4028b7ee5c",
+            "ngff05-AGPL-3.0-only-code-205d949c374b44c3eb3f2927",
+            "ngff05-AGPL-3.0-only-code-8a9a842a8aab06322dea4281",
+            "ngff05-AGPL-3.0-only-code-7f5c9276855dd3518a3ae066",
+            "ngff05-AGPL-3.0-only-code-b619d1163b06903489c93219",
+            "ngff05-BSD-3-Clause AND BSD-2-Clause AND MIT AND Zlib-source_archive-9fcd60301aae28f97f1301b7-955e9cf48aca",
+            "parquet-BSD-3-Clause-source_archive-90f74bc1fbf78a6c56b3c4a082",
+            "ngff05-BSD-3-Clause-source_archive-eb33e51f49a15e023950cd78-ec4cece39fb4",
+            "native-output-dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635",
+            "ngff-labels-AGPL-3.0-only-asset-1a315fa8cc289f49bad3fcb9-99194d77e96c"
+          ]
+        }
+      },
+      {
+        "filename": "ngff05-reader-plugins.json",
+        "source": "Exact native module manifest",
+        "bytes": 624,
+        "sha256": "81d4af2bb817c1ad510375ba8ab28a39fd8d9cec95a8e8beb1a0f9205b9185d9",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-asset-81d4af2bb817c1ad510375ba-918f7ad4512d",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "ngff05-AGPL-3.0-only-derived_asset-a6989e155dd191487964c9f1-d5fb137a0bdf"
+          ]
+        }
+      },
+      {
+        "filename": "README.md",
+        "source": "Install and rebuild guide",
+        "bytes": 5914,
+        "sha256": "6d0e042f7cb60318fd432c12cfdc4f62468c77a07f021c33d730ef8671ddb5fd",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-asset-6d0e042f7cb60318fd432c12",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "SOURCE.json",
+        "source": "Exact per-provider and reused-native identities",
+        "bytes": 51798,
+        "sha256": "46e2d4be643bb7c3d941301fb841f67c67cd6080c0ba3563fad76cf4ed10f694",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-asset-46e2d4be643bb7c3d941301f",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
+      },
+      {
+        "filename": "PACKAGE.json",
+        "source": "Exact owned paths and member digests",
+        "bytes": 44312,
+        "sha256": "f81389edf7d492e12ea8a7cdfecd144d7839c9257cab1f5b4eef1c2096deea03",
+        "material": {
+          "id": "ngff05-AGPL-3.0-only-asset-f81389edf7d492e12ea8a7cd",
+          "category": "admitted_open",
+          "kind": "asset",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE; repository author declaration",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupathxx-root-license"
+          ]
+        }
       }
     ],
     "deliveries": {
@@ -112715,6 +113067,179 @@
           "NOTICE.txt": "ngff05-AGPL-3.0-only-notice-f4ccfddb725da2dee0f6dc42",
           "SOURCE.json": "ngff05-AGPL-3.0-only-asset-7a4720dbbdfa0d5798082bfe",
           "PACKAGE.json": "ngff05-AGPL-3.0-only-asset-ca909a5602268520e98de39b"
+        }
+      },
+      "a6989e155dd191487964c9f1c8360834833653e5b403221d4de4f056ce9e2185": {
+        "providers": {
+          "org.qupathxx.ngff05": {
+            "provider_id": "org.qupathxx.ngff05",
+            "display_name": "OME-Zarr NGFF 0.5",
+            "version": "1.18.0",
+            "contract": "ngff05-zarr3-image/19",
+            "abi": 1,
+            "profile": "windows-x64-msvc1944-release-md",
+            "capabilities": {
+              "display_rgba": true,
+              "raw_samples": true,
+              "source_store": true
+            },
+            "module": {
+              "path": "qpx_ngff05_plugin.dll",
+              "sha256": "a6989e155dd191487964c9f1c8360834833653e5b403221d4de4f056ce9e2185"
+            },
+            "dependencies": [
+              {
+                "path": "libopenslide-1.dll",
+                "sha256": "dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635"
+              }
+            ]
+          }
+        },
+        "members": {
+          "FROZEN-SOURCE-AVAILABILITY.json": "ngff-labels-AGPL-3.0-only-asset-1a315fa8cc289f49bad3fcb9-99194d77e96c",
+          "licenses/nlohmann-json/LICENSE.MIT": "native-output-46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+          "licenses/openslide-sdk/cairo/COPYING": "openslide-notice-cairo-COPYING",
+          "licenses/openslide-sdk/cairo/COPYING-LGPL-2.1": "openslide-notice-cairo-COPYING-LGPL-2-1",
+          "licenses/openslide-sdk/cairo/COPYING-MPL-1.1": "openslide-notice-cairo-COPYING-MPL-1-1",
+          "licenses/openslide-sdk/glib/COPYING": "openslide-notice-glib-COPYING",
+          "licenses/openslide-sdk/libdicom/LICENSE": "openslide-notice-libdicom-LICENSE",
+          "licenses/openslide-sdk/libffi/LICENSE": "openslide-notice-libffi-LICENSE",
+          "licenses/openslide-sdk/libjpeg-turbo/LICENSE.md": "openslide-notice-libjpeg-turbo-LICENSE-md",
+          "licenses/openslide-sdk/libjpeg-turbo/README.ijg": "jpeg-plugin-BSD-3-Clause-AND-IJG-AND-Zlib-75815e3bf6484201a3c3d17a",
+          "licenses/openslide-sdk/libpng/LICENSE": "openslide-notice-libpng-LICENSE",
+          "licenses/openslide-sdk/libtiff/LICENSE.md": "native-notice-qpx_tiff-src-LICENSE-md",
+          "licenses/openslide-sdk/libxml2/Copyright": "openslide-notice-libxml2-Copyright",
+          "licenses/openslide-sdk/OpenJPEG/LICENSE": "openslide-notice-openjpeg-LICENSE",
+          "licenses/openslide-sdk/OpenSlide/COPYING.LESSER": "openslide-notice-openslide-COPYING-LESSER",
+          "licenses/openslide-sdk/pixman/COPYING": "openslide-notice-pixman-COPYING",
+          "licenses/openslide-sdk/proxy-libintl/COPYING": "openslide-notice-proxy-libintl-COPYING",
+          "licenses/openslide-sdk/SQLite/PUBLIC-DOMAIN.txt": "openslide-notice-sqlite-PUBLIC-DOMAIN-txt",
+          "licenses/openslide-sdk/uthash/LICENSE": "openslide-notice-uthash-LICENSE",
+          "licenses/openslide-sdk/zlib-ng/LICENSE.md": "openslide-notice-zlib-ng-LICENSE-md",
+          "licenses/openslide-sdk/Zstandard/LICENSE": "openslide-notice-zstandard-LICENSE",
+          "licenses/qupathxx/LICENSE": "annotation-geometry-AGPL-3.0-only-e0eedba615d5cd1b986afb6c",
+          "licenses/tiff-zlib/LICENSE": "imagej-roi-Zlib-e32ff4e00d9d949305376352",
+          "source/LICENSE": "format-family-AGPL-3-0-only-e0eedba615d5cd1b986afb6c",
+          "source/frozen-sdk-interface/include/qupathxx/channel_source.hpp": "annotation-geometry-AGPL-3.0-only-cf536158a3fc7804c86a612e",
+          "source/frozen-sdk-interface/include/qupathxx/export_policy.hpp": "annotation-geometry-AGPL-3.0-only-9f6c462bd0ff2a1f4bbd7ea3",
+          "source/frozen-sdk-interface/include/qupathxx/file_fingerprint.hpp": "annotation-geometry-AGPL-3.0-only-8bd63035bd2c8d9cf5b74b0b",
+          "source/frozen-sdk-interface/include/qupathxx/image_server.hpp": "annotation-geometry-AGPL-3.0-only-331a1d5cc8d18e269d1583d5",
+          "source/frozen-sdk-interface/include/qupathxx/ome_zarr.hpp": "annotation-geometry-AGPL-3.0-only-2dd6963b8c8de432d2a054b0",
+          "source/frozen-sdk-interface/include/qupathxx/raw_image.hpp": "annotation-geometry-AGPL-3.0-only-39776adde7410d19d15e335e",
+          "source/frozen-sdk-interface/cmake/sdk_abi.hpp.in": "molecular-desktop-code-19e29c510f9b0def2344b862",
+          "source/frozen-sdk-interface/cmake/NativeSdk.cmake": "molecular-desktop-code-bc139538a2de5184167c6286",
+          "source/frozen-sdk-interface/DERIVATION.json": "ngff-labels-AGPL-3.0-only-asset-9f6b549750984d415d4a3f67-b5fbc242b21d",
+          "source/frozen-sdk-interface/include/qupathxx/source_identity.hpp": "annotation-geometry-AGPL-3.0-only-ac46d8d6ac26cc5bb5e9fb8b",
+          "source/reader-plugin-kit/share/qupathxx/reader-plugin/LICENSE": "annotation-geometry-AGPL-3.0-only-e0eedba615d5cd1b986afb6c",
+          "source/reader-plugin-kit/share/qupathxx/reader-plugin/profile.cmake": "ngff-labels-AGPL-3.0-only-code-2bd7b70835b86220f6eb5a1d",
+          "bin/libopenslide-1.dll": "native-output-dc8e35ad0ce001c4e878f2bebc23e87fb85d2bdebec5a542af2ecec3cb5cd635",
+          "licenses/zstd/LICENSE": "ngff05-BSD-3-Clause-notice-7055266497633c9025b777c7",
+          "source/third_party/zstd-1.5.7.tar.gz": "ngff05-BSD-3-Clause-source_archive-eb33e51f49a15e023950cd78-ec4cece39fb4",
+          "licenses/blosc/THIRD_PARTY_NOTICES.txt": "ngff05-BSD-3-Clause AND BSD-2-Clause AND MIT AND Zlib-notice-4aaf5bcf308a7d20a39040f9",
+          "source/plugins/blosc-bytes/THIRD_PARTY_NOTICES.txt": "ngff05-BSD-3-Clause AND BSD-2-Clause AND MIT AND Zlib-notice-4aaf5bcf308a7d20a39040f9",
+          "source/third_party/c-blosc-v1.21.6.tar.gz": "ngff05-BSD-3-Clause AND BSD-2-Clause AND MIT AND Zlib-source_archive-9fcd60301aae28f97f1301b7-955e9cf48aca",
+          "source/third_party/snappy-1.2.2.tar.gz": "parquet-BSD-3-Clause-source_archive-90f74bc1fbf78a6c56b3c4a082",
+          "licenses/snappy-1.2.2.tar.gz/snappy-1.2.2/COPYING": "parquet-BSD-3-Clause-notice-55172044f7e241207117448a4d",
+          "source/third_party/native-overlay/json/include/nlohmann/adl_serializer.hpp": "imagej-roi-MIT-80742b0081e0ac5094ad4d7a",
+          "source/third_party/native-overlay/json/include/nlohmann/byte_container_with_subtype.hpp": "imagej-roi-MIT-2b75a051d2f82fd95f613c70",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/abi_macros.hpp": "imagej-roi-MIT-cebb5441f1ce851444f47a7d",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/conversions/from_json.hpp": "imagej-roi-MIT-5f227d243c0d5c0d67c4c72b",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/conversions/to_chars.hpp": "imagej-roi-MIT-20b9bc4469ee490bc626d8db",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/conversions/to_json.hpp": "imagej-roi-MIT-46429c1b87ea71962ffb68dc",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/exceptions.hpp": "imagej-roi-MIT-5c9b21e0a13ac0bab8dea676",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/hash.hpp": "imagej-roi-MIT-a025807281c5d92fdfddcc99",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/input/binary_reader.hpp": "imagej-roi-MIT-9e617825317910352f2a2025",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/input/input_adapters.hpp": "imagej-roi-MIT-01fa7af8fdd1ba7b1c12089b",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/input/json_sax.hpp": "imagej-roi-MIT-0ed6fdb0ef91f163cca312b7",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/input/lexer.hpp": "imagej-roi-MIT-a8b73e55242731375c088133",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/input/parser.hpp": "imagej-roi-MIT-b4a762967b174de0c43896b4",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/input/position_t.hpp": "imagej-roi-MIT-0239037872b622a5f3f42fa1",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/iterators/internal_iterator.hpp": "imagej-roi-MIT-bf015623518c5aab4762d9a4",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/iterators/iter_impl.hpp": "imagej-roi-MIT-c6f0664c4965287154505837",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/iterators/iteration_proxy.hpp": "imagej-roi-MIT-3c562f1783e1fc9476ed53d8",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/iterators/iterator_traits.hpp": "imagej-roi-MIT-960d1fefbe7cb220292b07e4",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/iterators/json_reverse_iterator.hpp": "imagej-roi-MIT-6f072fb2b9e151ad9645cb03",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/iterators/primitive_iterator.hpp": "imagej-roi-MIT-40a03177d519ba378e59bed0",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/json_custom_base_class.hpp": "imagej-roi-MIT-e622910868b019ba09460c96",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/json_pointer.hpp": "imagej-roi-MIT-9c5b54a455e96c63788c157d",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/json_ref.hpp": "imagej-roi-MIT-5d133945d0859acaa82c50c1",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/macro_scope.hpp": "imagej-roi-MIT-76012b860dc76e7c28efead6",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/macro_unscope.hpp": "imagej-roi-MIT-626b7e10290a2bb558634b8b",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/meta/call_std/begin.hpp": "imagej-roi-MIT-4629b547aa6b6629c266b1b4",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/meta/call_std/end.hpp": "imagej-roi-MIT-e09dd80f2263ff192d60bad1",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/meta/cpp_future.hpp": "imagej-roi-MIT-71e606c586174ff875f5996a",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/meta/detected.hpp": "imagej-roi-MIT-d144ac2ab6bb92be35bfda7e",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/meta/identity_tag.hpp": "imagej-roi-MIT-37ff788879d4b14ffa2e79bd",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/meta/is_sax.hpp": "imagej-roi-MIT-e60398b282767374747db20a",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/meta/std_fs.hpp": "imagej-roi-MIT-257716f0958e9fd6c1dc3f03",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/meta/type_traits.hpp": "imagej-roi-MIT-d5da966796c089fa89cba547",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/meta/void_t.hpp": "imagej-roi-MIT-c340e7b148543b0abfd719dd",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/output/binary_writer.hpp": "imagej-roi-MIT-cdf56265d14b80505796dfb9",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/output/output_adapters.hpp": "imagej-roi-MIT-3322dce8f63e69930806bd86",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/output/serializer.hpp": "imagej-roi-MIT-4c079acb8f6936c4f787fd57",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/string_concat.hpp": "imagej-roi-MIT-fb30fb50c325a1b5610a62a9",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/string_escape.hpp": "imagej-roi-MIT-cb12b0e5903b1ec90aaa96a4",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/string_utils.hpp": "imagej-roi-MIT-85e2fbdfe07f1a44b90d5422",
+          "source/third_party/native-overlay/json/include/nlohmann/detail/value_t.hpp": "imagej-roi-MIT-67ed7b164db48556bb4ae409",
+          "source/third_party/native-overlay/json/include/nlohmann/json.hpp": "imagej-roi-MIT-88d7eb42b19599cab4885657",
+          "source/third_party/native-overlay/json/include/nlohmann/json_fwd.hpp": "imagej-roi-MIT-8777a878c20a412dd04c8011",
+          "source/third_party/native-overlay/json/include/nlohmann/ordered_map.hpp": "imagej-roi-MIT-2d4e2d9f6e6a0c2d2adadcb6",
+          "source/third_party/native-overlay/json/include/nlohmann/thirdparty/hedley/hedley.hpp": "imagej-roi-MIT-1547b367895f8be9f8283ae2",
+          "source/third_party/native-overlay/json/include/nlohmann/thirdparty/hedley/hedley_undef.hpp": "imagej-roi-MIT-ddf06784ca9448b4899db96a",
+          "source/third_party/zlib/include/zconf.h": "ngff05-Zlib-code-ae13d72e1dbe3d06a5a1b87a-5cf3fefbd381",
+          "source/third_party/zlib/include/zlib.h": "ngff05-Zlib-code-818667d6ab6a37fe7469cb06-5cf3fefbd381",
+          "source/reader-plugin-kit/include/qupathxx/reader_plugin.h": "ngff-labels-AGPL-3.0-only-code-503cdf136ae6267268f072f3",
+          "source/cpp/directory_inventory.cpp": "ngff05-AGPL-3.0-only-code-f8d44fd0434c1a745aa3ed7c",
+          "source/cpp/directory_inventory.hpp": "ngff05-AGPL-3.0-only-code-c52eb49be284290f3cc496e4",
+          "source/cpp/include/qupathxx/channel_source.hpp": "ngff05-AGPL-3.0-only-code-cf536158a3fc7804c86a612e",
+          "source/cpp/include/qupathxx/export_policy.hpp": "ngff05-AGPL-3.0-only-code-9f6c462bd0ff2a1f4bbd7ea3",
+          "source/cpp/include/qupathxx/file_fingerprint.hpp": "ngff05-AGPL-3.0-only-code-8bd63035bd2c8d9cf5b74b0b",
+          "source/cpp/include/qupathxx/image_server.hpp": "ngff05-AGPL-3.0-only-code-331a1d5cc8d18e269d1583d5",
+          "source/cpp/include/qupathxx/ome_zarr.hpp": "ngff05-AGPL-3.0-only-code-ee01037fa1c2a28334cd89e1",
+          "source/cpp/include/qupathxx/raw_image.hpp": "ngff05-AGPL-3.0-only-code-39776adde7410d19d15e335e",
+          "source/cpp/include/qupathxx/source_identity.hpp": "ngff05-AGPL-3.0-only-code-ac46d8d6ac26cc5bb5e9fb8b",
+          "source/cpp/include/qupathxx/workflow.hpp": "ngff05-AGPL-3.0-only-code-fa8f23f95717d3e774ed2430",
+          "source/cpp/ome_zarr.cpp": "ngff05-AGPL-3.0-only-code-521573651d9b1fd3e5c4df5a",
+          "source/cpp/ome_zarr_internal.hpp": "ngff05-AGPL-3.0-only-code-0f24dfa38da386b59c3311b8",
+          "source/cpp/ome_zarr_metadata.cpp": "ngff05-AGPL-3.0-only-code-525fa1528458fe0f6efce9fc",
+          "source/cpp/ome_zarr_server.cpp": "ngff05-AGPL-3.0-only-code-67fb2bb1f7197d0d1829aa5f",
+          "source/cpp/ome_zarr_store.cpp": "ngff05-AGPL-3.0-only-code-9ef083a84d390f461f9a9931",
+          "source/cpp/reader_file_guard.hpp": "ngff05-AGPL-3.0-only-code-4eb7e3abcfc233501d12a71c",
+          "source/cpp/sha256.hpp": "ngff05-AGPL-3.0-only-code-9affc3daeb32c3d810a2a669",
+          "source/cpp/utf8_text.hpp": "ngff05-AGPL-3.0-only-code-5ad461bfd870aa041e18a0fe",
+          "source/plugins/blosc-bytes/source-lock.json": "ngff05-AGPL-3.0-only-code-ba411fc5d6a1d958eb0b4c32",
+          "source/plugins/image-common/plugin_build.cmake": "ngff05-AGPL-3.0-only-code-8cc0d259e056e9835a9a6574",
+          "source/plugins/image-common/reader_plugin_profile.hpp.in": "ngff05-AGPL-3.0-only-code-2b518d78a7dd9270b8a2614a",
+          "source/plugins/image-common/rgba8_reader.hpp": "ngff05-AGPL-3.0-only-code-7b05a4222a5557a8dd1650d2",
+          "source/plugins/image-common/stage_sdk_runtime.cmake": "ngff05-AGPL-3.0-only-code-02f6217f284dc00d2dd8a975",
+          "source/plugins/image-common/uint16_store_reader.hpp": "ngff05-AGPL-3.0-only-code-f8a80800a000d271b8d8d82e",
+          "source/plugins/image-common/write_manifest.cmake": "ngff05-AGPL-3.0-only-code-2b09171d351926a9c81d1b72",
+          "source/plugins/ngff05/Blosc.cmake": "ngff05-AGPL-3.0-only-code-3c21423c9aed5072e7ce58bb",
+          "source/plugins/ngff05/BloscDecoder.cmake": "ngff05-AGPL-3.0-only-code-05521d38784f1ea2d8c88291",
+          "source/plugins/ngff05/CMakeLists.txt": "ngff05-AGPL-3.0-only-code-7f9222ed4065fc55b1bc8ce3",
+          "source/plugins/ngff05/Snappy.cmake": "ngff05-AGPL-3.0-only-code-f1c0b2abb68254c5cb139945",
+          "source/plugins/ngff05/Zstd.cmake": "ngff05-AGPL-3.0-only-code-67b97a2cec99965c67009457",
+          "source/plugins/ngff05/blosc_chunk.hpp": "ngff05-AGPL-3.0-only-code-ab416e822b88de4089a4651b",
+          "source/plugins/ngff05/blosc_zstd.cpp": "ngff05-AGPL-3.0-only-code-fcdcfae1432b784831bbdb28",
+          "source/plugins/ngff05/ngff05.cpp": "ngff05-AGPL-3.0-only-code-35fb2d608cd8db4bea2278f6",
+          "source/plugins/ngff05/shard_index.hpp": "ngff05-AGPL-3.0-only-code-75f83f9d84274dcc091ce400",
+          "source/plugins/ngff05/tests/shard_index_tests.cpp": "ngff05-AGPL-3.0-only-code-b4c1859f05e7b8870edc7b52",
+          "source/plugins/ngff05/zstd_chunk.hpp": "ngff05-AGPL-3.0-only-code-e550efc2713d26ba91f19a4b",
+          "source/plugins/parquet_matrix/decoder-sources.json": "ngff05-AGPL-3.0-only-code-639c6dcb840ec2b592a01b69",
+          "source/tools/ci/check_ngff05.py": "ngff05-AGPL-3.0-only-code-0d8615675a8c35c87572202f",
+          "source/tools/ci/check_ngff05_blosc_frames.py": "ngff05-AGPL-3.0-only-code-a8ce20822234563af5049520",
+          "source/tools/ci/check_ngff05_index_profiles.py": "ngff05-AGPL-3.0-only-code-293313b87dbdaa4028b7ee5c",
+          "source/tools/ci/check_ngff05_shard_crc.py": "ngff05-AGPL-3.0-only-code-205d949c374b44c3eb3f2927",
+          "source/tools/ci/make_ngff05_producer_fixture.py": "ngff05-AGPL-3.0-only-code-8a9a842a8aab06322dea4281",
+          "source/tools/ci/stage_ngff05.py": "ngff05-AGPL-3.0-only-code-7f5c9276855dd3518a3ae066",
+          "source/tools/ci/stage_ngff05_blosc.py": "ngff05-AGPL-3.0-only-code-b619d1163b06903489c93219",
+          "source/tests/test_ngff05_chunk_keys.py": "ngff05-AGPL-3.0-only-code-d23326ac47f755ca06dbcea0",
+          "bin/qpx_ngff05_plugin.dll": "ngff05-AGPL-3.0-only-derived_asset-a6989e155dd191487964c9f1-d5fb137a0bdf",
+          "bin/ngff05-reader-plugins.json": "ngff05-AGPL-3.0-only-asset-81d4af2bb817c1ad510375ba-918f7ad4512d",
+          "README.md": "ngff05-AGPL-3.0-only-asset-6d0e042f7cb60318fd432c12",
+          "NOTICE.txt": "ngff05-AGPL-3.0-only-notice-f4ccfddb725da2dee0f6dc42",
+          "SOURCE.json": "ngff05-AGPL-3.0-only-asset-46e2d4be643bb7c3d941301f",
+          "PACKAGE.json": "ngff05-AGPL-3.0-only-asset-f81389edf7d492e12ea8a7cd"
         }
       }
     }
