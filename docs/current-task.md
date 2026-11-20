@@ -8,6 +8,23 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## In progress - export saved sparse matrices as AnnData H5AD
+
+The optional native encoder now writes AnnData CSR from paged typed sources.
+AnnData 0.12.7, h5py and the frozen native H5AD reader reopened the synthetic
+counts, continuous and empty fixtures. Checks cover order across page
+boundaries, UTF-8 axis fields, supplied XY, UInt64 maximum, signed binary64
+zero, explicit stored zeros and empty observation rows. The ABI probe also
+verified duplicate/nonfinite refusal, cancellation and exclusive creation.
+
+The first compile exposed a C row type and function name collision. Renaming
+the row reused the cache. The spatial callback then supplied the XY required
+by the native reimport workflow. The build reused the admitted HDF5 and
+prefixed zlib libraries. Next, connect manifest admission, saved QMX pages,
+explicit coordinate-frame provenance and protected publication through the
+native host. The prototype still uses an absolute ASCII staging path.
+[Writer validation](../build/gui-aggregation/catalogue-closure/h5ad-writer/receipt.json)
+
 ## Verified locally - stage the native OME ROI writer and host
 
 The Windows x64 ZIP contains 76 admitted files, including the writer,
