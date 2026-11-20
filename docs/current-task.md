@@ -11,6 +11,25 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - expose guarded saved-project annotation import to the native SDK
+
+`import_project_annotations` now owns companion binding, preview, apply and
+new-project publication for native callers and both CLI commands. The existing
+document preview API is still available. The direct C++ test verified exact
+IDs and geometry after reopen, explicit/automatic descriptor identity, missing
+descriptor refusal, overwrite refusal, and input preservation.
+
+The 39 shape and 18 string-project CLI checks passed along with point import,
+document preview, and the retained oriented OME-TIFF ROI replay. The first
+compile identified the missing declaration header for option normalization.
+After including it, the two affected targets passed on the existing Windows
+configuration with Python disabled. Local CLI SHA-256
+`6465e33d7fe341d6b800dd70d5699e6c43669f8d84189d0b66dcf461c5d8569e`.
+
+[Direct C++ replay](../build/geo-shapes-producer/sdk-project-direct.log) ·
+[SpatialData CLI replay](../build/geo-shapes-producer/sdk-project-shape-replay/automatic-companion.log) ·
+[OME-TIFF ROI replay](../build/geo-shapes-producer/sdk-project-ome-replay/ome-roi-import.log)
+
 ## Verified locally - find the SpatialData shapes descriptor from its Parquet path
 
 The native CLI now resolves the sibling `zarr.json` when the metadata option

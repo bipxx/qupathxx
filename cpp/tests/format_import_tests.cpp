@@ -156,7 +156,40 @@ void directory_target_case(const fs::path& w) {
         check(entry.path().filename().u8string().find(".qpx-tmp-")==std::string::npos,
             "Changed directory left a temporary publication file");
 }
-int dispatch(int argc,char** argv){try{if(argc!=5)throw std::invalid_argument("Usage: CASE MANIFEST FIXTURES WORK");const std::string mode=argv[1];const auto f=fs::absolute(fs::u8path(argv[3])),w=fs::absolute(fs::u8path(argv[4]));configure_format_plugins(fs::absolute(fs::u8path(argv[2])).u8string());check(format_plugin_infos().size()==2&&format_plugin_diagnostics().empty(),"Admit exact typed provider catalog");if(mode=="stale-file-target")stale_file_target_case(w);else if(mode=="stale-compound-target")stale_compound_target_case(f,w);else if(mode=="directory-target")directory_target_case(w);else if(mode=="matrix")matrix_case(f,w);else if(mode=="annotation")annotation_case(f,w);else if(mode=="annotation-stale")stale_case(f,w);else if(mode=="annotation-cancel")cancel_case(f,w);else if(mode=="positions")position_case(f,w);else if(mode=="limits")limit_case(f,w);else if(mode=="legacy")legacy_case(w);else if(mode=="native-id-limits")native_id_limits(f,w);else boundary_case(mode,f,w);std::cout<<"Native import case "<<mode<<" passed\n";return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+void spatialdata_project_case(const fs::path& fixture,const fs::path& work) {
+    const auto project=fixture/"base.qpx";
+    const auto element=fixture/"linked.zarr"/"shapes"/"outer";
+    const auto shapes=element/"shapes.parquet",metadata=element/"zarr.json";
+    const auto project_hash=sha(project),shapes_hash=sha(shapes),metadata_hash=sha(metadata);
+    const auto output=work/"explicit.qpx",automatic=work/"automatic.qpx",refused=work/"refused.qpx";
+    ProjectAnnotationImportOptions options;
+    options.provider_options=R"({"geometry":"geometry","coordinate_system":"image"})";
+    auto import=[&](const fs::path& source,const fs::path& destination) {
+        return import_project_annotations(project.u8string(),1,"org.qupathxx.spatialdata-shapes",
+            source.u8string(),destination.u8string(),options);
+    };
+    fs::create_directory(work);
+    const auto detected=import(shapes,automatic);
+    options.metadata_path=metadata.u8string();
+    const auto explicit_selection=import(shapes,output);
+    check(detected.annotations.preview_sha256==explicit_selection.annotations.preview_sha256 &&
+          detected.annotations.receipt.source_sha256==shapes_hash,"Automatic metadata changed import identity");
+    const auto& objects=detected.annotations.objects;
+    const auto reopened=Project::open_without_journal_recovery(detected.project_path);
+    const auto document=reopened->document(1);
+    check(objects.size()==2 && objects[0].source_id=="001" && objects[1].source_id=="1" &&
+          document->annotation(objects[0].object_id).geometry.bounds().x==1,
+          "Native SpatialData import lost exact IDs or geometry");
+    refuses<WorkflowOutputExists>([&]{import(shapes,automatic);});
+    options.metadata_path.reset();
+    const auto unpaired=work/"shapes.parquet";
+    fs::copy_file(shapes,unpaired);
+    check(refuses([&]{import(unpaired,refused);}).find("zarr.json")!=std::string::npos && !fs::exists(refused),
+          "Missing descriptor was not refused before publication");
+    check(sha(project)==project_hash && sha(shapes)==shapes_hash && sha(metadata)==metadata_hash,
+          "Native import changed an input");
+}
+int dispatch(int argc,char** argv){try{if(argc!=5)throw std::invalid_argument("Usage: CASE MANIFEST FIXTURES WORK");const std::string mode=argv[1];const auto f=fs::absolute(fs::u8path(argv[3])),w=fs::absolute(fs::u8path(argv[4]));configure_format_plugins(fs::absolute(fs::u8path(argv[2])).u8string());check(format_plugin_infos().size()==(mode=="spatialdata-project"?1:2)&&format_plugin_diagnostics().empty(),"Admit exact typed provider catalog");if(mode=="spatialdata-project")spatialdata_project_case(f,w);else if(mode=="stale-file-target")stale_file_target_case(w);else if(mode=="stale-compound-target")stale_compound_target_case(f,w);else if(mode=="directory-target")directory_target_case(w);else if(mode=="matrix")matrix_case(f,w);else if(mode=="annotation")annotation_case(f,w);else if(mode=="annotation-stale")stale_case(f,w);else if(mode=="annotation-cancel")cancel_case(f,w);else if(mode=="positions")position_case(f,w);else if(mode=="limits")limit_case(f,w);else if(mode=="legacy")legacy_case(w);else if(mode=="native-id-limits")native_id_limits(f,w);else boundary_case(mode,f,w);std::cout<<"Native import case "<<mode<<" passed\n";return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
 }
 #ifdef _WIN32
 int wmain(int argc,wchar_t** argv){std::vector<std::string> owned;std::vector<char*> utf8;for(int i=0;i<argc;++i){const int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,argv[i],-1,nullptr,0,nullptr,nullptr);if(n<=0)return 2;std::string s(static_cast<std::size_t>(n),'\0');if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,argv[i],-1,s.data(),n,nullptr,nullptr))return 2;s.pop_back();owned.push_back(std::move(s));}for(auto& s:owned)utf8.push_back(s.data());return dispatch(argc,utf8.data());}

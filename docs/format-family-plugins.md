@@ -459,6 +459,14 @@ membership/chunk guard contract is selected.
 
 ## Native CLI and SDK
 
+For annotation imports that publish a new saved project, use
+`import_project_annotations` from `qupathxx/format_import.hpp`. The native
+service used by `annotations-import` and `points-import` binds companion files,
+applies annotations, and guards the input project, image, and annotation files
+through publication. SDK callers can set `metadata_path` and
+`spatialdata_image_metadata_path` in `ProjectAnnotationImportOptions`.
+SpatialData Shapes discovery uses the Parquet file's sibling `zarr.json`.
+
 The later [pixel geometry TSV provider](../plugins/geometry_tsv/README.md) adds
 rectangle, ellipse, points, polyline, polygon with holes and multipolygon through
 a separate annotation ABI2 entry. Existing QRO/Roi services interpret geometry;

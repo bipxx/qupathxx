@@ -18,8 +18,10 @@
 #include "expression_matrix_project_internal.hpp"
 #include "workflow_input.hpp"
 #include "reader_file_guard.hpp"
+#include "reader_plugin_link.hpp"
 #include "spatial_output_guard.hpp"
 #include "spatial_count_text.hpp"
+#include "strict_json.hpp"
 #include "sha256.hpp"
 #include "tiff_metadata_export.hpp"
 #include "utf8_text.hpp"
@@ -1050,4 +1052,114 @@ bool AnnotationPluginPreview::consumed() const noexcept {return data_ && data_->
 AnnotationPluginPreview preview_annotation_plugin(const Document& doc,const std::string& provider,const std::string& input,const AnnotationPluginImportOptions& options,const std::optional<std::string>& plugin_options,const std::atomic<bool>* c){return FormatImportKernel::capture(doc,provider,input,options,plugin_options,c);}
 AnnotationPluginPreview preview_ome_tiff_annotations(const Document& doc,const std::string& xml,const AnnotationPluginImportOptions& options,const std::atomic<bool>* c){return FormatImportKernel::capture(doc,ome_roi_provider,xml,options,std::nullopt,c,true);}
 AnnotationPluginImportResult apply_annotation_plugin(Document& doc,AnnotationPluginPreview& preview,const std::atomic<bool>* c){return FormatImportKernel::apply(doc,preview,c);}
+
+namespace {
+struct AnnotationMetadataInput {
+    detail::WorkflowInput input;
+    detail::ReaderFileGuard guard;
+
+    AnnotationMetadataInput(const std::string& path,const std::atomic<bool>* c)
+        :input(path,16u*1024,false,c),guard(input.path()) {input.verify(true,c);}
+
+    nlohmann::json read(const std::atomic<bool>* c) const {
+        const auto bytes=detail::read_workflow_input(input,c);
+        detail::StrictJson strict("annotation metadata JSON");
+        (void)nlohmann::json::sax_parse(bytes,&strict);
+        auto value=nlohmann::json::parse(bytes);
+        if(!value.is_object())throw std::invalid_argument("Annotation metadata must be a JSON object");
+        return value;
+    }
+
+    void protect(const std::string& output,const std::atomic<bool>* c) const {
+        guard.verify();input.verify(false,c);
+        detail::protect_spatial_path(input.path(),guard.version()->identity,output);
+    }
+};
+}
+
+ProjectAnnotationImportResult import_project_annotations(const std::string& project_path,
+    std::uint64_t image,const std::string& provider,const std::string& input,const std::string& destination,
+    const ProjectAnnotationImportOptions& options,const std::atomic<bool>* c) {
+    using json=nlohmann::json;
+    const bool spatialdata=provider==polygon_source_provider;
+    const auto& metadata_path=options.metadata_path;
+    const auto& raster_path=options.spatialdata_image_metadata_path;
+    auto provider_options=options.provider_options;
+    if(raster_path && !spatialdata)throw std::invalid_argument("SpatialData raster metadata requires the SpatialData shapes provider");
+    if(options.ome_tiff_stored_coordinates && (provider!=ome_roi_provider || provider_options || metadata_path))
+        throw std::invalid_argument("Stored-coordinate OME-TIFF import selects ROIs from the saved image series");
+    options.interpretation.validate();
+    auto output=detail::export_path(destination);
+    if(std::filesystem::exists(std::filesystem::u8path(output)))throw WorkflowOutputExists("Project output already exists");
+    detail::WorkflowInput primary(project_path,1024ull*1024*1024,true,c),points(input,options.interpretation.file_bytes,false,c);
+    detail::ReaderFileGuard project_file(primary.path()),point_file(points.path());
+    primary.verify(true,c);points.verify(true,c);
+    std::optional<AnnotationMetadataInput> metadata_input,raster_input,level_input;
+    const auto project=Project::open_without_journal_recovery(primary.path());
+    const auto document=project->document(image);
+    if(metadata_path || spatialdata) {
+        const auto annotation_file=std::filesystem::u8path(points.path());
+        const auto sibling=annotation_file.parent_path()/"zarr.json";
+        metadata_input.emplace(metadata_path?*metadata_path:sibling.u8string(),c);
+        const auto metadata_file=std::filesystem::u8path(metadata_input->input.path());
+        if(!metadata_path && metadata_file!=sibling)
+            throw std::invalid_argument("SpatialData shapes require an ordinary sibling zarr.json descriptor");
+        if(metadata_file.parent_path()!=annotation_file.parent_path())
+            throw std::invalid_argument("Annotation metadata must be a sibling of the annotation data file");
+        if(metadata_input->guard.version()->identity==point_file.version()->identity)
+            throw std::invalid_argument("Annotation metadata and data must be separate files");
+        const auto normalized=provider_options?detail::normalize_reader_plugin_options(*provider_options):std::string{};
+        auto bound=normalized.empty()?json::object():json::parse(normalized);
+        for(const auto* key:{"companion_metadata","companion_sha256","companion_name","image_raster"})
+            if(bound.contains(key))throw std::invalid_argument("Annotation companion fields require a guarded metadata input");
+        bound["companion_metadata"]=metadata_input->read(c);
+        bound["companion_sha256"]=metadata_input->input.sha256();
+        bound["companion_name"]=metadata_file.filename().u8string();
+        if(raster_path) {
+            if(bound.contains("image_to_coordinate_system"))
+                throw std::invalid_argument("Select the SpatialData raster metadata or an explicit image affine");
+            raster_input.emplace(*raster_path,c);
+            const auto group=std::filesystem::u8path(raster_input->input.path());
+            const auto image_parent=group.parent_path().parent_path();
+            const auto shapes_parent=metadata_file.parent_path().parent_path();
+            if(group.filename()!="zarr.json" || image_parent.filename()!="images" || shapes_parent.filename()!="shapes" ||
+               image_parent.parent_path()!=shapes_parent.parent_path())
+                throw std::invalid_argument("SpatialData shape and image groups must belong to the same local store");
+            const auto array=group.parent_path()/"s0"/"zarr.json";
+            level_input.emplace(array.u8string(),c);
+            if(std::filesystem::u8path(level_input->input.path())!=array)
+                throw std::invalid_argument("SpatialData level-zero metadata must belong to the selected image group");
+            const auto& target=document->metadata();
+            bound["image_raster"]={{"group",raster_input->read(c)},{"level_zero",level_input->read(c)},
+                {"group_sha256",raster_input->input.sha256()},{"level_zero_sha256",level_input->input.sha256()},
+                {"target_width",target.width},{"target_height",target.height}};
+        }
+        provider_options=detail::normalize_reader_plugin_options(bound.dump());
+    }
+    const auto verified_source=project->source_verification(image);
+    detail::FormatImportImageGuard image_files(document->server(),c,verified_source.get());
+    const auto images=project->images();
+    const auto frame=annotation_plugin_target_frame(*document,c);
+    std::uint64_t applied_revision=0;
+    const auto protect=[&]{
+        workflow_checkpoint(c);project_file.verify();point_file.verify();primary.verify(false,c);points.verify(false,c);image_files.verify(c);
+        detail::protect_spatial_path(primary.path(),project_file.version()->identity,output);
+        detail::protect_spatial_path(points.path(),point_file.version()->identity,output);
+        image_files.protect(output);
+        if(metadata_input)metadata_input->protect(output,c);
+        if(raster_input)raster_input->protect(output,c);
+        if(level_input)level_input->protect(output,c);
+        for(const auto* suffix:{"-journal","-wal","-shm"})detail::protect_spatial_path(primary.path()+suffix,"",output);
+        detail::guard_project_inputs_output(*project,images,output,c);
+        if(applied_revision && (document->revision()!=applied_revision || annotation_plugin_target_frame(*document,c).sha256()!=frame.sha256()))
+            throw WorkflowInputChanged("Applied annotation document/frame changed before project save");
+    };
+    protect();
+    auto preview=options.ome_tiff_stored_coordinates?preview_ome_tiff_annotations(*document,points.path(),options.interpretation,c):
+        preview_annotation_plugin(*document,provider,points.path(),options.interpretation,provider_options,c);
+    auto result=apply_annotation_plugin(*document,preview,c);
+    applied_revision=document->revision();protect();
+    project->save_new(output,512ull*1024*1024,1024ull*1024*1024,c,protect);
+    return {std::move(output),std::move(result)};
+}
 } // namespace qpx

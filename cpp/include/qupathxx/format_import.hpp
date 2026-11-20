@@ -171,4 +171,19 @@ AnnotationPluginPreview preview_ome_tiff_annotations(const Document&,const std::
 // document and preview unconsumed. One successful append creates one undo entry.
 AnnotationPluginImportResult apply_annotation_plugin(Document&,AnnotationPluginPreview&,
     const std::atomic<bool>* cancelled=nullptr);
+
+struct ProjectAnnotationImportOptions {
+    AnnotationPluginImportOptions interpretation;
+    std::optional<std::string> provider_options, metadata_path, spatialdata_image_metadata_path;
+    bool ome_tiff_stored_coordinates=false;
+};
+struct ProjectAnnotationImportResult {
+    std::string project_path;
+    AnnotationPluginImportResult annotations;
+};
+// Import into a new project. Files used to interpret coordinates are guarded
+// through publication. SpatialData shapes default to the sibling zarr.json.
+ProjectAnnotationImportResult import_project_annotations(const std::string& project,
+    std::uint64_t image,const std::string& provider,const std::string& input,const std::string& output,
+    const ProjectAnnotationImportOptions& options={},const std::atomic<bool>* cancelled=nullptr);
 } // namespace qpx
