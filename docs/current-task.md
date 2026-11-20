@@ -8,6 +8,22 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## In progress - import NGFF 0.5 integral label masks
+
+The official writer produced a synthetic two-level reference and two UInt16
+label images with the same XY lattice. One names its source explicitly and
+one uses the standard default. Zarr independently reproduced both label
+levels and the level-zero reference. The shipped 1.18.0 image plugin also
+reproduced all three level-zero arrays exactly without changing any of the
+25 store members. Reuse the existing decoder and native label workflow.
+The next change is the optional label-description adapter, including native
+selection of the matching provider and exact reader identity on replay.
+One cached build should verify both label profiles, raw/crop and frame
+checks, exact properties and code IDs, publication/export, and refusal after
+store or provider identity changes. The frozen host, plugin ZIP and older
+NGFF 0.4 label results retain their identities.
+[Producer contract and evidence](benchmarks/ngff05/README.md#ngff-05-label-mask-producer-baseline)
+
 ## Verified locally - stage the NGFF 0.5 chunk key module and corresponding source
 
 The independent Windows x64 archive for version 1.18.0 contains 144 verified

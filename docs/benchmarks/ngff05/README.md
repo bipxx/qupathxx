@@ -1,5 +1,45 @@
 # I23 OME-Zarr 0.5 producer audit
 
+## NGFF 0.5 label mask producer baseline
+
+The [synthetic generator](../../../tools/ci/make_ngff05_labels_fixture.py)
+uses the pinned [BSD-2-Clause OME writer](https://pypi.org/project/ome-zarr/0.18.0/)
+and Zarr 3.1.6 as development tools. It uses repository-authored integer
+arrays, colors and property values. The 25-member fixture contains no
+external image or model input. The writer packages are outside the reader
+and release payloads.
+
+The store contains a two-level UInt16 reference and two matching
+label pyramids, all with 0.5 × 0.75 µm level-zero pixels. The synthetic
+labels include zero and the exact codes 7, 11 and 46001. Zarr reproduced
+the arrays independently of the native reader. The native region CLI using
+plugin 1.18.0 exported the reference and both level-zero label arrays
+byte-exact at the sample level. All 25 original store members retained their
+hashes. [Producer receipt](../../../build/gui-aggregation/catalogue-closure/ngff05/labels-producer-01/producer.json) ·
+[Native baseline](../../../build/gui-aggregation/catalogue-closure/ngff05/labels-native-baseline/results.json)
+
+The selected import profile uses the [OME-Zarr 0.5 label specification](https://ngff.openmicroscopy.org/0.5/#labels-md).
+The label group provides `attributes.ome.multiscales` and
+`attributes.ome.image-label`. Group version is `0.5`. When present,
+`image-label.version` must also be `0.5`. The producer writes the version on
+the label and reference groups. Its `labels/zarr.json` registry has
+`attributes.ome.labels` without a version. For an explicitly selected
+label, the selected label and reference groups are authoritative for their
+versions. The registry does not resolve the source reference.
+
+Carry the explicit `image-label.source.image` path or the specification's
+`../../` default into the native description and preserve its provenance.
+Resolve it within the store and require the caller's expected reference.
+Require equal pyramid counts, original integral samples and a single label
+channel. The existing label workflow owns the level-zero target frame,
+Z/T and crop checks. Preserve exact label codes, opaque property text,
+RGBA, original group metadata, and the whole-store identity. Give the 0.5
+description its own format identifier within the current description schema.
+The current image plugin provides raw reads. Import, publication and replay
+through the label workflow still require the new description adapter.
+
+## Image producer baseline
+
 The selected workflow is to open a local multiscale image from the direct
 `ome_zarr.writer.write_image` API as original typed samples, with an aligned
 pyramid and calibrated XY/Z/T axes. This audit used [ome-zarr-py 0.18.0](https://github.com/ome/ome-zarr-py/releases/tag/v0.18.0)
