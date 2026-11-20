@@ -115,6 +115,28 @@ requires a matching manifest and the native source-review rules. Restart the hos
 to change configured modules. Remove only manifest-owned plugin package members;
 preserve the host, original images, saved projects and user outputs.
 
+## Embedded ICC reader
+
+Select the separate `org.qupathxx.png-icc` provider for an RGB or straight
+RGBA PNG with one embedded RGB ICC profile up to 1 MiB. It delivers exact
+UInt8 or UInt16 raw codes and separate, straight-alpha sRGB display pixels.
+Hidden RGB under zero alpha remains present in the raw data. PNGs with `tRNS`,
+an additional `sRGB` chunk, unsupported transforms, or invalid profile data
+fail at open. This profile supports ordinary static PNG geometry and the
+same `pHYs` calibration as the static reader.
+[PNG embedded ICC specification](https://www.w3.org/TR/png-3/#11iCCP)
+
+Use the same offline build inputs above with `-DQUPATHXX_PNG_READ_ICC=ON`
+and `-DQUPATHXX_SKCMS_ARCHIVE=<absolute archive path>`. Use the pinned
+skcms `96d9171c94b937a1b5f0293de7309ac16311b722` archive from the JPEG XL
+reader inputs. Build `qpx_png_icc_plugin`. The build supplies its own
+`reader-plugins.json`. Keep it in a separate directory from the static reader
+manifest, and pass its absolute path to `--reader-plugins`. The install includes
+the skcms BSD-3-Clause notice alongside the existing PNG reader notices.
+
+This profile currently covers input and display. Preserving the ICC profile
+through PNG export requires the pending writer handoff.
+
 ## Licenses and scope
 
 Repository-authored adapter code remains AGPL-3.0-only under the repository

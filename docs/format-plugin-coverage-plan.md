@@ -302,7 +302,7 @@ named. Raw/display/recipe availability must be recorded separately.
 
 | ID | Format/profile | State and native route | Required profile decision |
 | --- | --- | --- | --- |
-| I01 | PNG | Delivered `org.qupathxx.png` | Preserve static legal depth/color/Adam7 samples, RGBA8 and pHYs profile; new ICC/APNG handling is a separate contract |
+| I01 | PNG | Delivered `org.qupathxx.png` and locally verified [`org.qupathxx.png-icc`](../plugins/png/README.md#embedded-icc-reader) | The static reader preserves its legal depth/color/Adam7 samples, RGBA8 and pHYs. The separate ICC reader preserves exact 8-/16-bit RGB and straight RGBA samples and transforms display pixels to sRGB. Exact profile transport to the PNG writer remains in X02. |
 | I02 | JPEG/JFIF/EXIF | Delivered `org.qupathxx.jpeg` | Preserve canonical decoded8-bit Gray/RGB, orientation and density contract. CMYK/ICC/arithmetic/other precision remain outside it |
 | I03 | PBM/PGM/PPM/PAM | Delivered `org.qupathxx.pnm` selected P1–P7 profile; legacy P6 route unchanged | Exact UInt8/UInt16 source codes, PBM/PAM polarity, maxval, alpha and explicit BT709/sRGB/linear display; [receipt](benchmarks/pnm-reader-plugin/README.md) |
 | I04 | BMP/DIB | Delivered `org.qupathxx.bmp` selected native profile | BM/40-byte BITMAPINFOHEADER BI_RGB1/4/8/24/32, original indices/RGB, canonical rows and per-axis ppm; X is unused, other headers/compression/alpha profiles refuse |

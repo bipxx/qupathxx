@@ -4,6 +4,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef QPX_PNG_READ_ICC
+#include <skcms.h>
+#endif
 
 /* Keep every object modified after setjmp on the heap. A libpng jump never
  * crosses C++ destructors or depends on indeterminate automatic variables. */
@@ -143,6 +146,7 @@ static void* required_allocation(Decode* d, uint64_t bytes) {
     return pointer;
 }
 
+#ifndef QPX_PNG_READ_ICC
 static void check_color(Decode* d, png_infop info) {
     png_fixed_point gamma, wx, wy, rx, ry, gx, gy, bx, by;
     if (png_get_gAMA_fixed(d->png, info, &gamma) && gamma != 45455)
@@ -152,6 +156,50 @@ static void check_color(Decode* d, png_infop info) {
          gx != 30000 || gy != 60000 || bx != 15000 || by != 6000))
         fail(d, QPX_READER_UNSUPPORTED, "PNG non-sRGB chromaticities are not supported");
 }
+#else
+enum { icc_max_bytes = 1024 * 1024 };
+
+static void retain_icc(Decode* d, int color) {
+    png_charp name;
+    png_bytep profile;
+    png_uint_32 bytes;
+    int method, intent;
+    if ((color != PNG_COLOR_TYPE_RGB && color != PNG_COLOR_TYPE_RGBA) ||
+        png_get_valid(d->png, d->info, PNG_INFO_tRNS))
+        fail(d, QPX_READER_UNSUPPORTED, "PNG ICC reader requires RGB or straight RGBA without tRNS");
+    if (png_get_sRGB(d->png, d->info, &intent) ||
+        !png_get_iCCP(d->png, d->info, &name, &method, &profile, &bytes))
+        fail(d, QPX_READER_UNSUPPORTED, "PNG ICC reader requires one embedded RGB ICC profile");
+    if (bytes > icc_max_bytes)
+        fail(d, QPX_READER_UNSUPPORTED, "PNG ICC profile exceeds 1 MiB");
+    d->image.icc = (unsigned char*)required_allocation(d, bytes);
+    memcpy(d->image.icc, profile, bytes);
+    d->image.icc_bytes = bytes;
+}
+
+static void convert_display(Decode* d, uint64_t pixels) {
+    const qpx_png_image* image = &d->image;
+    const int alpha = image->channels == 4;
+    const size_t stride = image->channels * image->sample_bytes;
+    const skcms_PixelFormat format = image->sample_bytes == 2
+        ? (alpha ? skcms_PixelFormat_RGBA_16161616LE : skcms_PixelFormat_RGB_161616LE)
+        : (alpha ? skcms_PixelFormat_RGBA_8888 : skcms_PixelFormat_RGB_888);
+    skcms_ICCProfile profile;
+    uint64_t at;
+    if (!skcms_Parse(image->icc, image->icc_bytes, &profile) || profile.data_color_space != skcms_Signature_RGB)
+        fail(d, QPX_READER_UNSUPPORTED, "PNG ICC profile is not a supported RGB input profile");
+    for (at = 0; at < pixels;) {
+        const size_t count = (size_t)(pixels - at > 8192 ? 8192 : pixels - at);
+        checkpoint(d);
+        if (!skcms_Transform(image->raw + at * stride, format,
+            alpha ? skcms_AlphaFormat_Unpremul : skcms_AlphaFormat_Opaque,
+            &profile, image->rgba + at * 4, skcms_PixelFormat_RGBA_8888,
+            skcms_AlphaFormat_Unpremul, skcms_sRGB_profile(), count))
+            fail(d, QPX_READER_UNSUPPORTED, "PNG ICC profile cannot transform to sRGB");
+        at += count;
+    }
+}
+#endif
 
 static uint16_t source_sample(const unsigned char* row, uint32_t x,
     uint32_t channel, uint32_t channels, uint32_t depth) {
@@ -164,36 +212,43 @@ static uint16_t source_sample(const unsigned char* row, uint32_t x,
     return (uint16_t)(((uint16_t)row[index * 2] << 8) | row[index * 2 + 1]);
 }
 
+#ifndef QPX_PNG_READ_ICC
 static unsigned char display_sample(uint16_t value, uint32_t depth) {
     if (depth == 16) return (unsigned char)(value >> 8);
     if (depth < 8) return (unsigned char)((uint32_t)value * 255 / ((1u << depth) - 1));
     return (unsigned char)value;
 }
+#endif
 
 static void convert(Decode* d, png_size_t row_bytes) {
+    uint32_t y, x, c;
+    const uint32_t channels = d->image.channels, depth = d->image.bit_depth;
+#ifndef QPX_PNG_READ_ICC
     png_colorp palette = NULL;
     int palette_count = 0, transparent_count = 0;
     png_bytep transparency = NULL;
     png_color_16p transparent = NULL;
-    uint32_t y, x, c;
-    const uint32_t channels = d->image.channels, depth = d->image.bit_depth;
     const int has_transparency = png_get_tRNS(d->png, d->info, &transparency, &transparent_count, &transparent) != 0;
     if (d->image.color_type == PNG_COLOR_TYPE_PALETTE &&
         (!png_get_PLTE(d->png, d->info, &palette, &palette_count) || palette_count <= 0))
         fail(d, QPX_READER_IO_ERROR, "PNG palette is missing");
+#endif
     for (y = 0; y < d->image.height; ++y) {
         const unsigned char* row = d->packed + (uint64_t)y * row_bytes;
         checkpoint(d);
         for (x = 0; x < d->image.width; ++x) {
             uint16_t samples[4] = {0, 0, 0, 0};
             const uint64_t pixel = (uint64_t)y * d->image.width + x;
+#ifndef QPX_PNG_READ_ICC
             unsigned char* rgba = d->image.rgba + pixel * 4;
+#endif
             for (c = 0; c < channels; ++c) {
                 unsigned char* raw = d->image.raw + (pixel * channels + c) * d->image.sample_bytes;
                 samples[c] = source_sample(row, x, c, channels, depth);
                 if (depth == 16) memcpy(raw, samples + c, 2);
                 else *raw = (unsigned char)samples[c];
             }
+#ifndef QPX_PNG_READ_ICC
             rgba[3] = 255;
             if (d->image.color_type == PNG_COLOR_TYPE_PALETTE) {
                 const uint16_t index = samples[0];
@@ -210,6 +265,7 @@ static void convert(Decode* d, png_size_t row_bytes) {
                 else if (has_transparency && transparent && samples[0] == transparent->red &&
                     samples[1] == transparent->green && samples[2] == transparent->blue) rgba[3] = 0;
             }
+#endif
         }
     }
 }
@@ -229,6 +285,9 @@ void qpx_png_destroy(qpx_png_image* image) {
     d = (Decode*)image->allocation_owner;
     release(d, d->image.raw);
     release(d, d->image.rgba);
+#ifdef QPX_PNG_READ_ICC
+    release(d, d->image.icc);
+#endif
     free(d);
 }
 
@@ -263,7 +322,10 @@ qpx_reader_status_v1 qpx_png_decode(FILE* input, uint64_t encoded_bytes,
         uint32_t y;
         uint64_t pixels;
         static const png_byte blocked[] =
-            "iCCP\0eXIf\0acTL\0fcTL\0fdAT\0cICP\0mDCV\0cLLI\0sCAL\0pCAL\0oFFs\0sTER\0";
+#ifndef QPX_PNG_READ_ICC
+            "iCCP\0"
+#endif
+            "eXIf\0acTL\0fcTL\0fdAT\0cICP\0mDCV\0cLLI\0sCAL\0pCAL\0oFFs\0sTER\0";
         static const png_byte unused[] = "bKGD\0hIST\0iTXt\0sPLT\0tEXt\0tIME\0zTXt\0sBIT\0";
         d->info = png_create_info_struct(d->png);
         d->end = png_create_info_struct(d->png);
@@ -273,11 +335,15 @@ qpx_reader_status_v1 qpx_png_decode(FILE* input, uint64_t encoded_bytes,
         /* The PNG dimension bound is independent of resource admission. The
          * checked sizes/custom allocator reject any raster exceeding budget. */
         png_set_user_limits(d->png, PNG_UINT_31_MAX, PNG_UINT_31_MAX);
+#ifdef QPX_PNG_READ_ICC
+        png_set_chunk_malloc_max(d->png, 2u * icc_max_bytes);
+#else
         png_set_chunk_malloc_max(d->png, (png_alloc_size_t)work_bytes);
+#endif
         png_set_chunk_cache_max(d->png, 1);
         png_set_read_user_chunk_fn(d->png, d, unknown_chunk);
         png_set_keep_unknown_chunks(d->png, PNG_HANDLE_CHUNK_ALWAYS, NULL, 0);
-        png_set_keep_unknown_chunks(d->png, PNG_HANDLE_CHUNK_ALWAYS, blocked, 12);
+        png_set_keep_unknown_chunks(d->png, PNG_HANDLE_CHUNK_ALWAYS, blocked, (int)(sizeof blocked / 5));
         png_set_keep_unknown_chunks(d->png, PNG_HANDLE_CHUNK_NEVER, unused, 8);
         read_bytes(d, signature, sizeof signature);
         if (png_sig_cmp(signature, 0, sizeof signature))
@@ -286,7 +352,11 @@ qpx_reader_status_v1 qpx_png_decode(FILE* input, uint64_t encoded_bytes,
         png_read_info(d->png, d->info);
         if (!png_get_IHDR(d->png, d->info, &width, &height, &depth, &color, &interlace, &compression, &filter))
             fail(d, QPX_READER_IO_ERROR, "PNG header is missing");
+#ifdef QPX_PNG_READ_ICC
+        retain_icc(d, color);
+#else
         check_color(d, d->info);
+#endif
         d->image.width = width; d->image.height = height;
         d->image.bit_depth = (uint32_t)depth; d->image.color_type = (uint32_t)color;
         d->image.channels = png_get_channels(d->png, d->info);
@@ -309,10 +379,15 @@ qpx_reader_status_v1 qpx_png_decode(FILE* input, uint64_t encoded_bytes,
             png_read_row(d->png, d->packed + (uint64_t)y * row_bytes, NULL);
         }
         png_read_end(d->png, d->end);
+#ifndef QPX_PNG_READ_ICC
         check_color(d, d->end);
+#endif
         if (d->consumed != d->encoded_bytes)
             fail(d, QPX_READER_IO_ERROR, "PNG contains trailing data after IEND");
         convert(d, row_bytes);
+#ifdef QPX_PNG_READ_ICC
+        convert_display(d, pixels);
+#endif
         checkpoint(d);
     }
     cleanup_decoder(d);

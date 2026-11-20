@@ -59,10 +59,10 @@ qpx_reader_status_v1 QPX_READER_CALL describe(qpx_reader_info_v1* output,qpx_rea
     return boundary(error,[&]() ->qpx_reader_status_v1 {
         require(output && output->struct_size>=sizeof(*output),"PNG reader info structure is too small");
         output->abi_version=QPX_READER_ABI_V1;output->capabilities=QPX_READER_CAP_RGBA|QPX_READER_CAP_RAW;
-        bool complete=text(output->provider_id,"org.qupathxx.png");
-        complete=text(output->display_name,"PNG") && complete;
+        bool complete=text(output->provider_id,QPX_PNG_PROVIDER);
+        complete=text(output->display_name,QPX_PNG_NAME) && complete;
         complete=text(output->version,"1.0.0") && complete;
-        complete=text(output->contract,"png-static-native-samples/1") && complete;
+        complete=text(output->contract,QPX_PNG_CONTRACT) && complete;
         return complete?QPX_READER_OK:failure(error,QPX_READER_BUFFER_TOO_SMALL,"PNG descriptor text buffer is too small");
     });
 }
@@ -101,7 +101,7 @@ qpx_reader_status_v1 QPX_READER_CALL metadata(void* value,qpx_reader_metadata_v1
         output->z_planes=1;output->timepoints=1;output->series=0;output->series_count=1;
         output->calibration_flags=source.calibration_flags;output->pixel_width_um=source.pixel_width_um;output->pixel_height_um=source.pixel_height_um;
         output->z_spacing_um=0;output->time_interval_seconds=0;
-        bool complete=text(output->vendor,"PNG");complete=text(output->dimension_order,"XYCZT") && complete;
+        bool complete=text(output->vendor,QPX_PNG_NAME);complete=text(output->dimension_order,"XYCZT") && complete;
         return complete?QPX_READER_OK:failure(error,QPX_READER_BUFFER_TOO_SMALL,"PNG metadata text buffer is too small");
     });
 }

@@ -56,8 +56,30 @@ This is a local verification of the new module.
 [OME crop regression](../build/gui-aggregation/catalogue-closure/plain-tiff-writer/ome-regression.json) ·
 [OME stack regression](../build/gui-aggregation/catalogue-closure/plain-tiff-writer/stack-regression-02.json)
 
-Next, trace the color-managed PNG exchange candidate against a concrete
-ICC-profile round trip and the current native color-metadata boundary.
+## In progress - exchange ICC-tagged PNG crops
+
+The frozen static PNG reader rejects even a valid embedded ICC profile. A
+generated RGBA fixture reproduced the refusal. The separate optional
+`org.qupathxx.png-icc` reader preserves exact codes, owns a bounded profile,
+and uses the pinned skcms source to produce straight-alpha sRGB previews.
+All 16 Windows replay checks passed through the frozen Python-disabled host.
+RGB and RGBA passed at both depths with exact raw samples and display RGB
+within one code of the independent Little CMS or transfer-function oracle.
+The rebuilt static reader passed its 33 fixture cases and eight native checks.
+The installed ICC reader manifest was admitted with its four component notices.
+The baseline CLI required an absolute manifest path. Quoting the skcms archive
+argument fixed the initial CMake configure on PowerShell.
+
+Next, pass the exact bounded ICC bytes through a typed writer capability from
+the same guarded reader snapshot as the raw samples. Admit only complete RGB or
+straight RGBA selections. Verify that independent PNG readers recover the ICC
+bytes, raw samples and calibrated crop. Refuse a PNG export that would silently
+remove the profile and replay the existing PNG writer routes.
+
+[Frozen reader refusal](../build/gui-aggregation/catalogue-closure/png-icc-exchange/baseline-02.log) ·
+[ICC reader replay](../build/gui-aggregation/catalogue-closure/png-icc-exchange/reader-02.json) ·
+[Installed catalogue](../build/gui-aggregation/catalogue-closure/png-icc-exchange/installed-catalog.json) ·
+[Static reader regression](../build/gui-aggregation/catalogue-closure/png-icc-exchange/legacy-regression/validation.json)
 
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 

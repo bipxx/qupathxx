@@ -17,6 +17,10 @@ typedef struct qpx_png_image {
     uint64_t raw_bytes, rgba_bytes;
     unsigned char* raw;
     unsigned char* rgba;
+#ifdef QPX_PNG_READ_ICC
+    uint32_t icc_bytes;
+    unsigned char* icc;
+#endif
     void* allocation_owner;
 } qpx_png_image;
 

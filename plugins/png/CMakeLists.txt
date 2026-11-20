@@ -5,6 +5,7 @@ set(QUPATHXX_READER_PLUGIN_KIT_PREFIX "" CACHE PATH "Relocated ReaderPluginKit p
 set(QUPATHXX_PNG_SOURCE_DIR "" CACHE PATH "Verified libpng core source selection")
 set(QUPATHXX_PNG_ZLIB_SOURCE_DIR "" CACHE PATH "Admitted zlib 1.3.2 source directory")
 option(QUPATHXX_PNG_BUILD_TESTS "Build independent ABI and installed-SDK checks" OFF)
+option(QUPATHXX_PNG_READ_ICC "Build the sibling RGB/RGBA ICC reader profile" OFF)
 foreach(name QUPATHXX_READER_PLUGIN_KIT_PREFIX QUPATHXX_PNG_SOURCE_DIR QUPATHXX_PNG_ZLIB_SOURCE_DIR)
   if(NOT IS_DIRECTORY "${${name}}")
     message(FATAL_ERROR "Set ${name} to its existing admitted input directory; this build never downloads dependencies")
@@ -111,21 +112,54 @@ target_compile_definitions(qpx_png_codec PUBLIC PNG_STATIC PRIVATE
 target_link_libraries(qpx_png_codec PUBLIC zlibstatic)
 
 configure_file(reader_plugin_profile.hpp.in reader_plugin_profile.hpp @ONLY)
-add_library(qpx_png_plugin MODULE png_reader.cpp png_decoder.c)
-set_target_properties(qpx_png_plugin PROPERTIES PREFIX "")
-target_compile_definitions(qpx_png_plugin PRIVATE QPX_READER_PLUGIN_EXPORTS)
-target_compile_options(qpx_png_plugin PRIVATE /utf-8 /W4 $<$<COMPILE_LANGUAGE:CXX>:/permissive->)
-target_include_directories(qpx_png_plugin PRIVATE
+set(png_target qpx_png_plugin)
+set(png_id org.qupathxx.png)
+set(png_name PNG)
+set(png_contract png-static-native-samples/1)
+if(QUPATHXX_PNG_READ_ICC)
+  set(png_target qpx_png_icc_plugin)
+  set(png_id org.qupathxx.png-icc)
+  set(png_name "PNG (embedded ICC)")
+  set(png_contract png-static-rgb-icc/1)
+endif()
+add_library(${png_target} MODULE png_reader.cpp png_decoder.c)
+set_target_properties(${png_target} PROPERTIES PREFIX "")
+target_compile_definitions(${png_target} PRIVATE QPX_READER_PLUGIN_EXPORTS
+  "QPX_PNG_PROVIDER=\"${png_id}\"" "QPX_PNG_NAME=\"${png_name}\"" "QPX_PNG_CONTRACT=\"${png_contract}\"")
+target_compile_options(${png_target} PRIVATE /utf-8 /W4 $<$<COMPILE_LANGUAGE:CXX>:/permissive->)
+target_include_directories(${png_target} PRIVATE
   "${QUPATHXX_READER_PLUGIN_KIT_PREFIX}/include" "${CMAKE_CURRENT_BINARY_DIR}")
-target_link_libraries(qpx_png_plugin PRIVATE qpx_png_codec)
-add_custom_command(TARGET qpx_png_plugin POST_BUILD COMMAND "${CMAKE_COMMAND}"
-  "-DMODULE_FILE=$<TARGET_FILE:qpx_png_plugin>"
+target_link_libraries(${png_target} PRIVATE qpx_png_codec)
+if(QUPATHXX_PNG_READ_ICC)
+  set(QUPATHXX_SKCMS_ARCHIVE "" CACHE FILEPATH "Admitted skcms archive used by the JPEG XL reader")
+  if(NOT EXISTS "${QUPATHXX_SKCMS_ARCHIVE}")
+    message(FATAL_ERROR "Set QUPATHXX_SKCMS_ARCHIVE to the admitted offline archive")
+  endif()
+  file(SHA256 "${QUPATHXX_SKCMS_ARCHIVE}" skcms_sha256)
+  if(NOT skcms_sha256 STREQUAL "9bb4b5bba0b7c04f6c2bce9ff713d61e23c9a20c4945161ae16290498ad74627")
+    message(FATAL_ERROR "Unexpected skcms source identity")
+  endif()
+  set(skcms_name skcms-96d9171c94b937a1b5f0293de7309ac16311b722)
+  set(skcms "${CMAKE_CURRENT_BINARY_DIR}/${skcms_name}")
+  file(ARCHIVE_EXTRACT INPUT "${QUPATHXX_SKCMS_ARCHIVE}" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}"
+    PATTERNS "${skcms_name}/skcms.h" "${skcms_name}/skcms.cc" "${skcms_name}/src/*" "${skcms_name}/LICENSE")
+  add_library(qpx_png_skcms STATIC "${skcms}/skcms.cc" "${skcms}/src/skcms_TransformBaseline.cc")
+  target_include_directories(qpx_png_skcms SYSTEM PUBLIC "${skcms}")
+  target_compile_options(qpx_png_skcms PRIVATE /utf-8)
+  target_compile_definitions(qpx_png_skcms PRIVATE SKCMS_DISABLE_HSW SKCMS_DISABLE_SKX)
+  target_compile_definitions(${png_target} PRIVATE QPX_PNG_READ_ICC)
+  target_link_libraries(${png_target} PRIVATE qpx_png_skcms)
+  install(FILES "${skcms}/LICENSE" DESTINATION licenses/skcms)
+endif()
+add_custom_command(TARGET ${png_target} POST_BUILD COMMAND "${CMAKE_COMMAND}"
+  "-DMODULE_FILE=$<TARGET_FILE:${png_target}>"
+  "-DPROVIDER=${png_id}" "-DNAME=${png_name}" "-DCONTRACT=${png_contract}"
   "-DPROFILE=windows-x64-msvc${QUPATHXX_READER_PLUGIN_MSVC_VERSION}-release-md"
-  "-DOUTPUT=$<TARGET_FILE_DIR:qpx_png_plugin>/reader-plugins.json"
+  "-DOUTPUT=$<TARGET_FILE_DIR:${png_target}>/reader-plugins.json"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/write_manifest.cmake" VERBATIM)
 
-install(TARGETS qpx_png_plugin RUNTIME DESTINATION . LIBRARY DESTINATION . CONFIGURATIONS Release)
-install(FILES "$<TARGET_FILE_DIR:qpx_png_plugin>/reader-plugins.json" DESTINATION . CONFIGURATIONS Release)
+install(TARGETS ${png_target} RUNTIME DESTINATION . LIBRARY DESTINATION . CONFIGURATIONS Release)
+install(FILES "$<TARGET_FILE_DIR:${png_target}>/reader-plugins.json" DESTINATION . CONFIGURATIONS Release)
 install(FILES "${QUPATHXX_PNG_SOURCE_DIR}/LICENSE" DESTINATION licenses/libpng)
 install(FILES "${QUPATHXX_PNG_ZLIB_SOURCE_DIR}/LICENSE" DESTINATION licenses/zlib)
 install(FILES "${qpx_kit}/LICENSE" DESTINATION licenses/qupathxx)
@@ -141,5 +175,5 @@ if(QUPATHXX_PNG_BUILD_TESTS)
   qupathxx_stage_runtime(png_project_consumer)
 endif()
 
-# The module links only its private PNG/zlib codecs and the platform runtime.
+# The module links private codecs, optional skcms and the platform runtime.
 # The SDK/core link above belongs exclusively to the optional test consumer.
