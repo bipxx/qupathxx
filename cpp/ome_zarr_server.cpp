@@ -75,7 +75,14 @@ public:
             for(unsigned color=0;color<3;++color){if(v.channels[color]>=std::int32_t(raw_->channels))throw std::out_of_range("OME-Zarr view channel outside source");if(std::isnan(v.lower[color])){if constexpr(std::is_floating_point_v<T>){v.lower[color]=0;v.upper[color]=1;}else{v.lower[color]=double(std::numeric_limits<T>::lowest());v.upper[color]=double(std::numeric_limits<T>::max());}}}
         },type.storage());v.validate(true);view_=std::make_shared<const TiffView>(v);options_=std::make_shared<const OmeZarrOpenOptions>(options);
         image_.width=raw_->width;image_.height=raw_->height;image_.levels=raw_->levels;image_.pixel_width_um=raw_->pixel_width_um;image_.pixel_height_um=raw_->pixel_height_um;image_.vendor="OME-Zarr NGFF0.4";
-        const auto text=ome_zarr_view_encode(v);const auto original=source_->reader_source();observed_=make_directory_reader_source("ome-zarr:"+text.substr(text.size()-64),source_->directory(),original->primary,original->directory_sha256);
+        const auto text=ome_zarr_view_encode(v);const auto original=source_->reader_source();
+        const auto id="ome-zarr:"+text.substr(text.size()-64);
+#ifdef QPX_NGFF05_ZIP_STORE
+        if(original->scope=="single_file")
+            observed_=make_reader_source(id,source_->directory(),original->scope,original->primary);
+        else
+#endif
+            observed_=make_directory_reader_source(id,source_->directory(),original->primary,original->directory_sha256);
     }
     const ImageMetadata& metadata()const override{return image_;}
     std::string reader_id()const override{return "ome-zarr";}

@@ -333,6 +333,10 @@ named. Raw/display/recipe availability must be recorded separately.
 extends Zarr 3 chunk lookup to both standard key encodings, both permitted
 separators and their declared defaults for regular chunks and indexed shards.
 
+The separate optional [crop archive reader](../plugins/ngff05/ZIP.md) opens
+the X02 writer's stored ZIP32 CYX crop directly. It checks the complete chunk
+grid, validates member CRCs on read and binds saved projects to the archive file.
+
 Plain TIFF also supports explicit transparency-mask pages. Select the page
 with `--series` for raw export or project creation. The page must declare a
 one-bit mask subfile, MSB fill order, and uncompressed, PackBits or Deflate storage.

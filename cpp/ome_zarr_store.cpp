@@ -3,6 +3,9 @@
 #include "reader_file_guard.hpp"
 #include "qupathxx/workflow.hpp"
 #include "sha256.hpp"
+#ifdef QPX_NGFF05_ZIP_STORE
+#include "zarr_zip_store.hpp"
+#endif
 #include <fstream>
 #include <limits>
 #ifdef _WIN32
@@ -35,6 +38,22 @@ ZarrStore::ZarrStore(const std::string& path,OmeZarrOptions opts,const std::atom
 ZarrStore::ZarrStore(const std::string& path,OmeZarrOptions opts,const std::atomic<bool>* c):root(fs::absolute(fs::u8path(path)).lexically_normal()),options(opts){
 #endif
     options.validate();
+#ifdef QPX_NGFF05_ZIP_STORE
+    if(layout()==NgffLayout::v05) {
+        archive_=std::make_shared<const ZarrZipStore>(root.u8string(),options.max_files,
+            options.inventory_bytes,c);
+        payload_=archive_->payload_bytes();
+        const auto& version=*archive_->version();
+        Sha256 hash;
+        for(const auto& field:{version.identity_scheme,version.identity,version.stamp_scheme,
+                              version.modified_token,version.change_token,std::to_string(version.bytes)}) {
+            hash.update(field.data(),field.size());
+            hash.update("\0",1);
+        }
+        id=hash.finish();
+        return;
+    }
+#endif
     if(layout()==NgffLayout::v05){
         require_directory_path_bytes(root,4096);
         require_directory_real_ancestors(root,c);
@@ -42,8 +61,22 @@ ZarrStore::ZarrStore(const std::string& path,OmeZarrOptions opts,const std::atom
     for(auto p=root;!p.empty();p=p.parent_path()){zarr_require(!link(p),"store ancestors cannot be links/reparse points");if(p==p.parent_path())break;}
     files_=observe(c);payload_=directory_inventory_payload(files_);id=directory_inventory_sha256(root,files_);
 }
-bool ZarrStore::contains(const std::string& key)const{return files_.find(key)!=files_.end();}
+std::shared_ptr<const FileVersion> ZarrStore::metadata_version()const {
+#ifdef QPX_NGFF05_ZIP_STORE
+    if(archive_)return archive_->version();
+#endif
+    return std::make_shared<const FileVersion>(files_.at(primary_key()));
+}
+bool ZarrStore::contains(const std::string& key)const {
+#ifdef QPX_NGFF05_ZIP_STORE
+    if(archive_)return archive_->contains(key);
+#endif
+    return files_.find(key)!=files_.end();
+}
 void ZarrStore::verify(const std::string& key)const {
+#ifdef QPX_NGFF05_ZIP_STORE
+    if(archive_){archive_->require_current();return;}
+#endif
     zarr_require(!link(root),"store root became a link");
     const auto found=files_.find(key);const auto path=root/fs::u8path(key);
     for(auto p=path.parent_path();p!=root;p=p.parent_path())if(fs::exists(fs::symlink_status(p)))zarr_require(!link(p),"store path became a link");
@@ -52,10 +85,16 @@ void ZarrStore::verify(const std::string& key)const {
     ReaderFileGuard guard(path.u8string());same(found->second,*guard.version());guard.verify();
 }
 std::vector<std::uint8_t> ZarrStore::read(const std::string& key,std::size_t limit,bool missing_allowed)const {
+#ifdef QPX_NGFF05_ZIP_STORE
+    if(archive_)return archive_->read(key,limit,missing_allowed);
+#endif
     return read_bytes(key,0,std::nullopt,limit,missing_allowed);
 }
 #ifdef QUPATHXX_HAS_NGFF05
 std::vector<std::uint8_t> ZarrStore::read_range(const std::string& key,std::uint64_t offset,std::size_t bytes,std::size_t limit)const {
+#ifdef QPX_NGFF05_ZIP_STORE
+    zarr_require(!archive_,"shards are unsupported in crop archives");
+#endif
     return read_bytes(key,offset,bytes,limit,false);
 }
 #endif
@@ -80,7 +119,16 @@ std::vector<std::uint8_t> ZarrStore::read_bytes(const std::string& key,std::uint
     guard.verify();return bytes;
 }
 void ZarrStore::require_current(const std::atomic<bool>* c)const {
+#ifdef QPX_NGFF05_ZIP_STORE
+    if(archive_){workflow_checkpoint(c);archive_->require_current();return;}
+#endif
     const auto now=observe(c);if(now.size()!=files_.size())throw WorkflowInputChanged("OME-Zarr directory membership changed");
     auto a=files_.begin(),b=now.begin();for(;a!=files_.end();++a,++b){if(a->first!=b->first)throw WorkflowInputChanged("OME-Zarr directory membership changed");same(a->second,b->second);}
 }
+#ifdef QPX_NGFF05_ZIP_STORE
+void ZarrStore::require_complete_zip(const std::vector<std::uint64_t>& shape,
+    const std::vector<std::uint64_t>& chunks,std::size_t bytes,const std::atomic<bool>* c)const {
+    archive_->require_complete(shape,chunks,bytes,c);
+}
+#endif
 }

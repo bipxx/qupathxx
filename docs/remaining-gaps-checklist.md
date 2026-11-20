@@ -13,9 +13,9 @@ roadmaps retain individual profiles and acceptance criteria. G01–G05 below
 and all 22 selected fluorescence and spatial-omics contracts are complete.
 [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
 
-**Latest delivery.** The exact truecolor PNG crop writer has a verified
-local Windows x64 package. The grayscale PNG, OME-TIFF and OME-Zarr crop
-writers have separate packages. [RGB delivery receipt](current-task.md#verified-locally---stage-the-native-truecolor-png-crop-writer)
+**Latest delivery.** The optional Windows x64 crop archive reader opens the
+native OME-Zarr writer's ZipStore directly and binds it to a saved project.
+[Crop archive reader receipt](current-task.md#verified-locally---reopen-native-ome-zarr-crop-archives-directly)
 
 ### Format and integration candidates
 

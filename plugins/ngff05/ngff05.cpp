@@ -5,8 +5,13 @@
 
 namespace {
 struct Ngff05Source {
+#ifdef QPX_NGFF05_ZIP_STORE
+    static constexpr auto provider_id = "org.qupathxx.ngff05-zip";
+    static constexpr auto name = "OME-Zarr NGFF 0.5 crop archive";
+#else
     static constexpr auto provider_id = "org.qupathxx.ngff05";
     static constexpr auto name = "OME-Zarr NGFF 0.5";
+#endif
     static constexpr auto version = QPX_NGFF05_VERSION;
     static constexpr auto contract = QPX_NGFF05_CONTRACT;
     static constexpr auto primary_key = "zarr.json";
@@ -19,7 +24,12 @@ struct Ngff05Source {
     }
 };
 
-using Reader = qpx_image_plugin::TypedStoreReader<Ngff05Source, qpx::SampleType::UInt8,
+#ifdef QPX_NGFF05_ZIP_STORE
+template <class Source, qpx::SampleType... Types> using NgffReader = qpx_image_plugin::TypedFileReader<Source,Types...>;
+#else
+template <class Source, qpx::SampleType... Types> using NgffReader = qpx_image_plugin::TypedStoreReader<Source,Types...>;
+#endif
+using Reader = NgffReader<Ngff05Source, qpx::SampleType::UInt8,
                                                 qpx::SampleType::Int8, qpx::SampleType::Int16,
                                                 qpx::SampleType::UInt32,
                                                 qpx::SampleType::Int32, qpx::SampleType::UInt64,
@@ -33,8 +43,10 @@ qpx_reader_entry_v1(std::uint32_t requested_abi, qpx_reader_api_v1* out,
     return Reader::entry(requested_abi, out, error);
 }
 
+#ifndef QPX_NGFF05_ZIP_STORE
 extern "C" QPX_READER_EXPORT qpx_reader_status_v1 QPX_READER_CALL
 qpx_reader_store_entry_v1(std::uint32_t requested_abi, qpx_reader_store_api_v1* out,
                           qpx_reader_text_v1* error) {
     return Reader::store_entry(requested_abi, out, error);
 }
+#endif

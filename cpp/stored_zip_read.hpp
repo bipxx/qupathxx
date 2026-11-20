@@ -3,6 +3,7 @@
 #include "stored_zip_write.hpp"
 #include <algorithm>
 #include <fstream>
+#include <vector>
 
 namespace qpx::detail::stored_zip {
 inline std::uint32_t read_little(const char* data, unsigned size) {
@@ -15,6 +16,11 @@ inline std::uint32_t read_little(const char* data, unsigned size) {
 struct ExchangeMember {
     Member member;
     std::uint32_t encoded_size,method,data_offset;
+};
+
+struct StoredEntry {
+    std::string name;
+    std::uint32_t data_offset, size, crc;
 };
 
 class Input {
@@ -85,6 +91,45 @@ public:
         expect(name);
         if (result.size > size_ - offset_)
             invalid("truncated ZIP member");
+        return result;
+    }
+    // Variable member names in the canonical layout produced by our ZIP writer.
+    std::vector<StoredEntry> stored_entries(std::size_t maximum) {
+        if (size_<22 || size_>=UINT32_MAX) invalid("invalid ZIP32 archive size");
+        const auto end_offset=size_-22;
+        seek(end_offset);
+        const auto end=record<22>();
+        const auto count=read_little(end.data()+10,2);
+        const auto directory=read_little(end.data()+16,4), bytes=read_little(end.data()+12,4);
+        if (!count || count>maximum || count==65535 || std::uint64_t(directory)+bytes!=end_offset ||
+            end!=end_record(count,directory,bytes))
+            invalid("invalid stored ZIP directory");
+        std::vector<StoredEntry> result;
+        result.reserve(count);
+        seek(directory);
+        std::uint64_t next=0;
+        for (unsigned i=0;i<count;++i) {
+            const auto header=record<46>();
+            const auto length=read_little(header.data()+28,2);
+            if (!length || length>64 || offset_+length>end_offset)
+                invalid("invalid stored ZIP name length");
+            std::string name(length,'\0');
+            read(name.data(),length);
+            const Member entry{name,read_little(header.data()+42,4),read_little(header.data()+24,4),
+                               read_little(header.data()+16,4)};
+            if (entry.offset!=next || header!=central_header(entry))
+                invalid("noncanonical stored ZIP entry");
+            const auto return_to=offset_;
+            seek(entry.offset);
+            const auto local=member(name,entry.size);
+            if (local.size!=entry.size || local.crc!=entry.crc)
+                invalid("stored ZIP headers disagree");
+            next=offset_+entry.size;
+            if (next>directory) invalid("stored ZIP payload overlaps the directory");
+            result.push_back({std::move(name),zip_size(static_cast<std::size_t>(offset_)),entry.size,entry.crc});
+            seek(return_to);
+        }
+        if (next!=directory || offset_!=end_offset) invalid("unindexed bytes in stored ZIP");
         return result;
     }
     // Fixed-name ZIP32 exchange members. Other callers keep the canonical

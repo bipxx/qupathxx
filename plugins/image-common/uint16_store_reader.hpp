@@ -12,9 +12,9 @@ namespace qpx_image_plugin {
 
 // Bridge a native typed ImageServer using the store ABI. An explicit
 // options profile supplies its own bounded parser and open operation.
-template <class Source, bool HasOptions, qpx::SampleType... ExtraTypes> class TypedStoreReaderImpl {
+template <class Source, bool HasOptions, bool Directory, qpx::SampleType... ExtraTypes> class TypedStoreReaderImpl {
     static constexpr auto capabilities = QPX_READER_CAP_RGBA | QPX_READER_CAP_RAW |
-                                         QPX_READER_CAP_SOURCE_STORE;
+                                         (Directory ? QPX_READER_CAP_SOURCE_STORE : 0);
     static constexpr std::size_t bridge_bytes = 1024 * 1024 + 65536;
 
     struct Handle {
@@ -334,10 +334,13 @@ public:
     }
 };
 template <class Source, qpx::SampleType... ExtraTypes>
-using TypedStoreReader = TypedStoreReaderImpl<Source, false, ExtraTypes...>;
+using TypedStoreReader = TypedStoreReaderImpl<Source, false, true, ExtraTypes...>;
 
 template <class Source, qpx::SampleType... ExtraTypes>
-using SelectedStoreReader = TypedStoreReaderImpl<Source, true, ExtraTypes...>;
+using SelectedStoreReader = TypedStoreReaderImpl<Source, true, true, ExtraTypes...>;
+
+template <class Source, qpx::SampleType... ExtraTypes>
+using TypedFileReader = TypedStoreReaderImpl<Source, false, false, ExtraTypes...>;
 
 template <class Source>
 using UInt16StoreReader = TypedStoreReader<Source>;

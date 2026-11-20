@@ -164,6 +164,12 @@ struct OmeZarrSource::Data {
         // Validate fill scalars even when all chunks happen to be populated.
         for(const auto& a:metadata.arrays){RawPixelBuffer scalar(1,1,1,a.type);std::visit([&](const auto& values){using T=typename std::decay_t<decltype(values)>::value_type;(void)fill_sample_bytes<T>(a);},scalar.storage());}
         store.require_current(c);
+#ifdef QPX_NGFF05_ZIP_STORE
+        if(store.zip_archive()) {
+            observed=make_reader_source("org.qupathxx.ngff05-zip",root,"single_file",store.metadata_version());
+            return;
+        }
+#endif
         observed=make_directory_reader_source(store.layout()==detail::NgffLayout::v05?"org.qupathxx.ngff05":"ome-zarr",root,store.metadata_version(),id);
     }
 };

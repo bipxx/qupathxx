@@ -11,6 +11,9 @@
 #include "shard_index.hpp"
 #endif
 namespace qpx::detail {
+#ifdef QPX_NGFF05_ZIP_STORE
+class ZarrZipStore;
+#endif
 using ZarrJson=nlohmann::json;
 std::shared_ptr<const OmeZarrSource> capture_native_ome_zarr_source(const ImageServer&);
 RawPixelBuffer read_native_ome_zarr_level(const ImageServer&,const RawRegionRequest&,const std::atomic<bool>*);
@@ -19,6 +22,9 @@ bool ngff05_path(const std::string&);
 enum class NgffLayout { v04, v05 };
 class ZarrStore {
     std::map<std::string,FileVersion> files_;
+#ifdef QPX_NGFF05_ZIP_STORE
+    std::shared_ptr<const ZarrZipStore> archive_;
+#endif
     std::size_t payload_=0;
     std::map<std::string,FileVersion> observe(const std::atomic<bool>*)const;
     std::vector<std::uint8_t> read_bytes(const std::string&,std::uint64_t,
@@ -37,6 +43,11 @@ public:
     std::vector<std::uint8_t> read_range(const std::string& key,std::uint64_t offset,std::size_t bytes,std::size_t limit)const;
     std::uint64_t member_bytes(const std::string& key)const{return files_.at(key).bytes;}
     const std::map<std::string,FileVersion>& members() const { return files_; }
+#ifdef QPX_NGFF05_ZIP_STORE
+    bool zip_archive()const{return bool(archive_);}
+    void require_complete_zip(const std::vector<std::uint64_t>&,const std::vector<std::uint64_t>&,
+        std::size_t,const std::atomic<bool>*)const;
+#endif
 #else
     constexpr NgffLayout layout()const{return NgffLayout::v04;}
 #endif
@@ -48,7 +59,7 @@ public:
     bool contains(const std::string&)const;
     void verify(const std::string&)const;
     const char* primary_key()const{return layout()==NgffLayout::v05?"zarr.json":".zattrs";}
-    std::shared_ptr<const FileVersion> metadata_version()const{return std::make_shared<const FileVersion>(files_.at(primary_key()));}
+    std::shared_ptr<const FileVersion> metadata_version()const;
 };
 struct ZarrArray {
     OmeZarrLevel level;

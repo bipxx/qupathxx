@@ -8,6 +8,38 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - reopen native OME-Zarr crop archives directly
+
+The X02 crop archive currently needs extraction for native replay. Add a
+separate optional file reader for the writer's stored ZIP32 NGFF 0.5
+profile. Reuse native NGFF metadata, calibration, display and raw array
+logic. Keep file identity scoped to the original archive. Require a complete
+CYX chunk grid and reject damaged records or chunks without extraction.
+
+Build the isolated module against the admitted NGFF SDK/codec inputs.
+Reuse the frozen region and catalogue host. Verify direct exact samples,
+channel names, calibration and saved-project binding against a native
+writer output, including source replacement and malformed archive controls.
+
+The isolated reader, relocated package and offline rebuild each passed 21
+CLI checks. Exact replay covers all ten native types, original channel names,
+XY calibration, a subwindow and saved source replacement refusal. The
+archive and extracted-store PAM outputs matched byte for byte. The retained
+directory reader and new file reader both appeared in the same native catalogue.
+
+The 204-member Windows x64 ZIP has SHA-256
+`1cded09c7cd850ab75a9f19f43dd8247e5ff29ef493e3d924bdf945faa700ba1`.
+Selective removal deleted 201 files and preserved 26 protected files,
+including the separate writer and directory reader. The host, source
+overlay and offline host configuration evidence were reused. Two test-only
+corrections addressed display argument order and destination refusal wording.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/ngff05-zip/handoff/qupathxx-ngff05-zip-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ngff05-zip/handoff/relocated-replay.json) ·
+[Offline reader replay](../build/gui-aggregation/catalogue-closure/ngff05-zip/handoff/rebuilt-replay.json) ·
+[Display comparison](../build/gui-aggregation/catalogue-closure/ngff05-zip/handoff/display-comparison.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ngff05-zip/handoff/removal/receipt.json)
+
 ## Verified locally - stage the native truecolor PNG crop writer
 
 Select X02's RGB exchange route for a brightfield crop with explicitly

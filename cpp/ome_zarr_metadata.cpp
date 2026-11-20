@@ -515,6 +515,27 @@ ZarrMetadata zarr_metadata(const ZarrStore& store,const std::atomic<bool>* cance
         }
         result.levels.push_back(l);result.arrays.push_back(std::move(a));
     }
+#ifdef QPX_NGFF05_ZIP_STORE
+    if(store.zip_archive()) {
+        zarr_require(result.axes==std::vector<std::string>{"c","y","x"} && result.arrays.size()==1 &&
+                     result.raw.channels<=64,"crop archive must contain one CYX array");
+        const auto& a=result.arrays.front();
+        zarr_require(a.level.path=="0" && a.level.chunks[0]==1 && a.codec.empty() &&
+                     !a.shard.entries && !a.big_endian && !a.decoded_crc32c && !a.encoded_crc32c &&
+                     a.sample_axes==std::array<std::size_t,5>{0,1,2,3,4} &&
+                     a.prefixed_chunk_key && a.separator=="/" && !a.undefined_fill,
+                     "unsupported crop archive array layout");
+        store.require_complete_zip(a.level.shape,a.level.chunks,a.decoded_bytes,cancelled);
+        const auto& names=group.at("attributes").at("qpx_channel_names");
+        zarr_require(names.is_array() && names.size()==result.raw.channels,
+                     "crop archive names differ from channel axis");
+        for(const auto& name:names) {
+            auto label=name.is_null()?std::string{}:name.get<std::string>();
+            bounded_utf8(label,1024);
+            result.raw.channel_names.push_back(std::move(label));
+        }
+    } else
+#endif
     if(attrs.contains("omero") && attrs["omero"].contains("channels")){
         const auto& omero=attrs["omero"];
         const auto& channels=omero["channels"];

@@ -20,8 +20,9 @@ pitch is stored in micrometres. XY axes start at the crop's local origin.
 The group attributes `qpx_channel_names` and `qpx_raw_region` retain ordered
 names and the host's raw-region provenance, including the original crop
 origin, series and channel/Z/T selection. The archive is limited to 512 MiB
-and 65,534 members. Open it with a Zarr ZipStore reader or extract it into a
-new `.ome.zarr` directory for the optional native NGFF 0.5 reader.
+and 65,534 members. Open it directly with the optional [native crop archive
+reader](../ngff05/ZIP.md) or a Zarr ZipStore reader. The optional directory
+reader also supports extraction into a new `.ome.zarr` directory.
 [OME-Zarr 0.5](https://ngff.openmicroscopy.org/0.5/)
  [Zarr 3 core](https://zarr-specs.readthedocs.io/en/latest/v3/core/index.html)
  [Zarr ZipStore](https://zarr.readthedocs.io/en/stable/api/zarr/storage/#zarr.storage.ZipStore)
