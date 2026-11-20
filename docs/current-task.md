@@ -8,6 +8,31 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - consolidate the Windows TIFF and whole-slide handoff
+
+Eight archives bind compiled inputs at `d8878aea` with source SHA-256
+`1c319b43c40a0d7684ea96835647ad02cd6914159cbe4d31c9c43ecb0393dd9f`.
+The ten changed compiler inputs cover OpenSlide companion tracking, DICOM
+routing and reviewed adoption, and TIFF pyramid scale and mask decoding.
+One cached build relinked the eight native executables. Staging reused the
+provider and fifteen dependency source payloads. The initial inventory stopped
+at the NuCLS archive rebuilt after the public project header changed. The
+retry admitted the exact cached library and reused the same install.
+
+Offline source configuration passed with Python disabled. The fresh-prefix
+verifier passed 92 commands against the exact archives, including both new
+TIFF and DICOM checks, an external SDK consumer and desktop smoke opens.
+Removal deleted 540 installed files and preserved all 129 protected files.
+Four supplemental Huron, MIRAX, VMS and VMU project checks also passed with
+executables and OpenSlide DLL matched to the native archive.
+
+The handoff SHA-256 is
+`ed78aed1831efd08a958f7e8cbec5cfd6970cd3f6c17d7806eeffff094350324`.
+Hosted validation and publication await authorization.
+[Staged archives](../build/native-format-closeout/validation-packet/current-native-whole-slide-install/windows-native-handoff/SHA256SUMS.txt) ·
+[Install, replay and removal](../build/qpx-host-wsi-report/handoff.json) ·
+[OpenSlide replay](../build/native-format-closeout/validation-packet/current-native-whole-slide-install/archive-openslide.log)
+
 ## Verified locally - verify recent TIFF and DICOM replay in the Windows handoff
 
 The native handoff verifier now recognizes `tiff_pyramid_replay` and
