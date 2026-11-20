@@ -14,6 +14,11 @@ Use a separate output location for raw exports.
 The Zarr 3 transpose codec can permute regular chunks, inner chunks, and the
 axes entering indexed sharding. Exports still use the logical image axes.
 
+Version 1.18.0 reads the declared `default` or `v2` chunk key encoding with
+either `/` or `.` separators for regular chunks and indexed shards. Omitted
+separators use the encoding's specified default. The reader uses the declared
+encoding for sparse-fill decisions.
+
 CRC32C on regular chunks and inner chunks is supported on either side of
 compression. An outer CRC32C after indexed sharding is verified over the
 complete serialized shard before reading its index or inner chunks. Scans use

@@ -272,8 +272,14 @@ void ngff05_array(const std::vector<std::uint8_t>& metadata,const std::vector<st
     a.level.shape=dimensions(spec.at("shape"),axes.size());
     a.level.chunks=dimensions(grid.at("configuration").at("chunk_shape"),axes.size());
     const auto& key=spec.at("chunk_key_encoding");
-    zarr_require(key.at("name")=="default" && key.at("configuration").at("separator")=="/",
-        "unsupported Zarr3 chunk key encoding");
+    const auto& key_name=key.at("name");
+    zarr_require(key_name=="default" || key_name=="v2","unsupported Zarr3 chunk key encoding");
+    const auto key_config=key.value("configuration",J::object());
+    zarr_require(key_config.is_object() && (key_config.empty() ||
+        (key_config.size()==1 && key_config.contains("separator"))),"invalid Zarr3 chunk key configuration");
+    a.prefixed_chunk_key=key_name=="default";
+    a.separator=key_config.value("separator",std::string(a.prefixed_chunk_key?"/":"."));
+    zarr_require(a.separator=="/" || a.separator==".","invalid Zarr3 chunk key separator");
     if(spec.contains("storage_transformers")){
         const auto& storage=spec.at("storage_transformers");
         zarr_require(storage.is_array() && storage.empty(),"unsupported Zarr3 storage transformers");
@@ -364,7 +370,6 @@ void ngff05_array(const std::vector<std::uint8_t>& metadata,const std::vector<st
         a.encoded_crc32c=consume_crc32c();
     }
     zarr_require(next==codecs.size(),"unsupported Zarr3 codec sequence after compression");
-    a.separator="/";
     a.fill=spec.at("fill_value");
 #ifdef QUPATHXX_HAS_NGFF05
     if(a.type==SampleType::Float32){

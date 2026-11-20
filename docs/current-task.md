@@ -8,6 +8,27 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - read the declared Zarr 3 chunk key encoding
+
+The optional NGFF 0.5 plugin refused a valid store with migrated v2-style
+keys. Version 1.18.0 reads both declared encodings, each allowed separator,
+and the defaults when omitted. Regular and sharded stores reproduce exact
+UInt16 data and sparse fills even when an object exists under a different key
+encoding. Raw bundle replay preserves XY calibration. A saved sharded project
+reopens exactly and refuses a changed shard before export.
+
+The cached module passed all 16 targeted cases and 73 commands on existing
+regular and sharded producer stores. The affected native Zarr 2 suites also
+passed. The first project assertion expected a different guard message. The
+first sharded producer invocation used the wrong sample type. Correcting the
+test expectation and passing the fixture's big-endian Float32 options reused
+the same module. Corresponding-source staging for this version remains open.
+NGFF 0.5 label descriptions still require their own provider contract.
+[Baseline](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/baseline.log) ·
+[Targeted checks](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/replay-02.log) ·
+[Producer checks](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/producer-sharded-f32.log) ·
+[Zarr 2 checks](../build/gui-aggregation/catalogue-closure/ngff05/chunk-keys/native-zarr.log)
+
 ## Verified locally - consolidate the Windows TIFF and whole-slide handoff
 
 Eight archives bind compiled inputs at `d8878aea` with source SHA-256

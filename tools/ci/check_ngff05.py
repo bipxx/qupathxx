@@ -32,6 +32,7 @@ BLOSC_CONTRACT = "ngff05-zarr3-image/15"
 BLOSC_ZSTD_CONTRACT = "ngff05-zarr3-image/16"
 BLOSC_ALL_CONTRACT = "ngff05-zarr3-image/17"
 FLEXIBLE_INDEX_CONTRACT = "ngff05-zarr3-image/18"
+CHUNK_KEY_CONTRACT = "ngff05-zarr3-image/19"
 ARRAY_FORMATS = {
     "uint8": ("|u1", "B", "raw_u8_sha256"),
     "int8": ("|i1", "b", "raw_i8_sha256"),
@@ -264,7 +265,7 @@ def main():
                                                TRANSPOSE_CONTRACT, CRC32C_CONTRACT, SHARD_CRC32C_CONTRACT,
                                                INT32_CONTRACT, INT64_CONTRACT, FLOAT64_CONTRACT, INT8_CONTRACT,
                                                BLOSC_CONTRACT, BLOSC_ZSTD_CONTRACT, BLOSC_ALL_CONTRACT,
-                                               FLEXIBLE_INDEX_CONTRACT),
+                                               FLEXIBLE_INDEX_CONTRACT, CHUNK_KEY_CONTRACT),
                         help="Expected contract; defaults to the fixture profile")
     args = parser.parse_args()
     single_byte = args.uint8 or args.int8

@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 cmake_minimum_required(VERSION 3.24)
-project(qupathxx_ngff05_plugin VERSION 1.17.0 LANGUAGES C CXX)
+project(qupathxx_ngff05_plugin VERSION 1.18.0 LANGUAGES C CXX)
 
 set(qpx_image_target qpx_ngff05_plugin)
 set(qpx_image_source ngff05.cpp)
 set(qpx_image_id org.qupathxx.ngff05)
 set(qpx_image_name "OME-Zarr NGFF 0.5")
-set(qpx_image_contract ngff05-zarr3-image/18)
+set(qpx_image_contract ngff05-zarr3-image/19)
 set(qpx_image_manifest_name ngff05-reader-plugins.json)
 set(qpx_image_source_store ON)
 find_package(qupathxx 0.1.0 CONFIG REQUIRED COMPONENTS core)

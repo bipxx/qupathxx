@@ -56,6 +56,7 @@ struct ZarrArray {
     // Logical axis at each position of the serialized row-major chunk.
     std::array<std::size_t,5> sample_axes{0,1,2,3,4};
     std::string separator=".",codec;
+    bool prefixed_chunk_key=false;
 #ifdef QUPATHXX_HAS_NGFF05
     bool checksum=false;
     Ngff05Blosc blosc;

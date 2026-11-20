@@ -272,7 +272,8 @@ RawPixelBuffer OmeZarrSource::read_region(const RawRegionRequest& r,std::size_t 
 #endif
     bool more=true;while(more){
         workflow_checkpoint(cancelled);
-        std::string key=l.path+(modern?"/c/":"/");
+        std::string key=l.path+"/";
+        if(a.prefixed_chunk_key)key+="c"+a.separator;
 #ifdef QUPATHXX_HAS_NGFF05
         std::size_t inner_index=0;
 #endif
