@@ -218,6 +218,11 @@ axis IDs and embedded coordinates with their native frame. The CLI requires
 the writer manifest and a new destination. The matching local Windows
 host has relocation evidence.
 
+The optional [native Loom writer](../plugins/loom/writer/README.md) uses the
+same saved-project command. It writes feature-by-observation dense data
+and a stored-entry layer that preserves the distinction between explicit
+and absent zeros, along with the ordered axis and embedded frame metadata.
+
 Export selected features from an associated QMX in the requested column order:
 
 ```text

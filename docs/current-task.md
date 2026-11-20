@@ -8,6 +8,31 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## In progress - deliver saved expression matrices as Loom 3
+
+The X03 Loom writer closes the reverse path for the existing M05 reader.
+Reuse the saved-project matrix-writer ABI, native validation and atomic
+publication. Loom's feature-by-observation matrix is dense. Preserve numeric
+bits in the main matrix and record stored-entry presence separately, so a
+stored zero remains distinguishable from an absent entry. Retain axis names,
+types, domain, embedded XY and exact frame JSON in standard Loom collections.
+
+The optional writer built against the admitted static Windows inputs. The
+relocated module and the existing Loom reader passed all 19 native CLI
+checks. The pinned Loom 3 validator accepted the three saved-project outputs.
+Independent HDF5 readback confirmed exact UInt64 and binary64 values, both
+zero signs, stored-entry membership, axis order, embedded XY and frame JSON.
+Native reimport recovered the dense numeric values from all three outputs.
+Protected destinations and cleanup after a staging refusal also passed.
+
+The first compile warned about the fill type in the UInt8 layer. Giving the
+fill its exact type reused the writer cache. The repository venv had no pip
+module and the system pip launcher failed. The isolated oracle installation
+used uv and replayed the exact retained Loom validator source. No host rebuild
+was needed. Next, stage the optional Windows writer package with exact source,
+notices, isolated rebuild and selective removal.
+[Writer and round-trip receipt](../build/gui-aggregation/catalogue-closure/loom-writer/check-01.json)
+
 ## Verified locally - stage the native AnnData H5AD writer and host
 
 The Windows x64 ZIP contains 149 admitted files, including the matched CLI
