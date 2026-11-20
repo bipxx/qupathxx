@@ -160,16 +160,29 @@ void numbers(hid_t data,const std::vector<hsize_t>& offset,const std::vector<hsi
 std::vector<hsize_t> shape(hid_t data){Handle s(H5Dget_space(data));return dimensions(s);}
 
 void charge(std::size_t& used,std::size_t n,std::size_t limit){workflow_capture_charge(used,n,limit);}
-std::vector<std::string> catalogue(hid_t file,const char* name,const H5adOptions& p,std::size_t& used,const std::atomic<bool>* c){
-    hard_path(file,name);Handle group(H5Gopen2(file,name,H5P_DEFAULT));encoding(group,"dataframe","0.2.0");require(H5Aexists(group,"column-order")>0,"dataframe column-order absent");
-    {Handle order(H5Aopen(group,"column-order",H5P_DEFAULT)),space(H5Aget_space(order)),type(H5Aget_type(order));const auto dims=dimensions(space);require(dims.size()==1 && dims[0]<=10000 && H5Tget_class(type)==H5T_STRING,"unsupported dataframe column-order metadata");}
-    const auto key=attribute(group,"_index");detail::spatial_identifier(key);require(key.find('/')==std::string::npos && key!="." && key!="..","invalid dataframe index key");const auto path=std::string(name)+"/"+key;hard_path(file,path);Handle data(H5Dopen2(file,path.c_str(),H5P_DEFAULT));dataset(data,p);encoding(data,"string-array","0.2.0");const auto dims=shape(data);const auto max=std::string(name)=="obs"?p.max_observations:p.max_features;require(dims.size()==1 && dims[0] && dims[0]<=max,"catalogue axis exceeds declared limit");
+std::vector<std::string> string_axis(hid_t file,const std::string& path,std::uint64_t limit,
+        bool exact_size,const H5adOptions& p,std::size_t& used,const std::atomic<bool>* c) {
+    hard_path(file,path);
+    Handle data(H5Dopen2(file,path.c_str(),H5P_DEFAULT));
+    dataset(data,p);
+    encoding(data,"string-array","0.2.0");
+    const auto dims=shape(data);
+    require(dims.size()==1 && dims[0] && (exact_size?dims[0]==limit:dims[0]<=limit),
+        "catalogue axis length differs from its contract: "+path);
     Handle type(H5Dget_type(data));require(H5Tget_class(type)==H5T_STRING && H5Tis_variable_str(type)>0 && H5Tget_cset(type)==H5T_CSET_UTF8,"index requires variable-length UTF8 strings");
     charge(used,std::size_t(dims[0])*sizeof(std::string),p.work_bytes);std::vector<std::string> out;out.reserve(std::size_t(dims[0]));
     Handle transfer(H5Pcreate(H5P_DATASET_XFER));Strings strings;status(H5Pset_vlen_mem_manager(transfer,Strings::alloc,&strings,Strings::free,&strings),"bound UTF8 allocation");
     for(hsize_t first=0;first<dims[0];first+=256){workflow_checkpoint(c);const hsize_t n=std::min<hsize_t>(256,dims[0]-first);Handle space(H5Dget_space(data)),memory(H5Screate_simple(1,&n,nullptr));status(H5Sselect_hyperslab(space,H5S_SELECT_SET,&first,nullptr,&n,nullptr),"select index block");std::array<char*,256> values{};const auto rc=H5Dread(data,type,memory,space,transfer,values.data());
         try{status(rc,"read bounded UTF8 catalogue");for(std::size_t i=0;i<n;++i){require(values[i]!=nullptr,"null index string");auto id=detail::spatial_identifier(values[i]);charge(used,id.capacity(),p.work_bytes);out.push_back(std::move(id));}}catch(...){H5Treclaim(type,memory,transfer,values.data());throw;}status(H5Treclaim(type,memory,transfer,values.data()),"release index strings");
     }
+    return out;
+}
+std::vector<std::string> catalogue(hid_t file,const char* name,const H5adOptions& p,std::size_t& used,const std::atomic<bool>* c){
+    hard_path(file,name);Handle group(H5Gopen2(file,name,H5P_DEFAULT));encoding(group,"dataframe","0.2.0");require(H5Aexists(group,"column-order")>0,"dataframe column-order absent");
+    {Handle order(H5Aopen(group,"column-order",H5P_DEFAULT)),space(H5Aget_space(order)),type(H5Aget_type(order));const auto dims=dimensions(space);require(dims.size()==1 && dims[0]<=10000 && H5Tget_class(type)==H5T_STRING,"unsupported dataframe column-order metadata");}
+    const auto key=attribute(group,"_index");detail::spatial_identifier(key);require(key.find('/')==std::string::npos && key!="." && key!="..","invalid dataframe index key");
+    const auto limit=std::string_view(name)=="obs"?p.max_observations:p.max_features;
+    auto out=string_axis(file,std::string(name)+"/"+key,limit,false,p,used,c);
     std::size_t check=used;charge(check,out.size()*sizeof(std::string_view),p.work_bytes);std::vector<std::string_view> sorted;sorted.reserve(out.size());for(const auto& id:out)sorted.push_back(id);std::sort(sorted.begin(),sorted.end());require(std::adjacent_find(sorted.begin(),sorted.end())==sorted.end(),"duplicate observation/feature IDs");return out;
 }
 std::array<std::uint64_t,2> sparse_shape(hid_t group){Handle a(H5Aopen(group,"shape",H5P_DEFAULT)),s(H5Aget_space(a)),type(H5Aget_type(a));require(dimensions(s)==std::vector<hsize_t>{2} && H5Tget_class(type)==H5T_INTEGER && H5Tget_size(type)<=8,"sparse shape must contain two integers");std::array<std::uint64_t,2> result;if(H5Tget_sign(type)==H5T_SGN_2){std::int64_t v[2];status(H5Aread(a,H5T_NATIVE_INT64,v),"read shape");require(v[0]>0 && v[1]>0,"negative/empty sparse shape");result={std::uint64_t(v[0]),std::uint64_t(v[1])};}else status(H5Aread(a,H5T_NATIVE_UINT64,result.data()),"read shape");return result;}
@@ -203,6 +216,14 @@ std::size_t H5adReader::stream_work_bytes() const {
 }
 void H5adReader::require_current(const std::atomic<bool>* c)const{workflow_checkpoint(c);detail::ReaderFileGuard guard(data_->path);const auto& a=*guard.version();const auto& b=*data_->version;if(a.identity!=b.identity || a.identity_scheme!=b.identity_scheme || a.bytes!=b.bytes || a.modified_token!=b.modified_token || a.change_token!=b.change_token || a.stamp_scheme!=b.stamp_scheme)throw WorkflowInputChanged("H5AD source changed");guard.verify();}
 void H5adReader::require_native_export(const std::string& frame_json,const std::atomic<bool>* c) const {
+    native_export(frame_json,nullptr,c);
+}
+H5adFeatureCatalogue H5adReader::native_export_catalogue(const std::string& frame_json,const std::atomic<bool>* c) const {
+    H5adFeatureCatalogue catalogue;
+    native_export(frame_json,&catalogue,c);
+    return catalogue;
+}
+void H5adReader::native_export(const std::string& frame_json,H5adFeatureCatalogue* catalogue,const std::atomic<bool>* c) const {
     const auto& d=*data_;
     auto lock=library_lock(c);
     detail::ReaderFileGuard guard(d.path);
@@ -225,6 +246,15 @@ void H5adReader::require_native_export(const std::string& frame_json,const std::
     Handle xy(H5Dopen2(file,"obsm/spatial",H5P_DEFAULT)),xy_type(H5Dget_type(xy));
     require(H5Tequal(xy_type,H5T_IEEE_F64LE)>0 && H5Tequal(value_type,counts?H5T_STD_U64LE:H5T_IEEE_F64LE)>0,
         "native H5AD value or coordinate type differs from the writer profile");
+    if(catalogue) {
+        Handle var(H5Gopen2(file,"var",H5P_DEFAULT));
+        require(attribute(var,"_index")=="_index","native H5AD feature index differs from the writer profile");
+        auto used=stream_work_bytes();
+        const auto count=d.meta.features.size();
+        catalogue->names=string_axis(file,"var/feature_name",count,true,d.options,used,c);
+        catalogue->types=string_axis(file,"var/feature_type",count,true,d.options,used,c);
+        catalogue->stream_work_bytes=used;
+    }
     guard.verify();
     require_current(c);
 }
@@ -254,6 +284,7 @@ const H5adMetadata& H5adReader::metadata()const{throw std::runtime_error("H5AD u
 std::size_t H5adReader::stream_work_bytes()const{throw std::runtime_error("H5AD unavailable");}
 void H5adReader::require_current(const std::atomic<bool>*)const{throw std::runtime_error("H5AD unavailable");}
 void H5adReader::require_native_export(const std::string&,const std::atomic<bool>*) const{throw std::runtime_error("H5AD unavailable");}
+H5adFeatureCatalogue H5adReader::native_export_catalogue(const std::string&,const std::atomic<bool>*) const{throw std::runtime_error("H5AD unavailable");}
 void H5adReader::stream(const std::function<void(const H5adEntry&)>&,const std::atomic<bool>*)const{throw std::runtime_error("H5AD unavailable");}
 #endif
 }

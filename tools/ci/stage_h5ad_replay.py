@@ -14,10 +14,10 @@ from stage_ome_roi_writer import HOST_CACHE, HOST_DLLS, INVENTORY, manifest_dict
 
 BASE = ROOT / "build/gui-aggregation/catalogue-closure"
 PARENT = BASE / "h5ad-writer/handoff-final"
-WORK = BASE / "h5ad-frame-replay"
+WORK = BASE / "h5ad-feature-replay"
 HOST = "qupathxx_format_import.exe"
-HOST_SHA = "6416f7f8239bfae7f910752d7bf19f496d0e3799376f6ba06f1fdbfabc25cd1e"
-SOURCE_SHA = "a478ec84ac7c52e915ad0c67cd59329dcf100f223cf8d1951bf73037f6300797"
+HOST_SHA = "c34f53c4b8ba9789f19ccafde359250df1cceb76e2d5eef7fc6c738554505a87"
+SOURCE_SHA = "3d389929615648b1269d61beb8d627419611fe357f744a6520d24368f57a49ba"
 SOURCE_MANIFEST = "source/HOST-SOURCE-INPUTS.sha256"
 DELTA = "source/host-delta/"
 
@@ -36,7 +36,7 @@ def main():
 
     validation = WORK / "check-01.json"
     result = load(validation)
-    assert result["passed"] and len(result["checks"]) == 13 and result["cli_sha256"] == HOST_SHA
+    assert result["passed"] and len(result["checks"]) == 16 and result["cli_sha256"] == HOST_SHA
     admission = load(PARENT / "package-admission.json")
     archive = PARENT / "qupathxx-h5ad-writer-1.0.0-windows-x64.zip"
     assert file_sha(archive) == "6e7dbcd8e9058ce34248e94516253d54cd202d574a57bb9a236558cc9252f297"

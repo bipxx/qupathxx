@@ -31,11 +31,11 @@ qupathxx_format_import matrix-project-index-h5ad export.h5ad INPUT_PROJECT IMAGE
 qupathxx_format_import matrix-attach INPUT_PROJECT IMAGE_ID restored.qmx FILE_SHA256 NEW_PROJECT
 ```
 
-The `file_sha256` comes from the index report. This route uses the existing
-native H5AD reader and its QMX catalogue mapping. It keeps axis IDs while
-feature names and types are reconstructed by that mapping, and observation
-display names remain outside the QMX profile. Use the general H5AD import for
-external files that require a caller-supplied frame or different dataset keys.
+The `file_sha256` comes from the index report. The `h5ad-native-csr/1` recipe
+retains ordered axis IDs and the writer's `var/feature_name` and
+`var/feature_type` columns. Observation display names remain outside the QMX
+profile. Use the general H5AD import for external files that require a
+caller-supplied frame or different dataset keys.
 
 The encoder creates a new staging file, and the host publishes only to a
 new, unprotected destination. The profile caps each axis at two million

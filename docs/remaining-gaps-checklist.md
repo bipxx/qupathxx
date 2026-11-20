@@ -22,10 +22,10 @@ Observation display names still have no field in the QMX import profile.
 [Sparse reader contract](../plugins/loom/SPARSE.md) ·
 [Loom writer contract](../plugins/loom/writer/README.md)
 
-The native H5AD reattachment route now verifies the writer's embedded frame
-and value domain before indexing. Its current QMX catalogue mapping retains
-IDs and reconstructs feature names and types.
-[H5AD delivery receipt](current-task.md#verified-locally---verify-native-h5ad-spatial-provenance-on-project-reattachment)
+The native H5AD reattachment route verifies the writer's embedded frame and
+value domain before indexing. It now retains feature names and types as well
+as ordered IDs, exact values and XY positions.
+[H5AD delivery receipt](current-task.md#verified-locally---preserve-h5ad-feature-names-and-types-on-project-replay)
 
 ### Format and integration candidates
 

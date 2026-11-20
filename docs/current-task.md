@@ -11,6 +11,34 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the Loom delivery.
 
+## Verified locally - preserve H5AD feature names and types on project replay
+
+The frozen host reproduced the metadata loss by changing `feature` to
+`Gene Expression`. The new native replay recipe reads and budgets the two
+ordered feature columns through the existing HDF5 string-axis decoder.
+The sidecar retains the existing QMX schema and records a distinct recipe
+identity for `h5ad-native-csr/1`.
+
+The local and relocated Windows hosts passed all 16 checks. Repeated Unicode
+names and distinct feature types survived attach, reopen and re-export along
+with exact matrix values, positions and frame. Empty names, short columns and
+a changed QMX profile identifier refused. Both legacy H5AD suites passed,
+and an established `h5ad-csr_matrix/1` project reopened with its exact file
+digest. The cached build reused the writer and native dependencies.
+
+The Windows x64 archive has 179 admitted members and SHA-256
+`1c1d31b2b7115007b1fd348867d893e008375d73d59755854eb2036fa5978181`.
+Selective removal deleted 179 owned files and preserved 33 files. The
+corresponding host source reproduced the exact compiler-input manifest.
+Return to the qualified catalogue for the next demonstrated workflow gap.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/h5ad-feature-replay/handoff/qupathxx-h5ad-frame-replay-1.1.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/h5ad-feature-replay/handoff/relocated-replay.json) ·
+[Legacy project reopen](../build/gui-aggregation/catalogue-closure/h5ad-feature-replay/legacy-project-reopen.json) ·
+[Legacy native tests](../build/gui-aggregation/catalogue-closure/h5ad-feature-replay/legacy-tests.log) ·
+[Source replay](../build/gui-aggregation/catalogue-closure/h5ad-feature-replay/handoff/source-replay.log) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/h5ad-feature-replay/handoff/relocated%20and%20removed/receipt.json)
+
 ## Verified locally - verify native H5AD spatial provenance on project reattachment
 
 The native H5AD writer embeds the saved coordinate frame and continuous

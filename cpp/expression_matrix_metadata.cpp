@@ -135,13 +135,22 @@ ExpressionMatrixMetadata load_meta(Database& db){
         if(version==4){if(m.input_profile!=external_profile)throw std::invalid_argument("Unsupported external expression input profile");}
         else if(version==5){if(!typed_external(m))throw std::invalid_argument("Unsupported typed external expression input profile");}
         else if(version==6){if(!store_external(m))throw std::invalid_argument("Unsupported directory expression input profile");}
-        else if(m.input_profile!="h5ad-array/1" && m.input_profile!="h5ad-csr_matrix/1" && m.input_profile!="h5ad-csc_matrix/1")throw std::invalid_argument("Unsupported schema2 expression format");
+        else if(m.input_profile!="h5ad-array/1" && m.input_profile!="h5ad-csr_matrix/1" && m.input_profile!="h5ad-csc_matrix/1" &&
+                (version!=3 || m.input_profile!=h5ad_native_profile))throw std::invalid_argument("Unsupported H5AD expression input profile");
         const auto& kind=values.at("value_kind");if(kind!="counts" && kind!="continuous")throw std::invalid_argument("Unsupported expression value kind");m.domain=kind=="counts"?ExpressionValueDomain::Counts:ExpressionValueDomain::Continuous;bounded_utf8(m.value_domain,128);
         if(m.value_domain.empty() || (m.domain==ExpressionValueDomain::Counts?m.value_domain!="raw-counts":m.value_domain=="raw-counts"))throw std::invalid_argument("Expression domain label differs from stored kind");
         m.spatial_frame=frame_value(values.at("coordinate_frame"));m.spatial_sha256=values.at("coordinate_sha256");digest(m.spatial_sha256);if(version==3){m.input_matrix=values.at("input_matrix");m.input_spatial=values.at("input_spatial");}
     }
     m.input_sha256={values.at("matrix_sha256"),values.at("features_sha256"),values.at("observations_sha256")};for(const auto& s:m.input_sha256)digest(s);
-    if(version==3){H5adOptions p;p.matrix=m.input_matrix;p.spatial=m.input_spatial;p.domain=m.domain;p.value_domain=m.value_domain;p.frame=*m.spatial_frame;p.validate();if(h5ad_input_identity(m.input_sha256[0],p)!=m.input_sha256[1])throw std::invalid_argument("Stored H5AD selection/frame/domain recipe identity differs");}
+    if(version==3){
+        H5adOptions p;p.matrix=m.input_matrix;p.spatial=m.input_spatial;p.domain=m.domain;p.value_domain=m.value_domain;p.frame=*m.spatial_frame;p.validate();
+        auto recipe=h5ad_input_identity(m.input_sha256[0],p);
+        if(m.input_profile==h5ad_native_profile) {
+            if(p.matrix!="X" || p.spatial!="obsm/spatial")throw std::invalid_argument("Stored native H5AD dataset keys differ");
+            recipe=h5ad_native_input_identity(recipe);
+        }
+        if(recipe!=m.input_sha256[1])throw std::invalid_argument("Stored H5AD selection/frame/domain recipe identity differs");
+    }
     if(version==4){const auto receipt=external_receipt_value(values.at("external_reader"),values.at("external_positions"));if(m.domain!=ExpressionValueDomain::Counts || m.value_domain!="raw-counts" || receipt.reader.provider.abi!=1 || receipt.reader.source_sha256!=m.input_sha256[0] || external_recipe_identity(receipt,*m.spatial_frame)!=m.input_sha256[1])throw std::invalid_argument("External expression recipe/source identity differs");}
     if(version==5){const auto receipt=external_receipt_value(values.at("external_reader"),values.at("external_positions"));if(!typed_file_receipt(m,receipt) || receipt.reader.source_sha256!=m.input_sha256[0] || typed_external_recipe_identity(receipt,*m.spatial_frame,m.domain,m.value_domain)!=m.input_sha256[1])throw std::invalid_argument("Typed external expression recipe/source identity differs");}
     if(version==6){const auto receipt=external_store_receipt_value(values.at("external_reader"),values.at("external_positions"),values.at("external_store"));if((m.input_profile==sparse_store_external_profile && receipt.matrix.reader.provider.abi!=4) || receipt.content_sha256!=m.input_sha256[0] || store_external_recipe_identity(receipt,*m.spatial_frame,m.domain,m.value_domain)!=m.input_sha256[1])throw std::invalid_argument("Directory expression recipe/source identity differs");}

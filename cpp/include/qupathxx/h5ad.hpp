@@ -24,6 +24,10 @@ struct H5adMetadata {
     std::uint64_t entries=0;
     std::size_t payload_bytes=0;
 };
+struct H5adFeatureCatalogue {
+    std::vector<std::string> names, types;
+    std::size_t stream_work_bytes=0;
+};
 class H5adReader {
 public:
     H5adReader(const std::string&,H5adOptions,const std::atomic<bool>* cancelled=nullptr);
@@ -34,12 +38,16 @@ public:
     void require_current(const std::atomic<bool>* cancelled=nullptr) const;
     // Verify the native writer profile against canonical saved-frame JSON.
     void require_native_export(const std::string& frame_json,const std::atomic<bool>* cancelled=nullptr) const;
+    // Verify the native export and retain its ordered feature metadata.
+    H5adFeatureCatalogue native_export_catalogue(const std::string& frame_json,
+        const std::atomic<bool>* cancelled=nullptr) const;
     // Native streaming sink; no retained matrix or Python callback. Entries are
     // observation-major for dense/CSR, feature-major for CSC. Missing sparse
     // coordinates are measured zeros; duplicate stored coordinates refuse.
     // A sink must stage output and publish only after stream returns successfully.
     void stream(const std::function<void(const H5adEntry&)>&,const std::atomic<bool>* cancelled=nullptr) const;
 private:
+    void native_export(const std::string&,H5adFeatureCatalogue*,const std::atomic<bool>*) const;
     struct Data;std::shared_ptr<const Data> data_;
 };
 bool has_h5ad();

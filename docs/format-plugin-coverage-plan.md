@@ -442,8 +442,8 @@ current QMX import profile.
 
 The native H5AD reader also verifies the writer's embedded image frame and
 value domain when indexing for a saved project. The exact counts, continuous
-samples and XY positions survive reopen and re-export. Feature names and types
-follow the existing H5AD-to-QMX catalogue mapping.
+samples and XY positions survive reopen and re-export. The `h5ad-native-csr/1`
+recipe also preserves the writer's feature names and types in order.
 [Native H5AD reattachment](../plugins/h5ad_writer/README.md)
 
 ### Candidate source evidence and risk decisions
