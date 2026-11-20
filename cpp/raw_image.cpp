@@ -47,7 +47,7 @@ std::string sample_name(SampleType type) {
     static const char* names[]={"uint8","uint16","int8","int16","uint32","int32","uint64","int64","float32","float64"};
     sample_bytes(type);return names[static_cast<unsigned>(type)];
 }
-std::size_t RawImageMetadata::payload_bytes() const {auto bytes=sizeof(*this)+64+dimension_order.capacity()+levels.capacity()*sizeof(ImageLevel)+channel_names.capacity()*sizeof(std::string);for(const auto& name:channel_names) bytes+=name.capacity();return bytes;}
+std::size_t RawImageMetadata::payload_bytes() const {auto bytes=sizeof(*this)+64+dimension_order.capacity()+levels.capacity()*sizeof(ImageLevel)+channel_names.capacity()*sizeof(std::string)+timepoints_seconds.capacity()*sizeof(double);for(const auto& name:channel_names) bytes+=name.capacity();return bytes;}
 void RawRegionRequest::validate(const RawImageMetadata& m) const {coordinates(m,*this);pixels(region.width,region.height,channels,m.sample_type);}
 RawPixelBuffer::RawPixelBuffer(std::int64_t w,std::int64_t h,std::uint32_t c,SampleType t):width_(w),height_(h),channels_(c),type_(t) {
     const auto n=pixels(w,h,c,t);valid_.resize(n);const auto count=n*c;

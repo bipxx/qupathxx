@@ -126,6 +126,8 @@ or `export_directory`. Exactly one is true. `export_stack` is true for providers
 that accept contiguous Z/T crop ranges, including a one-plane selection. A false
 value means the provider accepts one plane per request. To discover all image
 writers, enumerate the rows rather than filtering on `export_file` alone.
+`export_explicit_time` identifies file-stack providers that can keep a complete
+nonuniform timestamp selection.
 
 The family tables and request variants remain private C++ implementation details.
 Existing public factories, SDK contracts and optional Python controls continue to

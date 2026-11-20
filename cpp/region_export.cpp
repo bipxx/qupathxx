@@ -317,29 +317,32 @@ using PlaneReader=std::function<RawPixelBuffer(std::uint32_t,std::uint32_t)>;
 struct StackAxes {
     double pitch_z=0,time_interval=0;
     std::optional<double> origin_z,origin_time;
+    const double* timepoints_seconds=nullptr;
 };
 
 StackAxes stack_axes(const RawImageMetadata& meta,const RawRegionRequest& request,std::uint32_t time_count,
-                     const ImageAxisCalibration* calibration) {
+                     const ImageAxisCalibration* calibration,bool explicit_time) {
     const auto z=calibration?calibration->z_spacing_um():meta.z_spacing_um;
     StackAxes result;
     result.pitch_z=z.value_or(0);
     if(z)result.origin_z=*z*request.z;
-    if(!calibration) {
+    const auto& times=calibration?calibration->timepoints_seconds():meta.timepoints_seconds;
+    if(!calibration && times.empty()) {
         result.time_interval=meta.time_interval_seconds.value_or(0);
         if(meta.time_interval_seconds)result.origin_time=*meta.time_interval_seconds*request.t;
-    } else if(!calibration->timepoints_seconds().empty()) {
-        const auto& times=calibration->timepoints_seconds();
+    } else if(!times.empty()) {
         if(request.t>=times.size() || time_count>times.size()-request.t)
             throw std::invalid_argument("Stack time selection requires complete saved timestamps");
         result.origin_time=times[request.t];
-        if(time_count>1) {
+        if(explicit_time)result.timepoints_seconds=times.data()+request.t;
+        else if(time_count>1) {
             result.time_interval=times[request.t+1]-*result.origin_time;
             if(!std::isfinite(result.time_interval) || result.time_interval<=0)
                 throw std::invalid_argument("Stack time selection requires positive regular timestamps");
             for(std::uint32_t at=1;at<time_count;++at)
                 if(times[request.t+at]!=*result.origin_time+at*result.time_interval)
-                    throw std::invalid_argument("Stack time selection requires regular saved timestamps");
+                    throw std::invalid_argument(calibration?"Stack time selection requires regular saved timestamps":
+                        "Stack time selection requires regular acquisition timestamps with this writer");
         }
     }
     if((result.origin_z && !std::isfinite(*result.origin_z)) ||
@@ -502,7 +505,10 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
             } else if(stack) {
                 const qpx_image_file_stack_request_v4 stack_request{sizeof(stack_request),0,report.z_count,report.time_count,
                     axes.pitch_z,axes.time_interval,request,ImageWriterOutput::stack_samples};
-                status=writer.image_file_stack.encode(&stack_request,&error);
+                if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V5) {
+                    const qpx_image_timed_stack_request_v5 timed{sizeof(timed),0,stack_request,axes.timepoints_seconds};
+                    status=writer.image_timed_stack.encode(&timed,&error);
+                } else status=writer.image_file_stack.encode(&stack_request,&error);
             } else status=writer.image_writer.encode(&request,&error);
         }
         catch(...) {throw std::runtime_error("Image writer threw across its C ABI");}
@@ -633,7 +639,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         if(!stack && (options.z_count>1 || options.time_count>1))
             throw std::invalid_argument("Selected image writer supports one Z/time plane");
         if(stack) {
-            axes=stack_axes(*metadata,request,options.time_count,calibration);
+            axes=stack_axes(*metadata,request,options.time_count,calibration,writer->info.abi==QPX_IMAGE_WRITER_ABI_V5);
             report.z_count=options.z_count;
             report.time_count=options.time_count;
             const auto planes=std::size_t(report.z_count)*report.time_count;
@@ -747,6 +753,8 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
             << ",\"first_channel\":" << p.first_channel << ",\"x\":" << p.region.x
             << ",\"y\":" << p.region.y << ",\"level\":" << p.region.level
             << ",\"valid_pixels\":" << r.valid_pixels << ",\"raw_bytes\":" << r.raw_bytes;
+        if(p.t<r.metadata->timepoints_seconds.size())
+            out << ",\"acquisition_timepoint_seconds\":" << Json(r.metadata->timepoints_seconds[p.t]).dump();
         if(r.project) {
             out << ",\"project\":" << project_source_json(*r.project).dump();
             if(r.project->axes)

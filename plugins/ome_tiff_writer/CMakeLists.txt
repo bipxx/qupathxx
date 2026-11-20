@@ -12,16 +12,19 @@ elseif(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
 endif()
 option(QUPATHXX_OME_TIFF_WRITE_STACK "Build the OME-TIFF stack writer" OFF)
 option(QUPATHXX_OME_TIFF_WRITE_BIGTIFF "Build the OME-BigTIFF stack writer" OFF)
+set(version 1.0.0)
 if(QUPATHXX_OME_TIFF_WRITE_BIGTIFF)
   set(target qpx_ome_bigtiff_stack_writer)
   set(format ome-bigtiff-stack)
-  set(abi 4)
+  set(abi 5)
+  set(version 1.1.0)
   set(display "OME-BigTIFF raw stack writer")
   set(contract ome-bigtiff-2016-06-xyczt-raw/1)
 elseif(QUPATHXX_OME_TIFF_WRITE_STACK)
   set(target qpx_ome_tiff_stack_writer)
   set(format ome-tiff-stack)
-  set(abi 4)
+  set(abi 5)
+  set(version 1.1.0)
   set(display "OME-TIFF raw stack writer")
   set(contract ome-tiff-2016-06-xyczt-raw/1)
 else()
@@ -40,13 +43,13 @@ set_target_properties(${target} PROPERTIES PREFIX "" MSVC_RUNTIME_LIBRARY MultiT
 target_compile_features(${target} PRIVATE cxx_std_17)
 target_compile_definitions(${target} PRIVATE QPX_FORMAT_PLUGIN_EXPORTS _CRT_SECURE_NO_WARNINGS
   "QPX_TIFF_WRITER_ABI=${abi}" "QPX_TIFF_PROVIDER=\"${provider}\"" "QPX_TIFF_FORMAT=\"${format}\""
-  "QPX_TIFF_DISPLAY=\"${display}\"" "QPX_TIFF_CONTRACT=\"${contract}\"")
+  "QPX_TIFF_DISPLAY=\"${display}\"" "QPX_TIFF_CONTRACT=\"${contract}\"" "QPX_TIFF_VERSION=\"${version}\"")
 target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive-)
 target_include_directories(${target} PRIVATE ../../cpp/include)
 add_custom_command(TARGET ${target} POST_BUILD COMMAND "${CMAKE_COMMAND}"
   "-DMODULE_FILE=$<TARGET_FILE:${target}>" "-DMODULE_NAME=${target}.dll"
   "-DPROVIDER_ID=${provider}" "-DFORMAT_ID=${format}"
   "-DDOMAIN=image-write" "-DDISPLAY_NAME=${display}"
-  "-DCONTRACT=${contract}" "-DABI=${abi}" "-DPROFILE=windows-x64-msvc1944-release-md"
+  "-DCONTRACT=${contract}" "-DPROVIDER_VERSION=${version}" "-DABI=${abi}" "-DPROFILE=windows-x64-msvc1944-release-md"
   "-DOUTPUT=$<TARGET_FILE_DIR:${target}>/${format}-writer-plugins.json"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/../format-common/write_manifest.cmake" VERBATIM)

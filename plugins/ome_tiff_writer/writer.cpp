@@ -3,6 +3,7 @@
 #include "../format-common/reader_input.hpp"
 #include <array>
 #include <charconv>
+#include <limits>
 
 namespace {
 using namespace qpx_binary;
@@ -28,6 +29,7 @@ struct PixelType {
 struct PlaneGrid {
     std::uint32_t z=1,time=1;
     double pitch_z=0,time_interval=0;
+    const double* timepoints_seconds=nullptr;
 };
 
 PixelType pixel_type(std::uint32_t sample) {
@@ -119,10 +121,31 @@ std::string ome_xml(const Request& request,PixelType type,const PlaneGrid& grid,
     }
     xml += "<TiffData IFD=\"0\"";
     attribute(xml,"PlaneCount",ifds);
-    xml += "/></Pixels><AnnotationRef ID=\"Annotation:0\"/></Image>"
+    xml += "/>";
+    if(grid.timepoints_seconds) {
+        for(std::uint32_t t=0;t<grid.time;++t) {
+            poll(request.cancel);
+            const auto time=grid.timepoints_seconds[t];
+            require(std::isfinite(time) && std::abs(time)<=std::numeric_limits<float>::max() &&
+                    (time==0 || std::abs(time)>=std::numeric_limits<float>::denorm_min()),
+                    "OME-TIFF DeltaT exceeds the finite OME-XML time range");
+            for(std::uint32_t z=0;z<grid.z;++z)
+                for(std::uint32_t c=0;c<request.channels;++c) {
+                    if((c&31)==0)poll(request.cancel);
+                    xml += "<Plane";
+                    attribute(xml,"TheC",c);
+                    attribute(xml,"TheZ",z);
+                    attribute(xml,"TheT",t);
+                    attribute(xml,"DeltaT",time);
+                    xml += " DeltaTUnit=\"s\"/>";
+                }
+        }
+    }
+    xml += "</Pixels><AnnotationRef ID=\"Annotation:0\"/></Image>"
            "<StructuredAnnotations><CommentAnnotation ID=\"Annotation:0\" Namespace=\"qpx.raw-region\"><Value>";
     xml_text(xml,request.provenance_json,128u*1024,request.cancel);
     xml += "</Value></CommentAnnotation></StructuredAnnotations></OME>";
+    require(xml.size()<=1024u*1024,"OME-TIFF output XML exceeds the 1 MiB native reader limit");
     return xml;
 }
 
@@ -225,16 +248,19 @@ void encode_image(const Request* request,const PlaneGrid& grid,Read read) {
             }
 }
 
-#if QPX_TIFF_WRITER_ABI == 4
-using WriterApi=qpx_image_file_stack_api_v4;
-#define QPX_TIFF_ENTRY qpx_image_file_stack_entry_v4
-qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_file_stack_request_v4* stack,qpx_reader_text_v1* error) {
+#if QPX_TIFF_WRITER_ABI == 5
+using WriterApi=qpx_image_timed_stack_api_v5;
+#define QPX_TIFF_ENTRY qpx_image_timed_stack_entry_v5
+qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_timed_stack_request_v5* request,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
-        require(stack && stack->struct_size==sizeof(*stack) && !stack->reserved && stack->samples &&
-                !stack->image.samples,"Invalid OME-TIFF file stack request");
-        const PlaneGrid grid{stack->z_count,stack->time_count,stack->pitch_z,stack->time_interval};
-        encode_image(&stack->image,grid,[&](auto t,auto z,auto c,auto first,auto count,char* bytes){
-            return stack->samples(stack->image.context,t,z,c,first,count,bytes);
+        require(request && request->struct_size==sizeof(*request) && !request->reserved,
+                "Invalid OME-TIFF timed stack request");
+        const auto& stack=request->stack;
+        require(stack.struct_size==sizeof(stack) && !stack.reserved && stack.samples && !stack.image.samples &&
+                (!request->timepoints_seconds || stack.time_interval==0),"Invalid OME-TIFF file stack request");
+        const PlaneGrid grid{stack.z_count,stack.time_count,stack.pitch_z,stack.time_interval,request->timepoints_seconds};
+        encode_image(&stack.image,grid,[&](auto t,auto z,auto c,auto first,auto count,char* bytes){
+            return stack.samples(stack.image.context,t,z,c,first,count,bytes);
         });
         return QPX_READER_OK;
     });
@@ -262,7 +288,7 @@ qpx_reader_status_v1 QPX_FORMAT_CALL describe(qpx_format_info_v1* out,qpx_reader
         bool fit=text(out->provider_id,QPX_TIFF_PROVIDER);
         fit=text(out->format_id,QPX_TIFF_FORMAT) && fit;
         fit=text(out->display_name,QPX_TIFF_DISPLAY) && fit;
-        fit=text(out->version,"1.0.0") && fit;
+        fit=text(out->version,QPX_TIFF_VERSION) && fit;
         fit=text(out->contract,QPX_TIFF_CONTRACT) && fit;
         fit=text(out->profile,"windows-x64-msvc1944-release-md") && fit;
         return fit ? QPX_READER_OK : QPX_READER_BUFFER_TOO_SMALL;

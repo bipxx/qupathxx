@@ -209,17 +209,17 @@ std::optional<double> plane_coordinate(const tinyxml2::XMLElement& plane,PlaneAx
     const auto value=detail::finite_decimal_number(text);
     const auto* unit=plane.Attribute(time?"DeltaTUnit":"PositionZUnit");
     const auto scale=ome_unit_scale(unit?unit:(time?"s":"reference frame"),time);
-    if(!value || *value<0 || !scale)return {};
+    if(!value || (!time && *value<0) || !scale)return {};
     const auto coordinate=*value*scale;
     if(!std::isfinite(coordinate) || (*value!=0 && coordinate==0))return {};
     return coordinate;
 }
-std::optional<double> regular_plane_step(const tinyxml2::XMLElement& pixels,const RawImageMetadata& metadata,
+std::vector<double> complete_plane_coordinates(const tinyxml2::XMLElement& pixels,const RawImageMetadata& metadata,
                                              const std::vector<std::uint32_t>& groups,
                                              PlaneAxis axis,const std::atomic<bool>* cancelled) {
     const bool time=axis==PlaneAxis::Time;
     const auto extent=time?metadata.timepoints:metadata.z_planes;
-    if(extent<2 || pixels.Attribute(time?"TimeIncrement":"PhysicalSizeZ"))return {};
+    if(!time && (extent<2 || pixels.Attribute("PhysicalSizeZ")))return {};
     std::vector<bool> seen(std::size_t(metadata.timepoints)*metadata.z_planes*groups.size());
     std::vector<std::optional<double>> coordinates(extent);
     std::size_t count=0;
@@ -241,19 +241,26 @@ std::optional<double> regular_plane_step(const tinyxml2::XMLElement& pixels,cons
         coordinate=value;
         ++count;
     }
-    if(count!=seen.size() || *coordinates[0]!=0 || *coordinates[1]<=0)return {};
-    const auto step=*coordinates[1];
+    if(count!=seen.size())return {};
+    std::vector<double> result;result.reserve(extent);
+    for(auto value:coordinates)result.push_back(*value==0?0:*value);
+    return result;
+}
+std::optional<double> regular_plane_step(const std::vector<double>& coordinates) {
+    if(coordinates.size()<2 || coordinates[0]!=0 || coordinates[1]<=0)return {};
+    const auto step=coordinates[1];
     for(std::size_t i=2;i<coordinates.size();++i) {
         const auto expected=step*i;
         // Decimal-to-binary64 unit conversion can put a regular endpoint one code away.
-        if(*coordinates[i]<=*coordinates[i-1] || !std::isfinite(expected) ||
-           *coordinates[i]<std::nextafter(expected,0.) ||
-           *coordinates[i]>std::nextafter(expected,std::numeric_limits<double>::infinity()))return {};
+        if(coordinates[i]<=coordinates[i-1] || !std::isfinite(expected) ||
+           coordinates[i]<std::nextafter(expected,0.) ||
+           coordinates[i]>std::nextafter(expected,std::numeric_limits<double>::infinity()))return {};
     }
     return step;
 }
 struct PlaneCalibration {
     std::optional<double> z_spacing_um,time_interval_seconds;
+    std::vector<double> timepoints_seconds;
 };
 std::string bounded(const char* text,std::size_t maximum) {if(!text) return {};std::size_t n=0;while(n<=maximum && text[n]) ++n;if(n>maximum) throw std::length_error("TIFF metadata text exceeds limit");return {text,n};}
 std::int64_t floor_div(std::int64_t n,std::int64_t d) {return n/d-(n%d<0);}
@@ -482,11 +489,13 @@ class TiffData final {
         const auto* pixels=child(selected,"Pixels");if(count!=raw_->series_count || !pixels || signature(pixels)!=signature(primary)) throw std::invalid_argument("OME companion series metadata differs");
         remember_roi_image(metadata,selected);
         if(calibration.z_spacing_um &&
-           regular_plane_step(*pixels,*raw_,groups,PlaneAxis::Z,opening_cancel_)!=calibration.z_spacing_um)
+           regular_plane_step(complete_plane_coordinates(*pixels,*raw_,groups,PlaneAxis::Z,opening_cancel_))!=calibration.z_spacing_um)
             calibration.z_spacing_um.reset();
-        if(calibration.time_interval_seconds &&
-           regular_plane_step(*pixels,*raw_,groups,PlaneAxis::Time,opening_cancel_)!=calibration.time_interval_seconds)
-            calibration.time_interval_seconds.reset();
+        if(calibration.time_interval_seconds || !calibration.timepoints_seconds.empty()) {
+            const auto times=complete_plane_coordinates(*pixels,*raw_,groups,PlaneAxis::Time,opening_cancel_);
+            if(regular_plane_step(times)!=calibration.time_interval_seconds)calibration.time_interval_seconds.reset();
+            if(times!=calibration.timepoints_seconds)calibration.timepoints_seconds.clear();
+        }
     }
     using Guards=std::vector<std::unique_ptr<detail::ReaderFileGuard>>;
     Guards guard_files(const std::atomic<bool>* cancelled=nullptr) const {
@@ -544,9 +553,10 @@ class TiffData final {
         if(groups.empty()) {for(std::uint32_t c=0;c<raw_->channels;++c) {groups.push_back(c);raw_->channel_names.push_back("Channel "+std::to_string(c+1));}first=raw_->channels;}
         if(first!=raw_->channels) throw std::invalid_argument("OME Channel samples do not match SizeC");
         const std::uint64_t planes=std::uint64_t(groups.size())*raw_->z_planes*raw_->timepoints;if(planes>65536) throw std::length_error("OME plane count exceeds 65536");
+        auto times=complete_plane_coordinates(*p,*raw_,groups,PlaneAxis::Time,opening_cancel_);
         PlaneCalibration calibration{
-            regular_plane_step(*p,*raw_,groups,PlaneAxis::Z,opening_cancel_),
-            regular_plane_step(*p,*raw_,groups,PlaneAxis::Time,opening_cancel_)};
+            regular_plane_step(complete_plane_coordinates(*p,*raw_,groups,PlaneAxis::Z,opening_cancel_)),
+            p->Attribute("TimeIncrement")?std::nullopt:regular_plane_step(times),std::move(times)};
         mapping_.resize(std::size_t(raw_->channels)*raw_->z_planes*raw_->timepoints);bool found=false;
         auto group_index=[&](std::uint32_t c) {const auto at=std::find(groups.begin(),groups.end(),c);if(at==groups.end()) throw std::invalid_argument("OME FirstC must identify a channel group");return std::uint32_t(at-groups.begin());};
         std::set<std::uint32_t> validated_metadata{metadata_file};
@@ -589,6 +599,7 @@ class TiffData final {
         raw_->pixel_width_um=quantity(p,"PhysicalSizeX","PhysicalSizeXUnit");raw_->pixel_height_um=quantity(p,"PhysicalSizeY","PhysicalSizeYUnit");raw_->z_spacing_um=quantity(p,"PhysicalSizeZ","PhysicalSizeZUnit");raw_->time_interval_seconds=quantity(p,"TimeIncrement","TimeIncrementUnit",true);
         if(!raw_->z_spacing_um) raw_->z_spacing_um=calibration.z_spacing_um;
         if(!raw_->time_interval_seconds) raw_->time_interval_seconds=calibration.time_interval_seconds;
+        raw_->timepoints_seconds=std::move(calibration.timepoints_seconds);
     }
     void levels() {
         std::set<std::uint32_t> selected;for(auto m:mapping_) selected.insert(m.ifd);std::size_t count=roots_.size();

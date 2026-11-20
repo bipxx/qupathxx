@@ -34,6 +34,7 @@ struct AdmittedFormatPlugin {
     qpx_image_file_stack_api_v4 image_file_stack{};
     qpx_annotation_writer_api_v2 annotation_canvas_writer{};
     qpx_matrix_spatial_api_v1 matrix_spatial{};
+    qpx_image_timed_stack_api_v5 image_timed_stack{};
 };
 inline bool matrix_directory_abi(std::uint32_t abi) noexcept {
     return abi==QPX_MATRIX_ABI_V3 || abi==QPX_MATRIX_ABI_V4;
@@ -42,7 +43,7 @@ inline bool image_writer_directory_abi(std::uint32_t abi) noexcept {
     return abi==QPX_IMAGE_WRITER_ABI_V2 || abi==QPX_IMAGE_WRITER_ABI_V3;
 }
 inline bool image_writer_stack_abi(std::uint32_t abi) noexcept {
-    return abi==QPX_IMAGE_WRITER_ABI_V3 || abi==QPX_IMAGE_WRITER_ABI_V4;
+    return abi==QPX_IMAGE_WRITER_ABI_V3 || abi==QPX_IMAGE_WRITER_ABI_V4 || abi==QPX_IMAGE_WRITER_ABI_V5;
 }
 struct FormatPluginCatalog {
     std::vector<std::shared_ptr<AdmittedFormatPlugin>> providers;

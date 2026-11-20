@@ -30,6 +30,7 @@ std::optional<double> Document::z_position_um(std::uint32_t index) const {
 std::optional<double> Document::timepoint_seconds(std::uint32_t index) const {
     const auto raw=server_->raw_metadata();if(index>=(raw?raw->timepoints:1))throw std::out_of_range("time index exceeds source domain");
     if(image_axis_calibration_)return image_axis_calibration_->timepoint_seconds(index);
+    if(raw && index<raw->timepoints_seconds.size())return raw->timepoints_seconds[index];
     if(!raw || !raw->time_interval_seconds)return {};const auto time=*raw->time_interval_seconds*index;
     if(!std::isfinite(time))throw std::overflow_error("physical time position overflow");return time;
 }

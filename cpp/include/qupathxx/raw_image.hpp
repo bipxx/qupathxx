@@ -17,6 +17,8 @@ struct RawImageMetadata {
     std::vector<std::string> channel_names;
     std::optional<double> pixel_width_um,pixel_height_um,z_spacing_um,time_interval_seconds;
     std::string dimension_order;
+    // Complete acquisition times when every plane at an index agrees.
+    std::vector<double> timepoints_seconds;
     std::size_t payload_bytes() const;
 };
 struct RawRegionRequest {

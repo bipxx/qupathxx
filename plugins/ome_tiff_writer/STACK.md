@@ -19,8 +19,17 @@ limit is 512 MiB and the writer supports up to 65,534 image directories and
 
 The output uses crop-local coordinates. Available XY and Z spacing and
 regular time intervals are stored in OME-XML. Crop provenance preserves
-source axis indices and known physical starts. Saved timestamp overrides
-must cover the selected range and be regular for a multi-time export.
+source axis indices and known physical starts. Version 1.1.0 of both stack
+writers preserves complete saved timestamp selections and complete acquisition
+tables as `Plane` `DeltaT` values in seconds. The selected timestamps retain
+their original offset and order. OME-XML defines `DeltaT` as an XML Schema
+float. The writer emits the binary64 decimal spelling so native readback
+retains exact values. Readers that convert the XML value to float32 may round.
+Explicit timing must fit the finite float32 magnitude range and the generated
+OME-XML must fit the native reader's 1 MiB description limit. Each timepoint
+must agree across all channels and Z planes for native acquisition readback.
+Earlier stack modules require regular saved timestamps for a multi-time export.
+[OME-XML plane example](https://docs.openmicroscopy.org/ome-model/6.1.0/specifications/index.html)
 
 ## Export as OME-BigTIFF
 

@@ -2,8 +2,13 @@
 """Check a calibrated file stack against OME-XML, tifffile and native reopen."""
 
 import argparse
+from contextlib import closing
+from hashlib import sha256
 import json
 from pathlib import Path
+import shutil
+import sqlite3
+import struct
 import subprocess
 
 from check_ome_tiff_writer import OME, sha
@@ -19,6 +24,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bigtiff", action="store_true")
     parser.add_argument("--large", action="store_true", help="Verify a real output past the 32-bit offset boundary")
+    parser.add_argument("--legacy-manifest", type=lambda path: Path(path).resolve(),
+                        help="Exercise explicit timing and compare the retained ABI4 module")
     for name in ("bin_dir", "manifest", "schema", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
     args = parser.parse_args()
@@ -43,7 +50,10 @@ def main():
 
     catalogue = run("catalogue", host, *manifest, "catalog")
     provider, = catalogue["providers"]
-    assert not catalogue["diagnostics"] and provider["provider_id"] == writer and provider["abi"] == 4
+    assert not catalogue["diagnostics"] and provider["provider_id"] == writer and provider["abi"] in (4, 5)
+    if args.legacy_manifest:
+        row, = run("timing-capability", region, *manifest, "--formats")["image_writers"]
+        assert provider["abi"] == 5 and row["export_file"] and row["export_stack"] and row["export_explicit_time"]
     source = root / "source.ome.tif"
     names = ["Unused", "DNA & μ", "Antibody β"]
     shape = (4, 4, 3, 108, 132)
@@ -130,6 +140,61 @@ def main():
             expected="within 8 GiB")
     assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
     assert sha(output) == digest and {path: sha(path) for path in original} == original
+    if args.legacy_manifest:
+        def with_timestamps(name, values):
+            target = root / name
+            shutil.copyfile(project, target)
+            payload = b"QAC\x01\x01" + struct.pack(f"<dQ{len(values)}d", 1.25, len(values), *values)
+            with closing(sqlite3.connect(target)) as db:
+                image, = db.execute("SELECT id FROM images").fetchone()
+                db.execute("INSERT INTO image_axis_calibration VALUES (?,?)",
+                           (image, payload + sha256(payload).hexdigest().encode("ascii")))
+                db.commit()
+            return target
+
+        times = [0., -1.125, 1. / 3., 2.345678901234]
+        tagged = with_timestamps("tagged.qpx", times)
+        timed = root / "timed.ome.tif"
+        selected = (*crop[:7], 3, *crop[8:])
+        run("timed-saved", region, *manifest, "--raw-project", tagged, 1, timed, *selected, "--writer", writer)
+        with tifffile.TiffFile(timed) as doc:
+            np.testing.assert_array_equal(doc.asarray(), data[1:4, 1:4, 1:3, 4:95, 3:104])
+            timed_xml = etree.fromstring(doc.ome_metadata.encode("utf8"))
+        schema.assertValid(timed_xml)
+        pixels = timed_xml.find(f"{OME}Image/{OME}Pixels")
+        assert pixels.get("TimeIncrement") is None
+        assert [(int(p.get("TheT")), int(p.get("TheZ")), int(p.get("TheC")), float(p.get("DeltaT")),
+                 p.get("DeltaTUnit")) for p in pixels.findall(f"{OME}Plane")] == [
+            (t, z, c, times[t + 1], "s") for t in range(3) for z in range(3) for c in range(2)]
+        timed_link = root / "timed-reopen.qpx"
+        run("timed-link", host, "project-create", timed, timed_link, "--reader", "tiff")
+        for t, exact in enumerate(times[1:]):
+            value = run(f"timed-native-{t}", region, "--raw-project", timed_link, 1, root / f"timed-{t}.npy",
+                        "--time", t, "--width", 2, "--height", 2)
+            assert value["acquisition_timepoint_seconds"] == exact
+        pixels.find(f"{OME}Plane").set("DeltaT", "17")
+        conflict = root / "conflicting-times.ome.tif"
+        planes = data[1:4, 1:4, 1:3, 4:95, 3:104].reshape(-1, 91, 101)
+        tifffile.imwrite(conflict, planes, photometric="minisblack", metadata=None,
+                         description=etree.tostring(timed_xml).decode("ascii"))
+        incompatible = run("timed-conflict", region, "--raw", conflict, root / "conflicting-times.npy")
+        assert "acquisition_timepoint_seconds" not in incompatible
+        recrop = root / "timed-recrops.ome.tif"
+        run("timed-acquisition", region, *manifest, "--raw", timed, recrop, "--time", 1, "--time-count", 2,
+            "--width", 2, "--height", 2, "--writer", writer)
+        with tifffile.TiffFile(recrop) as doc:
+            explicit = etree.fromstring(doc.ome_metadata.encode("utf8")).find(f"{OME}Image/{OME}Pixels")
+            assert [float(plane.get("DeltaT")) for plane in explicit.findall(f"{OME}Plane")] == times[2:]
+        short = with_timestamps("short-axis.qpx", times[:2])
+        run("timed-incomplete", region, *manifest, "--raw-project", short, 1, refused, *selected, "--writer", writer,
+            expected="requires complete saved timestamps")
+        oversized = with_timestamps("oversized-time.qpx", [0., -1.125, 1e100, times[3]])
+        run("timed-nonrepresentable", region, *manifest, "--raw-project", oversized, 1, refused, *selected,
+            "--writer", writer, expected="DeltaT exceeds the finite OME-XML time range")
+        legacy, = json.loads(args.legacy_manifest.read_bytes())["plugins"]
+        run("timed-legacy", region, "--format-plugins", args.legacy_manifest, "--raw-project", tagged, 1, refused,
+            *selected, "--writer", legacy["provider_id"], expected="requires regular saved timestamps")
+        assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
     entry, = json.loads(args.manifest.read_bytes())["plugins"]
     assert sha(args.manifest.parent / entry["module"]["path"]) == entry["module"]["sha256"]
     large = {}

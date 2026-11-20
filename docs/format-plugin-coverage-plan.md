@@ -454,6 +454,10 @@ builds a separate optional OME-BigTIFF provider. The host supports an explicit
 file budget up to 8 GiB. Independent and native replay verified data past the
 32-bit offset boundary on Windows.
 
+Both OME-TIFF stack providers support [explicit timestamps](../plugins/ome_tiff_writer/STACK.md)
+in version 1.1.0. The native path preserves the complete time axis when each
+channel and Z plane at a time index agrees.
+
 The optional [straight-alpha PNG writer](../plugins/png_writer/RGBA.md) adds
 UInt8 and UInt16 RGBA crops from the native PNG reader to X02. It preserves
 all four sample codes and the existing pitch and crop provenance. Further

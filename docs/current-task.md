@@ -11,6 +11,34 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - round-trip irregular OME-TIFF timestamps
+
+OME-TIFF and OME-BigTIFF stack writers 1.1.0 use ABI5 to accept explicit time
+coordinates. Complete saved selections or complete acquisition tables become
+indexed Plane DeltaT values. Native reopen retains the exact binary64 values,
+and the reader checks agreement across channels, Z and covered companion XML.
+The writers keep the 1 MiB native TIFF description limit and finite XML float
+magnitude range. An external float32 reader may round the lexical values.
+
+The classic and BigTIFF modules passed 23 and 26 replay checks respectively.
+OME-XML validated and the saved-project checks preserved signed, fractional
+and nonuniform time values with exact pixels. Native recrop retained acquisition
+times. A conflicting table yielded unknown time, and incomplete saved values,
+out-of-range times and the legacy writer refused. The frozen classic module
+passed 12 regression checks. The native export and catalogue CTests passed.
+The raw-image suite passed from a shorter working path after its first run
+failed to remove a deep Windows batch fixture. The replay harness now closes
+its SQLite write handle before native fingerprinting. This is local Windows
+verification with Python disabled in the native host.
+
+[Classic timed replay](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/classic-02.json) ·
+[BigTIFF timed replay](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/bigtiff-02.json) ·
+[Legacy replay](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/legacy.json) ·
+[Native raw-image suite](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/raw-image-short-path.log)
+
+Next, check which OME-Zarr time representations support nonuniform values
+and how native reopen can distinguish them from regular axis scales.
+
 ## Verified locally - export large OME-Zarr directory stacks
 
 Stack writer 1.1.0 accepts the same explicit byte budget as the BigTIFF file
@@ -33,9 +61,6 @@ needed to reuse the earlier compact input.
 [Wide replay](../build/gui-aggregation/catalogue-closure/ome-zarr-large-stack/replay-01.json) ·
 [Frozen stack replay](../build/gui-aggregation/catalogue-closure/ome-zarr-large-stack/frozen-stack.json) ·
 [Rebuilt ABI1/2 replay](../build/gui-aggregation/catalogue-closure/ome-zarr-large-stack/legacy-encoders.json)
-
-Next, trace whether the native OME-TIFF route can preserve irregular saved
-timestamps through export and reopen.
 
 ## Verified locally - export calibrated OME-BigTIFF stacks above 4 GiB
 
