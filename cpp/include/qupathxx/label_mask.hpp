@@ -1,6 +1,7 @@
 #pragma once
 #include "qupathxx/label_raster.hpp"
 #include "qupathxx/source_identity.hpp"
+#include <optional>
 namespace qpx {
 enum class ExternalLabelMaskFormat { Tiff, Png, PngIndexed };
 struct ExternalLabelMaskOptions {
@@ -10,6 +11,8 @@ struct ExternalLabelMaskOptions {
     // Captured native PNG implementation identity, including module/dependency
     // hashes. Empty for legacy TIFF; callers may leave empty for a new PNG capture.
     std::string reader_sha256;
+    // Explicit zero-based series. Omitted selects the original single-series profile.
+    std::optional<std::uint32_t> tiff_series;
     void validate() const;
 };
 struct ImportedLabelMask {
@@ -22,7 +25,7 @@ struct ImportedLabelMask {
 // Offline adapters share raw-code interpretation, not display conversion. TIFF
 // admits UInt8/16/32; PNG requires one unsigned grayscale or palette-index
 // channel according to the selected profile. All require exact crop dimensions
-// and one series/Z/time plane.
+// and one Z/time plane. Multiple series require explicit TIFF series selection.
 ImportedLabelMask import_label_mask(const ExternalLabelMaskOptions&, std::int64_t width,
                                     std::int64_t height,
                                     std::size_t work_bytes = 256u * 1024 * 1024,

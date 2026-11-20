@@ -201,7 +201,7 @@ int execute_inner(const std::vector<std::string>& args) {
             "       qupathxx_batch --subcellular PROJECT NEW_PROJECT --image ID --roi ID --cell ID ... [--channels N --first-channel N --channel N --threshold N]\n"
             "         --z N --time N --sigma-x N --sigma-y N --background-sigma-x N --background-sigma-y N --min-pixels N --max-pixels N --connectivity 4|8\n"
             "       qupathxx_batch --label-input PROJECT --image ID --roi ID [--first-channel N --channels N --z N --time N]\n"
-            "       qupathxx_batch --import-label-mask PROJECT NEW_PROJECT --image ID --roi ID --mask LABELS --mask-format tiff|png --producer NAME --producer-version VERSION\n"
+            "       qupathxx_batch --import-label-mask PROJECT NEW_PROJECT --image ID --roi ID --mask LABELS --mask-format tiff|png|png-indexed [--mask-series TIFF_INDEX] --producer NAME --producer-version VERSION\n"
             "         --model-sha256 SHA256 --input-sha256 SHA256 [--first-channel N --channels N --z N --time N]\n"
             "       qupathxx_batch --import-ngff-label-mask PROJECT NEW_PROJECT --image ID --roi ID --mask-directory STORE --label-group GROUP --reference-group GROUP_OR_DOT\n"
             "         --origin authored --author NAME --input-sha256 SHA256 [--label-z N --label-time N --reference-z N --reference-time N --first-channel N --channels N --z N --time N]\n"

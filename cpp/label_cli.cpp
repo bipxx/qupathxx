@@ -43,6 +43,7 @@ std::string label_cli_help(const std::string& program) {
         "  --readers (native provider admission and diagnostics)\n"
         "  --label-input PROJECT --image ID --roi ID [--first-channel N --channels N --z N --time N]\n"
         "  --import-label-mask PROJECT NEW_PROJECT --image ID --roi ID --mask LABELS --mask-format tiff|png|png-indexed\n"
+        "    TIFF masks: [--mask-series ZERO_BASED_INDEX]\n"
         "    --producer NAME --producer-version VERSION --model-sha256 SHA --input-sha256 SHA\n"
         "  --import-ngff-label-mask PROJECT NEW_PROJECT --image ID --roi ID --mask-directory STORE\n"
         "    --label-group GROUP --reference-group GROUP_OR_DOT --origin authored --author NAME --input-sha256 SHA\n"
@@ -108,7 +109,8 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
                       flag == "--min-pixels" || flag == "--max-pixels" || flag == "--connectivity");
         const bool mask = import && (flag == "--mask" || flag == "--producer" ||
                                      flag == "--producer-version" || flag == "--model-sha256" ||
-                                     flag == "--input-sha256" || flag == "--mask-format");
+                                     flag == "--input-sha256" || flag == "--mask-format" ||
+                                     flag == "--mask-series");
         const bool ngff_mask = ngff && (flag == "--mask-directory" || flag == "--label-group" ||
             flag == "--reference-group" || flag == "--label-level" || flag == "--label-z" ||
             flag == "--label-time" || flag == "--reference-z" || flag == "--reference-time" ||
@@ -181,7 +183,9 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
                     external.format = ExternalLabelMaskFormat::PngIndexed;
                 else
                     throw std::invalid_argument("Label mask format must be tiff, png or png-indexed");
-            } else if (flag == "--producer")
+            } else if (flag == "--mask-series")
+                external.tiff_series = std::uint32_t(integer(v, UINT32_MAX));
+            else if (flag == "--producer")
                 external.producer = v;
             else if (flag == "--producer-version")
                 external.producer_version = v;

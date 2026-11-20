@@ -8,6 +8,24 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - import explicitly selected TIFF label pages
+
+The prior CLI rejected explicit series selection for a multipage mask.
+Native import binds `--mask-series` to the saved recipe and result identity.
+Two equal mask pages produce the same raster and distinct records. Explicit
+selection reopens and reproduces the original-image foreground measurements.
+Omitted selection for a multipage file, unavailable series and selections
+on PNG refuse without publishing a project.
+
+All 113 TIFF CLI checks and both native label suites passed. The first run
+expected usage-error status for a native workflow refusal. Correcting the
+test to check refusal, the diagnostic and absent output reused the binaries.
+The retained pre-change TIFF and PNG projects reproduced exact record and CSV
+hashes, plus the PNG QPL digest. [Prior refusal](../build/tmpuw7t2ivd/mask-label-baseline.log) ·
+[CLI checks](../build/tmpuw7t2ivd/mask-label-retry.log)
+
+This remains local engineering evidence for a future native candidate.
+
 ## Verified locally - read explicit TIFF transparency-mask pages
 
 TIFF 6.0 recommends FillOrder=2 only for bilevel input, so existing
@@ -24,8 +42,8 @@ so the existing independent PackBits fixture encoder supplied those bytes.
 [Prior refusal](../build/tmpuw7t2ivd/baseline.log) ·
 [Native CLI checks](../build/tmpuw7t2ivd/tiff-cli.log)
 
-The change is ready for the next selected build. Mask-to-parent compositing
-and separate label-import selection require their own workflow and evidence.
+The change is ready for the next selected build. Explicit label selection is
+verified above. Mask-to-parent compositing requires its own workflow and evidence.
 
 ## Verified locally - identify malformed QuPath assisted exchange entries
 

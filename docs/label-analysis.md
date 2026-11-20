@@ -89,9 +89,13 @@ SHA-256, and the input digest returned above:
 qupathxx_batch --import-label-mask study.qpx imported-new.qpx --image 1 --roi 1 --channels 3 --mask labels.tif --producer MY_PRODUCER --producer-version VERSION --model-sha256 MODEL_OR_RECIPE_SHA256 --input-sha256 NATIVE_INPUT_SHA256
 ```
 
-The adapter reuses the admitted native TIFF reader. It accepts exactly one
-UInt8/UInt16/UInt32 channel, series, Z and time plane, matching the processing crop
-dimensions. `--mask-format tiff` is the default, preserving existing TIFF recipes.
+The adapter reuses the admitted native TIFF reader. The selected series must
+contain one UInt8/UInt16/UInt32 channel, one Z plane and one timepoint, matching
+the processing crop dimensions. `--mask-format tiff` is the default. Use
+`--mask-series N` for a zero-based selection in a multipage TIFF, including a
+marked one-bit transparency-mask page. The saved recipe and result identity
+retain that selection. Omitting the option requires a single series and
+preserves the existing TIFF recipe and identity.
 Plain one-bit TIFF masks retain their stored codes as UInt8. Code 0 is background
 and code 1 is foreground for either black-and-white display polarity.
 Lossless MSB-first two-bit grayscale and indexed TIFF masks retain codes 0–3

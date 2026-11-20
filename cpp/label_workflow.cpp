@@ -661,6 +661,8 @@ struct LabelAnalysisKernel {
                 result["format"] = p.format == ExternalLabelMaskFormat::PngIndexed ? "png-indexed" : "png";
                 result["reader_sha256"] = p.reader_sha256;
             }
+            if (p.tiff_series)
+                result["tiff_series"] = *p.tiff_series;
             return result;
         }
         const auto& p = std::get<SubcellularOptions>(d.options);
@@ -925,8 +927,12 @@ struct LabelAnalysisKernel {
             }
             Sha256 identity;
             const bool png = p.format != ExternalLabelMaskFormat::Tiff;
-            detail::label_hash_text(identity, png ? "qpx.external-label-mask/2"
-                                                  : "qpx.external-label-mask/1");
+            if (p.tiff_series) {
+                detail::label_hash_text(identity, "qpx.external-label-mask/3");
+                detail::label_hash_text(identity, decimal(*p.tiff_series));
+            } else
+                detail::label_hash_text(identity, png ? "qpx.external-label-mask/2"
+                                                      : "qpx.external-label-mask/1");
             if (png) {
                 detail::label_hash_text(identity, p.format == ExternalLabelMaskFormat::PngIndexed
                                                       ? "png-indexed-native-labels/1"
@@ -1222,12 +1228,17 @@ LabelAnalysisRequest replay_label_analysis(const Document& doc, const std::strin
             if (png)
                 keys(p, {"method", "path", "producer", "version", "model", "input", "max_regions",
                          "first_channel", "channels", "z", "t", "format", "reader_sha256"});
+            else if (p.contains("tiff_series"))
+                keys(p, {"method", "path", "producer", "version", "model", "input", "max_regions",
+                         "first_channel", "channels", "z", "t", "tiff_series"});
             else
                 keys(p, {"method", "path", "producer", "version", "model", "input", "max_regions",
                          "first_channel", "channels", "z", "t"});
             if (!parents.empty())
                 throw std::invalid_argument("External mask recipe contains parent cells");
             ExternalLabelMaskOptions o;
+            if (p.contains("tiff_series"))
+                o.tiff_series = std::uint32_t(unsigned_value(p.at("tiff_series"), UINT32_MAX));
             if (png) {
                 if (p.at("format") == "png")
                     o.format = ExternalLabelMaskFormat::Png;

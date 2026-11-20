@@ -31,6 +31,8 @@ void ExternalLabelMaskOptions::validate() const {
     detail::bounded_utf8(path, 2048);
     detail::bounded_utf8(producer, 256);
     detail::bounded_utf8(producer_version, 256);
+    if (tiff_series && format != ExternalLabelMaskFormat::Tiff)
+        throw std::invalid_argument("Mask series selection is only supported for TIFF");
     if (path.empty() || path.find('\0') != std::string::npos ||
         !std::filesystem::u8path(path).is_absolute() || producer.empty() ||
         producer_version.empty() || !digest(model_sha256) || !digest(input_sha256) ||
@@ -86,13 +88,16 @@ ImportedLabelMask import_label_mask(const ExternalLabelMaskOptions& options, std
         detail::ReaderOpenOptions opening;
         opening.tiff.cache_bytes = 0;
         opening.tiff.decode_bytes = decode_bytes;
+        opening.tiff.view.series = options.tiff_series.value_or(0);
         server = detail::open_reader(options.path, detail::select_reader(options.path, "tiff"),
                                      opening, cancelled);
     }
     const auto metadata = server->raw_metadata(cancelled);
+    if (metadata && !options.tiff_series && metadata->series_count != 1)
+        throw std::invalid_argument("External mask must have one series unless a TIFF series is explicitly selected");
     if (!metadata || metadata->width != width || metadata->height != height ||
         metadata->channels != 1 || metadata->z_planes != 1 || metadata->timepoints != 1 ||
-        metadata->series_count != 1 ||
+        metadata->series != options.tiff_series.value_or(0) ||
         (metadata->sample_type != SampleType::UInt8 &&
          metadata->sample_type != SampleType::UInt16 &&
          metadata->sample_type != SampleType::UInt32) ||

@@ -933,8 +933,8 @@ def test_two_bit_tiff_rejects_unsupported_packing_and_missing_palette(tmp_path, 
     assert not target.exists()
 
 
-@pytest.mark.parametrize('photo', [0, 3])
-def test_native_label_import_preserves_three_two_bit_tiff_ids(tmp_path, photo):
+@pytest.mark.parametrize('photo', [0, 3, 4])
+def test_native_label_import_preserves_packed_tiff_ids(tmp_path, photo):
     labels = os.environ.get('QUPATHXX_TEST_LABELS')
     if not labels:
         pytest.skip('native labels CLI path is required')
@@ -948,9 +948,16 @@ def test_native_label_import_preserves_three_two_bit_tiff_ids(tmp_path, photo):
     stored = np.array([[0, 1, 2, 3, 1], [3, 0, 3, 1, 2]], dtype='u1')
     samples = np.arange(30, dtype='u1').reshape(2, 5, 3)
     tifffile.imwrite(image, samples, photometric='rgb', metadata=None)
-    # A flat palette deliberately displays every label with the same color.
-    write_packed_tiff(mask, stored, False, np.zeros((3, 4), dtype='u2') if photo == 3 else None,
-                      gray_photo=photo, bits=2)
+    if photo == 4:
+        stored = stored > 0
+        with tifffile.TiffWriter(mask) as writer:
+            writer.write(samples[..., 0].copy(), metadata=None)
+            for _ in range(2):
+                writer.write(stored, photometric=4, subfiletype=4, metadata=None)
+    else:
+        # A flat palette deliberately displays every label with the same color.
+        write_packed_tiff(mask, stored, False, np.zeros((3, 4), dtype='u2') if photo == 3 else None,
+                          gray_photo=photo, bits=2)
     base, selected, annotated = (tmp_path / name for name in ['base.qpx', 'selected.qpx', 'annotated.qpx'])
     region = tmp_path / 'crop.geojson'
     region.write_text(json.dumps({'type': 'FeatureCollection', 'features': [
@@ -965,10 +972,28 @@ def test_native_label_import_preserves_three_two_bit_tiff_ids(tmp_path, photo):
     protected = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in (image, mask, selected)}
     capture = ['--image', 1, '--roi', roi['object_id'], '--channels', 3]
     identity = label_command('--label-input', selected, *capture)['input_sha256']
-    saved = label_command('--import-label-mask', selected, annotated, *capture, '--mask', mask,
-                          '--producer', 'authored-fixture', '--producer-version', 1,
-                          '--model-sha256', 'a' * 64, '--input-sha256', identity)
-    assert saved['regions'] == 3
+    settings = [*capture, '--mask', mask, '--producer', 'authored-fixture',
+                '--producer-version', 1, '--model-sha256', 'a' * 64, '--input-sha256', identity]
+    saved = label_command('--import-label-mask', selected, annotated, *settings,
+                          *(['--mask-series', 1] if photo == 4 else []))
+    codes_to_check = [1] if photo == 4 else [1, 2, 3]
+    assert saved['regions'] == len(codes_to_check)
+    if photo == 4:
+        second = label_command('--import-label-mask', selected, tmp_path / 'second.qpx',
+                               *settings, '--mask-series', 2)
+        assert second['raster_sha256'] == saved['raster_sha256']
+        assert second['record'] != saved['record']
+        for args, diagnostic in [
+            ([], 'one series'),
+            (['--mask-series', 3], 'outside the file'),
+            (['--mask-series', 1, '--mask-format', 'png'], 'only supported for TIFF'),
+        ]:
+            denied = tmp_path / 'denied.qpx'
+            result = subprocess.run([labels, *map(str, [
+                '--import-label-mask', selected, denied, *settings, *args,
+            ])], capture_output=True, encoding='utf-8', timeout=40)
+            assert result.returncode != 0 and diagnostic in result.stderr
+            assert not denied.exists()
     options = ['--image', 1, '--record', saved['record']]
     replay = label_command('--verify-labels', annotated, *options)
     assert replay['raster_sha256'] == saved['raster_sha256']
@@ -976,8 +1001,9 @@ def test_native_label_import_preserves_three_two_bit_tiff_ids(tmp_path, photo):
     label_command('--export-labels', annotated, measurements, *options)
     with measurements.open(newline='', encoding='utf-8') as stream:
         rows = list(csv.DictReader(stream))
-    assert len(rows) == 9 and {int(row['source_label']) for row in rows} == {1, 2, 3}
-    for code in (1, 2, 3):
+    assert len(rows) == 3 * len(codes_to_check)
+    assert {int(row['source_label']) for row in rows} == set(codes_to_check)
+    for code in codes_to_check:
         codes = stored == code
         reported = [row for row in rows if int(row['source_label']) == code]
         assert all(int(row['pixels']) == np.count_nonzero(codes) for row in reported)
