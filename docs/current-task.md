@@ -11,6 +11,26 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - round-trip distinct OME-Zarr plane timestamps
+
+The OME-Zarr stack writer 1.4.0 and NGFF reader 1.20.0 exchange complete T/Z/C
+timestamp tables through optional native callbacks. Version 2 of the QuPathxx
+time attribute keeps its time axis unitless. Common-time selections retain
+the existing version 1 representation. Version 2 requires a compatible host
+and reader, and original saved reader identity rules still apply.
+
+All 48 Windows CLI checks and three region and C-header CTests passed with
+Python disabled. Independent TIFF-to-Zarr-to-TIFF readback matched all 18
+timestamps and pixels. Native project reopen and Zarr re-export retained the
+table. A short table, a retained reader, a retained host with the new reader,
+and a retained writer all refused the unsupported request. The cached builds
+used admitted inputs and completed on the first pass.
+Local writer SHA-256 `be1d057f2779eb4dc9ee99b2d7270e22a2b3e32f9c0a04f81ad70e25cbde6080`.
+Local reader SHA-256 `ba551618cebd29fda8ef2d517e823d2a5248e3d65ce1ab578db07c189ccc44a3`.
+
+[Stack replay](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/plane-times-verified.json) ·
+[TIFF round trip](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/plane-times-tiff.log)
+
 ## Verified locally - export distinct OME-TIFF timestamps by plane
 
 Classic TIFF and BigTIFF writers 1.3.0 use an optional ABI8 callback for complete

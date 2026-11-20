@@ -138,6 +138,9 @@ typedef struct qpx_reader_api_v1 {
  * or written=0 when no complete explicit time axis is present. */
 typedef qpx_reader_status_v1 (QPX_READER_CALL *qpx_reader_timepoints_fn_v1)(
     void*,double*,uint64_t capacity,uint64_t* written,qpx_reader_cancel_v1,qpx_reader_text_v1* error);
+/* Optional qpx_reader_plane_timepoints_v1. Query with NULL and zero capacity,
+ * then fill exactly written values in T,Z,C order. Zero means absent. */
+typedef qpx_reader_timepoints_fn_v1 qpx_reader_plane_timepoints_fn_v1;
 /* ICC_PROFILE providers export qpx_reader_icc_profile_v1. Copy the original
  * RGB ICC bytes for the complete native sample layout, or set written and
  * layout to zero when absent. Do not retain caller storage. */

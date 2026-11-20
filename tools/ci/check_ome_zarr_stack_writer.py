@@ -10,6 +10,7 @@ import shutil
 import sqlite3
 import struct
 import subprocess
+from xml.etree import ElementTree
 
 from check_ome_zarr_writer import sha
 import numpy as np
@@ -37,6 +38,8 @@ def main():
                         help="Reuse the 1,025-plane compact OME-BigTIFF verifier input")
     parser.add_argument("--timed-source", type=lambda path: Path(path).resolve(),
                         help="Reuse the irregular classic OME-TIFF verifier output")
+    parser.add_argument("--plane-timed-source", type=lambda path: Path(path).resolve(),
+                        help="Reuse the OME-TIFF fixture with distinct C/Z plane timestamps")
     parser.add_argument("--pyramid", action="store_true", help="Verify separately authored ranks of a source pyramid")
     for name in ("bin", "writer_manifest", "reader_manifest", "directory_manifest", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
@@ -159,6 +162,50 @@ def main():
         run("timed-conflicting-unit", project_cli, *read, "project-create", malformed, root / "refused-time.qpx",
             "--reader", READER, expected="explicit time coordinates require an uncalibrated time index")
         assert not (root / "refused-time.qpx").exists()
+    if args.plane_timed_source:
+        row, = run("plane-times-capability", *write, "--formats")["image_writers"]
+        assert row["export_plane_times"]
+        with tifffile.TiffFile(args.plane_timed_source) as doc:
+            values = doc.asarray().transpose(0, 2, 1, 3, 4)
+            xml = ElementTree.fromstring(doc.ome_metadata)
+        coordinates = {(int(p.get("TheT")), int(p.get("TheZ")), int(p.get("TheC"))): float(p.get("DeltaT"))
+                       for p in xml.findall(".//{*}Plane")}
+        t_count, c_count, z_count = values.shape[:3]
+        seconds = [coordinates[t, z, c] for t in range(t_count) for z in range(z_count) for c in range(c_count)]
+        selection = ("--z-count", z_count, "--channels", c_count, "--writer", WRITER)
+        store = root / "distinct-times.ome.zarr"
+        run("plane-times-export", *write, "--raw", args.plane_timed_source, store,
+            "--time-count", t_count, *selection)
+
+        def check_plane_times(path):
+            group = zarr.open_group(path, mode="r")
+            assert group.attrs["qpx_time_coordinates"] == {"version": 2, "seconds": seconds}
+            assert group.attrs["ome"]["multiscales"][0]["axes"][0] == {"name": "t", "type": "time"}
+            np.testing.assert_array_equal(group["0"][:], values, strict=True)
+
+        check_plane_times(store)
+        linked = root / "distinct-times.qpx"
+        run("plane-times-link", project_cli, *read, "project-create", store, linked, "--reader", READER)
+        replay = root / "distinct-times-replayed.ome.zarr"
+        run("plane-times-replay", cli, *read, *manifest, "--raw-project", linked, 1, replay,
+            "--time-count", t_count, *selection)
+        check_plane_times(replay)
+        subset = root / "distinct-times-uniform-subset.ome.zarr"
+        run("plane-times-uniform-subset", cli, *read, *manifest, "--raw-project", linked, 1, subset,
+            "--time", 1, "--time-count", t_count-1, *selection)
+        expected_uniform = [coordinates[t, 0, 0] for t in range(1, t_count)]
+        assert zarr.open_group(subset, mode="r").attrs["qpx_time_coordinates"] == {
+            "version": 1, "seconds": expected_uniform}
+        malformed = root / "distinct-times-short.ome.zarr"
+        shutil.copytree(store, malformed)
+        metadata = malformed / "zarr.json"
+        spec = json.loads(metadata.read_bytes())
+        spec["attributes"]["qpx_time_coordinates"]["seconds"].pop()
+        metadata.write_text(json.dumps(spec), encoding="utf8")
+        bad = root / "refused-plane-times.qpx"
+        run("plane-times-short", project_cli, *read, "project-create", malformed, bad,
+            "--reader", READER, expected="explicit plane timestamps differ from T/Z/C axes")
+        assert not bad.exists()
     if args.pyramid:
         row, = run("pyramid-capability", *write, "--formats")["image_writers"]
         assert provider["abi"] == 7 and row["export_pyramid"]

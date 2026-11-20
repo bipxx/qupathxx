@@ -146,6 +146,15 @@ typedef struct qpx_image_pyramid_api_v7 {
     qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_image_pyramid_request_v7*,qpx_reader_text_v1*);
 } qpx_image_pyramid_api_v7;
 
+/* Optional ABI7 extension, with a complete finite T,Z,C table in seconds.
+ * Nested uniform timestamps and time_interval must be absent. */
+typedef struct qpx_image_directory_plane_times_request_v1 {
+    uint32_t struct_size,reserved;
+    qpx_image_pyramid_request_v7 pyramid;
+    const double* plane_times_seconds;
+    uint64_t plane_count;
+} qpx_image_directory_plane_times_request_v1;
+
 typedef struct qpx_image_file_pyramid_request_v8 {
     uint32_t struct_size,level_count;
     qpx_image_timed_stack_request_v5 file;
@@ -222,6 +231,8 @@ QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_timed_directory_entry_v6(uint32_t requested_abi,qpx_image_timed_directory_api_v6*,qpx_reader_text_v1*);
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_pyramid_entry_v7(uint32_t requested_abi,qpx_image_pyramid_api_v7*,qpx_reader_text_v1*);
+QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_image_directory_plane_times_encode_v1(const qpx_image_directory_plane_times_request_v1*,qpx_reader_text_v1*);
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_file_pyramid_entry_v8(uint32_t requested_abi,qpx_image_file_pyramid_api_v8*,qpx_reader_text_v1*);
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL

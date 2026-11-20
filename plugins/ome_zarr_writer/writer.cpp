@@ -68,7 +68,7 @@ std::string decimal(double value) {
 std::string pitch(double value) {return value==0?"1":decimal(value);}
 
 std::string group_metadata(const Request& request,const qpx_image_stack_request_v3* stack,const double* times,
-                           const qpx_image_pyramid_level_v7* levels,std::uint32_t level_count) {
+                           std::uint64_t plane_time_count,const qpx_image_pyramid_level_v7* levels,std::uint32_t level_count) {
     require(request.provenance_json.size>=2 &&
             std::isfinite(request.pitch_x) && request.pitch_x>=0 &&
             std::isfinite(request.pitch_y) && request.pitch_y>=0, "Invalid OME-Zarr provenance or calibration");
@@ -119,8 +119,10 @@ std::string group_metadata(const Request& request,const qpx_image_stack_request_
     // This metadata stores the host's exact provenance bytes as a UTF-8 JSON string.
     quoted(json,request.provenance_json,128u*1024,request.cancel);
     if(times) {
-        json += R"(,"qpx_time_coordinates":{"version":1,"seconds":[)";
-        for(std::uint32_t t=0;t<stack->time_count;++t) {
+        json += plane_time_count?R"(,"qpx_time_coordinates":{"version":2,"seconds":[)":
+                                 R"(,"qpx_time_coordinates":{"version":1,"seconds":[)";
+        const auto count=plane_time_count?plane_time_count:stack->time_count;
+        for(std::uint64_t t=0;t<count;++t) {
             poll(request.cancel);
             require(std::isfinite(times[t]),"OME-Zarr explicit time coordinate must be finite");
             if(t)json += ',';
@@ -198,7 +200,8 @@ struct Archive {
 };
 
 template<class MakeOutput>
-void encode_members(const Request* request,MakeOutput make_output,const qpx_image_pyramid_request_v7* pyramid=nullptr) {
+void encode_members(const Request* request,MakeOutput make_output,const qpx_image_pyramid_request_v7* pyramid=nullptr,
+                    const double* plane_times=nullptr,std::uint64_t plane_time_count=0) {
     const auto* stack=pyramid?&pyramid->directory.stack:nullptr;
     require(request && request->struct_size==sizeof(*request) && !request->reserved &&
             (stack?request->samples==nullptr:request->samples!=nullptr) && request->channel_names &&
@@ -214,7 +217,8 @@ void encode_members(const Request* request,MakeOutput make_output,const qpx_imag
     const qpx_image_pyramid_level_v7 single{request->width,request->height,1,0};
     const auto* levels=pyramid?pyramid->levels:&single;
     const auto level_count=pyramid?pyramid->level_count:1u;
-    const auto group=group_metadata(*request,stack,pyramid?pyramid->directory.timepoints_seconds:nullptr,levels,level_count);
+    const auto* timestamps=plane_times?plane_times:pyramid?pyramid->directory.timepoints_seconds:nullptr;
+    const auto group=group_metadata(*request,stack,timestamps,plane_time_count,levels,level_count);
     struct Layout {std::uint64_t rows,columns,row_chunks,column_chunks;std::size_t chunk_bytes;std::string metadata;};
     std::vector<Layout> layouts;
     std::uint64_t members=1+level_count,bytes=group.size();
@@ -286,37 +290,44 @@ struct Directory {
     void finish() {}
 };
 #if QPX_ZARR_WRITER_ABI == 7
+void encode_pyramid(const qpx_image_pyramid_request_v7* pyramid,const double* plane_times,std::uint64_t count) {
+    require(pyramid && pyramid->struct_size==sizeof(*pyramid) && pyramid->levels && pyramid->samples &&
+            pyramid->level_count && pyramid->level_count<=32,"Invalid OME-Zarr pyramid request");
+    const auto* timed=&pyramid->directory;
+    require(timed->struct_size==sizeof(*timed) && !timed->reserved,"Invalid timed OME-Zarr stack request");
+    const auto* request=&timed->stack;
+    require(request->struct_size==sizeof(*request) && !request->reserved && !request->samples &&
+            request->z_count && request->time_count && request->time_count<=65534 &&
+            (!timed->timepoints_seconds || request->time_interval==0) &&
+            std::isfinite(request->pitch_z) && request->pitch_z>=0 &&
+            std::isfinite(request->time_interval) && request->time_interval>=0 &&
+            request->directory.struct_size==sizeof(request->directory) && !request->directory.reserved &&
+            request->directory.member && !request->directory.image.sink,"Invalid OME-Zarr stack request");
+    const auto& base=pyramid->levels[0];
+    require(base.downsample==1 && base.width==request->directory.image.width &&
+            base.height==request->directory.image.height,"OME-Zarr pyramid base differs from crop");
+    std::uint32_t previous=0;
+    for(std::uint32_t i=0;i<pyramid->level_count;++i) {
+        const auto& level=pyramid->levels[i];
+        const auto factor=level.downsample;
+        require(!level.reserved && level.width && level.height && factor>previous && factor<=INT32_MAX,
+                "Invalid OME-Zarr pyramid level");
+        const auto matches=[&](std::uint64_t size,std::uint64_t full) {
+            return size>=full/factor && size<=full/factor+(full%factor!=0);
+        };
+        require(matches(level.width,base.width) && matches(level.height,base.height),
+                "OME-Zarr pyramid dimensions differ from its lattice");
+        previous=factor;
+    }
+    if(plane_times)require(!timed->timepoints_seconds && !request->time_interval && request->directory.image.channels &&
+        std::uint64_t(request->z_count)*request->time_count<=65534/request->directory.image.channels &&
+        count==std::uint64_t(request->z_count)*request->time_count*request->directory.image.channels,
+        "Invalid OME-Zarr per-plane timestamp table");
+    encode_members(&request->directory.image,[&](std::size_t){return Directory{request->directory};},pyramid,plane_times,count);
+}
 qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_pyramid_request_v7* pyramid,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
-        require(pyramid && pyramid->struct_size==sizeof(*pyramid) && pyramid->levels && pyramid->samples &&
-                pyramid->level_count && pyramid->level_count<=32,"Invalid OME-Zarr pyramid request");
-        const auto* timed=&pyramid->directory;
-        require(timed->struct_size==sizeof(*timed) && !timed->reserved,"Invalid timed OME-Zarr stack request");
-        const auto* request=&timed->stack;
-        require(request->struct_size==sizeof(*request) && !request->reserved && !request->samples &&
-                request->z_count && request->time_count && request->time_count<=65534 &&
-                (!timed->timepoints_seconds || request->time_interval==0) &&
-                std::isfinite(request->pitch_z) && request->pitch_z>=0 &&
-                std::isfinite(request->time_interval) && request->time_interval>=0 &&
-                request->directory.struct_size==sizeof(request->directory) && !request->directory.reserved &&
-                request->directory.member && !request->directory.image.sink,"Invalid OME-Zarr stack request");
-        const auto& base=pyramid->levels[0];
-        require(base.downsample==1 && base.width==request->directory.image.width &&
-                base.height==request->directory.image.height,"OME-Zarr pyramid base differs from crop");
-        std::uint32_t previous=0;
-        for(std::uint32_t i=0;i<pyramid->level_count;++i) {
-            const auto& level=pyramid->levels[i];
-            const auto factor=level.downsample;
-            require(!level.reserved && level.width && level.height && factor>previous && factor<=INT32_MAX,
-                    "Invalid OME-Zarr pyramid level");
-            const auto matches=[&](std::uint64_t size,std::uint64_t full) {
-                return size>=full/factor && size<=full/factor+(full%factor!=0);
-            };
-            require(matches(level.width,base.width) && matches(level.height,base.height),
-                    "OME-Zarr pyramid dimensions differ from its lattice");
-            previous=factor;
-        }
-        encode_members(&request->directory.image,[&](std::size_t){return Directory{request->directory};},pyramid);
+        encode_pyramid(pyramid,nullptr,0);
         return QPX_READER_OK;
     });
 }
@@ -376,3 +387,15 @@ QPX_ZARR_ENTRY(std::uint32_t abi,ZarrWriterApi* out,qpx_reader_text_v1* error) {
         return QPX_READER_OK;
     });
 }
+
+#if QPX_ZARR_WRITER_ABI == 7
+extern "C" QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_image_directory_plane_times_encode_v1(const qpx_image_directory_plane_times_request_v1* request,qpx_reader_text_v1* error) {
+    return boundary(error,[&]() -> qpx_reader_status_v1 {
+        require(request && request->struct_size==sizeof(*request) && !request->reserved && request->plane_times_seconds,
+                "Invalid OME-Zarr per-plane time request");
+        encode_pyramid(&request->pyramid,request->plane_times_seconds,request->plane_count);
+        return QPX_READER_OK;
+    });
+}
+#endif

@@ -322,12 +322,30 @@ public:
         return abi(error,[&]() -> qpx_reader_status_v1 {
             require(handle && values && written,"Invalid time coordinate buffer");
             const auto metadata=static_cast<Handle*>(handle)->image->raw_metadata();
+            require(Source::plane_times(*static_cast<Handle*>(handle)->image).empty(),
+                    "NGFF plane timestamps require a compatible host");
             require(metadata && capacity==metadata->timepoints,"Time coordinate buffer length differs from axis");
             const auto& times=metadata->timepoints_seconds;
             require(times.empty() || times.size()==capacity,"Time coordinate metadata differs from axis");
             for(std::size_t i=0;i<times.size();++i) {
                 if(cancel.is_cancelled && cancel.is_cancelled(cancel.context))return QPX_READER_CANCELLED;
                 values[i]=times[i];
+            }
+            *written=times.size();
+            return QPX_READER_OK;
+        });
+    }
+    static qpx_reader_status_v1 plane_times(void* handle,double* values,std::uint64_t capacity,std::uint64_t* written,
+                                           qpx_reader_cancel_v1 cancel,qpx_reader_text_v1* error) noexcept {
+        return abi(error,[&]() -> qpx_reader_status_v1 {
+            require(handle && written,"Invalid plane timestamp request");
+            const auto& times=Source::plane_times(*static_cast<Handle*>(handle)->image);
+            if(values || capacity) {
+                require(values && capacity==times.size(),"Plane timestamp buffer length differs from axes");
+                for(std::size_t i=0;i<times.size();++i) {
+                    if(cancel.is_cancelled && cancel.is_cancelled(cancel.context))return QPX_READER_CANCELLED;
+                    values[i]=times[i];
+                }
             }
             *written=times.size();
             return QPX_READER_OK;

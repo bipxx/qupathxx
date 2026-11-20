@@ -182,6 +182,9 @@ const detail::Ngff05Display* detail::Ngff05SourceFactory::display(const OmeZarrS
     const auto& display=source.data_->metadata.display;
     return display?&*display:nullptr;
 }
+const std::vector<double>& detail::Ngff05SourceFactory::plane_times(const OmeZarrSource& source){
+    return source.data_->metadata.plane_times;
+}
 #endif
 const RawImageMetadata& OmeZarrSource::metadata()const{return data_->metadata.raw;}
 const std::string& OmeZarrSource::domain()const{static const std::string value="original-channel-samples";return value;}

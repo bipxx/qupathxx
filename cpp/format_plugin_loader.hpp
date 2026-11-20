@@ -44,6 +44,7 @@ struct AdmittedFormatPlugin {
     qpx_annotation_geometry_writer_api_v3 annotation_geometry_writer{};
     qpx_matrix_link_api_v1 matrix_link{};
     decltype(&qpx_image_file_plane_times_encode_v1) image_file_plane_times=nullptr;
+    decltype(&qpx_image_directory_plane_times_encode_v1) image_directory_plane_times=nullptr;
 };
 inline bool matrix_directory_abi(std::uint32_t abi) noexcept {
     return abi==QPX_MATRIX_ABI_V3 || abi==QPX_MATRIX_ABI_V4;

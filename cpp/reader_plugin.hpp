@@ -23,6 +23,7 @@ struct AdmittedReaderPlugin {
     qpx_reader_label_api_v1 label{};
     qpx_reader_timepoints_fn_v1 timepoints=nullptr;
     qpx_reader_icc_profile_fn_v1 icc_profile=nullptr;
+    qpx_reader_plane_timepoints_fn_v1 plane_timepoints=nullptr;
 };
 struct ReaderPluginCatalog {
     std::vector<std::shared_ptr<const AdmittedReaderPlugin>> readers;
@@ -54,6 +55,8 @@ struct RawIccProfile {
     std::vector<std::uint8_t> bytes;
 };
 RawIccProfile capture_native_reader_plugin_icc_profile(const ImageServer&,const std::atomic<bool>*);
+std::vector<double> capture_native_reader_plugin_plane_times(const ImageServer&,const RawRegionRequest&,
+    std::uint32_t z_count,std::uint32_t time_count,const std::atomic<bool>*);
 enum class ReaderPluginOpenPolicy {Exact,Review};
 std::shared_ptr<ImageServer> reopen_reader_plugin(const std::string& path,const ReaderPluginLink&,
     ReaderPluginOpenPolicy,const std::atomic<bool>* cancelled=nullptr);

@@ -29,6 +29,12 @@ that ignores the attribute still sees the time indices and unmodified pixels.
 Incomplete saved timestamp selections are refused. Older stack writers accept
 only regular timestamp selections.
 
+Writer 1.4.0 also accepts complete distinct timestamps from TIFF or NGFF plane
+tables. It records `qpx_time_coordinates` version 2 with `seconds` in T, Z, C
+order, one value per plane. The published image axes and pixels still follow
+NGFF 0.5. QuPathxx NGFF reader 1.20.0 with a matching host restores the table on
+reopen. A selected subset with common times uses the version 1 representation.
+
 ## Copy a source pyramid
 
 Stack writer 1.3.0 uses ABI7 to copy stored levels from native TIFF and

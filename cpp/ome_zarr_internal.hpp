@@ -116,6 +116,7 @@ struct ZarrMetadata {
     std::vector<std::string> axes,units;
     std::vector<ZarrArray> arrays;
     std::vector<OmeZarrLevel> levels;
+    std::vector<double> plane_times;
     std::optional<Ngff05Display> display;
     int x=-1,y=-1,c=-1,z=-1,t=-1;
     std::size_t payload=0;
@@ -126,6 +127,7 @@ ZarrJson parse_ngff05_metadata(const std::vector<std::uint8_t>&);
 struct Ngff05SourceFactory {
     static std::shared_ptr<const OmeZarrSource> open(const std::string&,OmeZarrOptions,const std::atomic<bool>*);
     static const Ngff05Display* display(const OmeZarrSource&);
+    static const std::vector<double>& plane_times(const OmeZarrSource&);
 };
 std::shared_ptr<ImageServer> open_ngff05_image(const std::string&,OmeZarrOpenOptions,const std::atomic<bool>*);
 #endif

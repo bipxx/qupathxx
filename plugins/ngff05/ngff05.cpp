@@ -15,6 +15,9 @@ struct Ngff05Source {
     static constexpr auto version = QPX_NGFF05_VERSION;
     static constexpr auto contract = QPX_NGFF05_CONTRACT;
     static constexpr auto primary_key = "zarr.json";
+    static const std::vector<double>& plane_times(const qpx::ImageServer& image) {
+        return qpx::detail::Ngff05SourceFactory::plane_times(*qpx::detail::capture_native_ome_zarr_source(image));
+    }
 
     static std::shared_ptr<qpx::ImageServer> open(const std::string& path, std::size_t work,
                                                 const std::atomic<bool>* cancelled) {
@@ -42,6 +45,11 @@ extern "C" QPX_READER_EXPORT qpx_reader_status_v1 QPX_READER_CALL
 qpx_reader_timepoints_v1(void* handle,double* values,std::uint64_t capacity,std::uint64_t* written,
                          qpx_reader_cancel_v1 cancel,qpx_reader_text_v1* error) {
     return Reader::timepoints(handle,values,capacity,written,cancel,error);
+}
+extern "C" QPX_READER_EXPORT qpx_reader_status_v1 QPX_READER_CALL
+qpx_reader_plane_timepoints_v1(void* handle,double* values,std::uint64_t capacity,std::uint64_t* written,
+                              qpx_reader_cancel_v1 cancel,qpx_reader_text_v1* error) {
+    return Reader::plane_times(handle,values,capacity,written,cancel,error);
 }
 #endif
 

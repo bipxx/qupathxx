@@ -616,7 +616,12 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
                         const qpx_image_timed_directory_request_v6 timed{sizeof(timed),0,stack_request,axes.timestamps()};
                         const qpx_image_pyramid_request_v7 pyramid{sizeof(pyramid),std::uint32_t(levels.size()),timed,
                             levels.data(),ImageWriterOutput::pyramid_samples};
-                        status=writer.image_pyramid.encode(&pyramid,&error);
+                        if(axes.plane_times_seconds.empty())status=writer.image_pyramid.encode(&pyramid,&error);
+                        else {
+                            const qpx_image_directory_plane_times_request_v1 plane_timing{sizeof(plane_timing),0,pyramid,
+                                axes.plane_times_seconds.data(),axes.plane_times_seconds.size()};
+                            status=writer.image_directory_plane_times(&plane_timing,&error);
+                        }
                     } else if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V6) {
                         const qpx_image_timed_directory_request_v6 timed{sizeof(timed),0,stack_request,axes.timestamps()};
                         status=writer.image_timed_directory.encode(&timed,&error);
@@ -796,8 +801,22 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         if(stack) {
             auto selected_times=!calibration && metadata->timepoints_seconds.empty()?
                 detail::ome_tiff_selected_times(*server,request,options.z_count,options.time_count,cancelled):detail::OmeTiffSelectedTimes{};
-            if(!selected_times.planes.empty() && !writer->image_file_plane_times)
-                throw std::invalid_argument("Selected OME-TIFF planes have different timestamps at one time index and the writer does not support per-plane times");
+            if(!calibration && selected_times.uniform.empty() && selected_times.planes.empty() && metadata->timepoints_seconds.empty()) {
+                selected_times.planes=detail::capture_native_reader_plugin_plane_times(*server,request,options.z_count,options.time_count,cancelled);
+                if(!selected_times.planes.empty()) {
+                    const auto per_time=std::size_t(options.z_count)*request.channels;
+                    for(std::size_t first=0;first<selected_times.planes.size();first+=per_time) {
+                        const auto value=selected_times.planes[first];
+                        if(!std::all_of(selected_times.planes.begin()+first,selected_times.planes.begin()+first+per_time,
+                                       [value](double time){return time==value;}))break;
+                        selected_times.uniform.push_back(value);
+                    }
+                    if(selected_times.uniform.size()==options.time_count)selected_times.planes.clear();
+                    else selected_times.uniform.clear();
+                }
+            }
+            if(!selected_times.planes.empty() && !writer->image_file_plane_times && !writer->image_directory_plane_times)
+                throw std::invalid_argument("Selected planes have different timestamps at one time index and the writer does not support per-plane times");
             axes=stack_axes(*metadata,request,options.time_count,calibration,report.output_grid,
                             selected_times.uniform,detail::image_writer_explicit_time_abi(writer->info.abi),cancelled);
             if(!selected_times.planes.empty()) {

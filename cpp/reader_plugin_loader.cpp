@@ -233,6 +233,8 @@ std::shared_ptr<const AdmittedReaderPlugin> admit(const Json& descriptor,const f
         result->timepoints=reinterpret_cast<qpx_reader_timepoints_fn_v1>(GetProcAddress(module,"qpx_reader_timepoints_v1"));
         if(!result->timepoints)refuse("missing time-coordinate ABI entry");
         package->callback(result->timepoints);
+        result->plane_timepoints=reinterpret_cast<qpx_reader_plane_timepoints_fn_v1>(GetProcAddress(module,"qpx_reader_plane_timepoints_v1"));
+        if(result->plane_timepoints)package->callback(result->plane_timepoints);
     }
     if(info.capabilities&QPX_READER_CAP_ICC_PROFILE) {
         result->icc_profile=reinterpret_cast<qpx_reader_icc_profile_fn_v1>(GetProcAddress(module,"qpx_reader_icc_profile_v1"));

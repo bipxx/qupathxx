@@ -515,11 +515,19 @@ ZarrMetadata zarr_metadata(const ZarrStore& store,const std::atomic<bool>* cance
         zarr_require(result.t>=0 && result.units[result.t].empty() &&
                      result.levels.front().scale[result.t]==1 && result.levels.front().translation[result.t]==0,
                      "explicit time coordinates require an uncalibrated time index");
-        zarr_require(timing.is_object() && timing.size()==2 && timing.at("version").is_number_integer() &&
-                     timing.at("version")==1,"unsupported explicit time coordinate profile");
+        zarr_require(timing.is_object() && timing.size()==2 && timing.at("version").is_number_integer(),
+                     "unsupported explicit time coordinate profile");
+        const auto version=timing.at("version");
+        bool planes=false;
+#ifdef QPX_READER_PLUGIN_TIME_COORDINATES
+        planes=version==2;
+#endif
+        zarr_require(planes || version==1,"unsupported explicit time coordinate profile");
         const auto& values=timing.at("seconds");
-        zarr_require(values.is_array() && values.size()==result.raw.timepoints,"explicit time coordinates differ from time axis");
-        auto& times=result.raw.timepoints_seconds;
+        const auto expected=planes?std::uint64_t(result.raw.timepoints)*result.raw.z_planes*result.raw.channels:result.raw.timepoints;
+        zarr_require(values.is_array() && values.size()==expected && (!planes || expected<=65534),
+                     planes?"explicit plane timestamps differ from T/Z/C axes":"explicit time coordinates differ from time axis");
+        auto& times=planes?result.plane_times:result.raw.timepoints_seconds;
         times.reserve(values.size());
         for(const auto& value:values) {
             workflow_checkpoint(cancelled);
@@ -571,7 +579,7 @@ ZarrMetadata zarr_metadata(const ZarrStore& store,const std::atomic<bool>* cance
     }
     if(result.raw.channel_names.empty())for(std::uint32_t i=0;i<result.raw.channels;++i)result.raw.channel_names.push_back("Channel "+std::to_string(i));
     const auto level_bytes=[](const OmeZarrLevel& l){return l.path.capacity()+(l.shape.capacity()+l.chunks.capacity())*sizeof(std::uint64_t)+(l.scale.capacity()+l.translation.capacity())*sizeof(double);};
-    result.payload=sizeof(result)+result.raw.payload_bytes()+result.arrays.capacity()*sizeof(ZarrArray)+result.levels.capacity()*sizeof(OmeZarrLevel)+(result.axes.capacity()+result.units.capacity())*sizeof(std::string);
+    result.payload=sizeof(result)+result.raw.payload_bytes()+result.arrays.capacity()*sizeof(ZarrArray)+result.levels.capacity()*sizeof(OmeZarrLevel)+(result.axes.capacity()+result.units.capacity())*sizeof(std::string)+result.plane_times.capacity()*sizeof(double);
     for(std::size_t i=0;i<result.axes.size();++i)result.payload+=result.axes[i].capacity()+result.units[i].capacity();
     for(const auto& a:result.arrays)result.payload+=level_bytes(a.level)+a.codec.capacity()+a.separator.capacity()+a.fill.dump().size()+64;
     for(const auto& l:result.levels)result.payload+=level_bytes(l);

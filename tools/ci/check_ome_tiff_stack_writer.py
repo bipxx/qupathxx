@@ -206,7 +206,7 @@ def main():
             check_distinct(distinct_copy)
         else:
             run("timed-conflicting-stack", region, *manifest, "--raw", conflict, refused,
-                *stack_selection, expected="Selected OME-TIFF planes have different timestamps")
+                *stack_selection, expected="planes have different timestamps")
         selected_output = root / "selected-plane-times.ome.tif"
         selected_plane = ("--time-count", 3, "--width", 2, "--height", 2, "--writer", writer)
         run("timed-selected-plane", region, *manifest, "--raw", conflict, selected_output, *selected_plane)

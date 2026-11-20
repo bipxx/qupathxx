@@ -167,6 +167,7 @@ class PluginImageServer final:public ImageServer {
     std::shared_ptr<const ReaderPluginLink> link_;
     ImageMetadata image_;
     std::shared_ptr<const RawImageMetadata> raw_;
+    std::vector<double> plane_times_;
     std::shared_ptr<const ReaderSource> source_;
     std::shared_ptr<const std::string> label_description_;
     mutable std::mutex mutex_;
@@ -308,7 +309,25 @@ class PluginImageServer final:public ImageServer {
             raw->z_planes=metadata.z_planes;raw->timepoints=metadata.timepoints;raw->series=metadata.series;raw->series_count=metadata.series_count;
             raw->pixel_width_um=image_.pixel_width_um;raw->pixel_height_um=image_.pixel_height_um;
             raw->z_spacing_um=z_spacing;raw->time_interval_seconds=time_spacing;raw->dimension_order=dimension_order;
-            if(plugin_->timepoints) {
+            if(plugin_->plane_timepoints) {
+                std::uint64_t count=0;
+                invoke("plane time count",[&](auto* error){
+                    return plugin_->plane_timepoints(handle_,nullptr,0,&count,cancellation(cancelled),error);
+                });
+                if(count) {
+                    if(count>65534 || count!=std::uint64_t(raw->timepoints)*raw->z_planes*raw->channels || time_spacing)
+                        malformed("plane timestamp axes");
+                    charge(charged,std::size_t(count)*sizeof(double));
+                    plane_times_.resize(std::size_t(count));
+                    std::uint64_t written=0;
+                    invoke("plane timestamps",[&](auto* error){
+                        return plugin_->plane_timepoints(handle_,plane_times_.data(),count,&written,cancellation(cancelled),error);
+                    });
+                    if(written!=count || std::any_of(plane_times_.begin(),plane_times_.end(),[](double t){return !std::isfinite(t);}))
+                        malformed("plane timestamp table");
+                }
+            }
+            if(plugin_->timepoints && plane_times_.empty()) {
                 if(raw->timepoints>65536)malformed("time coordinate axis length");
                 auto with_times=charged;
                 charge(with_times,std::size_t(raw->timepoints)*sizeof(double));
@@ -419,6 +438,25 @@ public:
     std::shared_ptr<const ReaderPluginLink> link() const {return link_;}
     std::shared_ptr<const DirectoryStoreSnapshot> store() const {std::lock_guard<std::mutex> lock(mutex_);return directory_;}
     std::shared_ptr<const std::string> label_description() const {std::lock_guard<std::mutex> lock(mutex_);return label_description_;}
+    std::vector<double> plane_times(const RawRegionRequest& request,std::uint32_t z_count,std::uint32_t time_count,
+                                    const std::atomic<bool>* cancelled) const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(plane_times_.empty())return {};
+        available(cancelled);
+        request.validate(*raw_);
+        if(!z_count || z_count>raw_->z_planes-request.z || !time_count || time_count>raw_->timepoints-request.t)
+            throw std::invalid_argument("Plane timestamp selection exceeds the source axes");
+        std::vector<double> selected;
+        selected.reserve(std::size_t(z_count)*time_count*request.channels);
+        for(std::uint32_t t=request.t;t<request.t+time_count;++t) {
+            for(std::uint32_t z=request.z;z<request.z+z_count;++z) {
+                workflow_checkpoint(cancelled);
+                const auto first=(std::size_t(t)*raw_->z_planes+z)*raw_->channels+request.first_channel;
+                selected.insert(selected.end(),plane_times_.begin()+first,plane_times_.begin()+first+request.channels);
+            }
+        }
+        return selected;
+    }
     RawIccProfile icc_profile(const std::atomic<bool>* cancelled) const {
         if(!plugin_->icc_profile)return {};
         std::lock_guard<std::mutex> lock(mutex_);available(cancelled);
@@ -489,5 +527,10 @@ std::shared_ptr<const std::string> capture_native_reader_plugin_label_descriptio
 RawIccProfile capture_native_reader_plugin_icc_profile(const ImageServer& server,const std::atomic<bool>* cancelled) {
     const auto* plugin=dynamic_cast<const PluginImageServer*>(&server);
     return plugin?plugin->icc_profile(cancelled):RawIccProfile{};
+}
+std::vector<double> capture_native_reader_plugin_plane_times(const ImageServer& server,const RawRegionRequest& request,
+    std::uint32_t z_count,std::uint32_t time_count,const std::atomic<bool>* cancelled) {
+    const auto* plugin=dynamic_cast<const PluginImageServer*>(&server);
+    return plugin?plugin->plane_times(request,z_count,time_count,cancelled):std::vector<double>{};
 }
 }
