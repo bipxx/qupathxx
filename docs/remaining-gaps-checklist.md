@@ -14,8 +14,13 @@ and all 22 selected fluorescence and spatial-omics contracts are complete.
 [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
 
 **Latest delivery.** The optional Windows x64 Loom reader restores exact
-stored entries from QuPathxx exports, including explicit zeros and signed
-floating-point zero. [Sparse Loom delivery receipt](current-task.md#verified-locally---preserve-stored-entries-when-reimporting-native-loom-exports)
+stored entries, including explicit zeros and signed floating-point zero.
+Version 1.1.0 also restores embedded XY coordinates when the stored frame
+matches the saved image, so framed native exports need no positions TSV.
+Observation display names still have no field in the QMX import profile.
+[Delivery receipt](current-task.md#verified-locally---reattach-native-loom-exports-without-a-positions-tsv) ·
+[Sparse reader contract](../plugins/loom/SPARSE.md) ·
+[Loom writer contract](../plugins/loom/writer/README.md)
 
 ### Format and integration candidates
 

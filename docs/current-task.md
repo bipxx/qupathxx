@@ -8,6 +8,42 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
+records the outstanding scope after the Loom delivery.
+
+## Verified locally - reattach native Loom exports without a positions TSV
+
+Reader 1.1.0 adds an independently versioned optional matrix ABI5 extension.
+The native host matches the embedded frame to the saved image before indexing
+and reuses QMX publication and project attachment. XY pages follow the ordered
+observation axis. The Loom file digest identifies the embedded position source.
+
+All 26 checks passed with the relocated Windows x64 package and with an offline
+reader rebuild using the frozen SDK and codecs. The CLI preserved exact raw
+counts, binary64 values, sparse presence and XY bits through save, reopen and
+re-export. A compressed coordinate axis retained signed zero across the page
+boundary. A different image of the same size, a short axis, a later-page NaN
+and a provider without the extension all refused. The old 1.0.0 reader passed
+its 14 checks with the new host.
+
+The 177-member archive SHA-256 is
+`0a4fa3f227ff21f5e96d7d1ea576ff6170a8868907fb8c778ee78c930f064f5f`.
+Selective removal deleted 177 owned files and preserved 60 research and
+companion files. The first host build exposed a missing ABI header include.
+The validation script now checks the plugin input digest separately from the
+QMX source identity. Staging verifies the legacy ABI header alias against the
+frozen kit. The reconstructed host source matched the shipped input manifest
+and configured offline after passing the retained OpenCV SDK and notices.
+Observation display names remain outside the QMX import profile.
+Return to the qualified catalogue for the next demonstrated workflow gap.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/loom-embedded/handoff/qupathxx-loom-sparse-1.1.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/loom-embedded/handoff/relocated-replay.json) ·
+[Offline reader replay](../build/gui-aggregation/catalogue-closure/loom-embedded/handoff/rebuilt-replay.json) ·
+[Offline host configuration](../build/gui-aggregation/catalogue-closure/loom-embedded/handoff/offline-host.json) ·
+[Legacy replay](../build/gui-aggregation/catalogue-closure/loom-embedded/handoff/legacy-replay.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/loom-embedded/handoff/relocated%20and%20removed/receipt.json)
+
 ## Verified locally - preserve stored entries when reimporting native Loom exports
 
 The existing Loom writer emits an explicit `/layers/qpx_stored` mask.

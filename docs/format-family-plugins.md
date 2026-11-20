@@ -131,6 +131,13 @@ reopen through the same QMX reader. [MuData usage](../plugins/mudata/README.md)
 
 ### Index against a saved project image
 
+For a native Loom export with embedded XY, use the optional ABI5 spatial
+extension in the [stored-entry Loom reader](../plugins/loom/SPARSE.md).
+`matrix-project-index-embedded` and the native SDK validate the stored frame
+against the saved image before indexing. Position pages follow the matrix's
+observation axis and use the matrix file digest as position provenance.
+`matrix-attach` uses the existing new-project publication path.
+
 Use `project-create` to create a linked single-image project from the native
 CLI. With an explicit reader plugin, `--reader-options` selects a view for
 the new project. Subsequent commands use the saved reader and view.

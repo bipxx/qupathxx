@@ -3,6 +3,9 @@
 #include "../format-common/json_tree.hpp"
 #include "format_plugin_profile.hpp"
 #include <qupathxx/format_plugin.h>
+#ifdef QPX_LOOM_SPARSE
+#include <qupathxx/matrix_spatial_plugin.h>
+#endif
 
 static_assert(H5_VERS_MAJOR == 2 && H5_VERS_MINOR == 2 && H5_VERS_RELEASE == 0,
               "Use the admitted HDF5 2.2.0 header profile");
@@ -118,6 +121,8 @@ struct Data {
   hdf::Dataset matrix, features, observations, names;
 #ifdef QPX_LOOM_SPARSE
   hdf::Dataset presence;
+  hdf::Dataset spatial_x, spatial_y;
+  bool spatial_ready = false;
   std::vector<std::uint32_t> prefix;
   std::uint64_t blocks_per_observation = 0;
 #endif
@@ -276,7 +281,7 @@ describe(qpx_format_info_v1 *output, qpx_reader_text_v1 *error) noexcept {
     bool complete = text(output->provider_id, provider_id);
     complete = text(output->format_id, format_id) && complete;
     complete = text(output->display_name, display_name) && complete;
-    complete = text(output->version, "1.0.0") && complete;
+    complete = text(output->version, QPX_FORMAT_PLUGIN_PROVIDER_VERSION) && complete;
     complete = text(output->contract, contract) && complete;
     complete = text(output->profile, QPX_FORMAT_PLUGIN_PROFILE_ID) && complete;
     return complete ? QPX_READER_OK
@@ -498,6 +503,69 @@ values(void *value, const qpx_matrix_values_request_v1 *request,
 
 #ifdef QPX_LOOM_SPARSE
 qpx_reader_status_v1 QPX_FORMAT_CALL
+spatial_frame(void *value,qpx_reader_text_v1 *out,qpx_reader_cancel_v1 cancel,
+              qpx_reader_text_v1 *error) noexcept {
+  return boundary(error,[&]() -> qpx_reader_status_v1 {
+    require(out && (!out->capacity || out->data),"Invalid Loom frame buffer");
+    auto& data=handle(value);
+    require(data.selected.observations=="/col_attrs/ID",
+            "Embedded Loom coordinates require /col_attrs/ID");
+    auto gate=hdf::library_lock(cancel);
+    hdf::Errors errors;
+    hdf::Dataset frame(data.file,"/attrs/qpx_coordinate_frame",chunk_limit);
+    valid(frame.plan.dimensions.rank==0,"Loom coordinate frame must be a scalar UTF-8 dataset");
+    hdf::Dataset x(data.file,"/col_attrs/qpx_x",chunk_limit);
+    hdf::Dataset y(data.file,"/col_attrs/qpx_y",chunk_limit);
+    for(const auto* axis:{&x,&y}) {
+      const auto& shape=axis->plan.dimensions;
+      valid(shape.rank==1 && shape.extent[0]==data.observation_count,
+            "Loom coordinate axis differs from matrix observations");
+      hdf::Handle type(H5Dget_type(*axis));
+      valid(H5Tequal(type,H5T_IEEE_F64LE)>0,"Loom coordinates require binary64");
+    }
+    bool complete=false;
+    hdf::strings(frame,data.lease,data.scratch,0,1,true,false,
+        [&](std::size_t,std::string_view bytes){complete=text(*out,bytes);},
+        cancel,QPX_MATRIX_SPATIAL_FRAME_BYTES_V1);
+    if(!complete)return too_small(error,"Loom coordinate frame buffer is too small");
+    data.spatial_x=std::move(x);
+    data.spatial_y=std::move(y);
+    data.spatial_ready=true;
+    return QPX_READER_OK;
+  });
+}
+
+qpx_reader_status_v1 QPX_FORMAT_CALL
+spatial_positions(void *value,const qpx_matrix_values_request_v1 *request,
+                  qpx_matrix_position_buffer_v1 *out,qpx_reader_cancel_v1 cancel,
+                  qpx_reader_text_v1 *error) noexcept {
+  return boundary(error,[&]() -> qpx_reader_status_v1 {
+    require(request && request->struct_size>=sizeof(*request) && !request->reserved &&
+            out && out->struct_size>=sizeof(*out) && !out->reserved &&
+            (!out->capacity || out->positions),"Invalid Loom coordinate request");
+    out->written=0;
+    auto& data=handle(value);
+    auto gate=hdf::library_lock(cancel);
+    require(data.spatial_ready,"Read the Loom frame before requesting coordinates");
+    const auto count=page(request->first,request->count,data.observation_count,QPX_MATRIX_SPATIAL_PAGE_V1);
+    if(out->capacity<count) {
+      out->written=count;
+      return too_small(error,"Loom coordinate buffer is too small");
+    }
+    if(!count)return QPX_READER_OK;
+    hdf::Errors errors;
+    for(const auto member:{&qpx_matrix_position_v1::x,&qpx_matrix_position_v1::y}) {
+      auto& axis=member==&qpx_matrix_position_v1::x?data.spatial_x:data.spatial_y;
+      hdf::numeric_block(axis,data.lease,data.scratch,hdf::NumericKind::Floating,
+          {request->first,0},{count,1},static_cast<std::size_t>(count),
+          [&](std::size_t i,const hdf::Number& number){out->positions[i].*member=hdf::continuous(number);},cancel);
+    }
+    out->written=count;
+    return QPX_READER_OK;
+  });
+}
+
+qpx_reader_status_v1 QPX_FORMAT_CALL
 sparse_metadata(void *value,qpx_matrix_sparse_metadata_v1 *out,qpx_reader_cancel_v1 cancel,
                 qpx_reader_text_v1 *error) noexcept {
   return boundary(error,[&]() -> qpx_reader_status_v1 {
@@ -548,6 +616,16 @@ sparse_values(void *value,const qpx_matrix_values_request_v1 *request,qpx_matrix
 } // namespace
 
 #ifdef QPX_LOOM_SPARSE
+extern "C" __declspec(dllexport) qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_matrix_spatial_entry_v1(std::uint32_t requested,qpx_matrix_spatial_api_v1 *out,qpx_reader_text_v1 *error) {
+  return boundary(error,[&]() -> qpx_reader_status_v1 {
+    require(requested==QPX_MATRIX_SPATIAL_ABI_V1 && out && out->struct_size>=sizeof(*out),
+            "Loom positions require the spatial matrix ABI1 extension");
+    *out={sizeof(*out),QPX_MATRIX_SPATIAL_ABI_V1,spatial_frame,spatial_positions};
+    return QPX_READER_OK;
+  });
+}
+
 extern "C" QPX_MATRIX_SPARSE_FILE_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_matrix_format_entry_v5(std::uint32_t requested,qpx_matrix_format_api_v5 *output,qpx_reader_text_v1 *error) {
   return boundary(error,[&]() -> qpx_reader_status_v1 {

@@ -2,6 +2,7 @@
 #include "qupathxx/format_plugin.h"
 #include "qupathxx/annotation_writer_plugin.h"
 #include "qupathxx/matrix_writer_plugin.h"
+#include "qupathxx/matrix_spatial_plugin.h"
 #include "qupathxx/label_writer_plugin.h"
 #include "qupathxx/image_writer_plugin.h"
 #include "qupathxx/format_plugins.hpp"
@@ -29,6 +30,7 @@ struct AdmittedFormatPlugin {
     qpx_label_writer_api_v1 label_writer{};
     qpx_image_writer_api_v1 image_writer{};
     qpx_annotation_writer_api_v2 annotation_canvas_writer{};
+    qpx_matrix_spatial_api_v1 matrix_spatial{};
 };
 inline bool matrix_directory_abi(std::uint32_t abi) noexcept {
     return abi==QPX_MATRIX_ABI_V3 || abi==QPX_MATRIX_ABI_V4;

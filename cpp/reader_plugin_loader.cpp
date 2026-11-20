@@ -360,8 +360,13 @@ std::shared_ptr<NativePluginModule> NativePluginModule::admit(const std::string&
 const std::string& NativePluginModule::module_sha256() const noexcept{return impl_->sha;}
 const std::vector<NativePluginDependency>& NativePluginModule::dependencies() const noexcept{return impl_->dependencies;}
 void* NativePluginModule::symbol(const char* name) const {
+    const auto address=optional_symbol(name);
+    if(!address)refuse(std::string("missing versioned ABI entry: ")+name);
+    return address;
+}
+void* NativePluginModule::optional_symbol(const char* name) const {
     const auto function=GetProcAddress(impl_->module,name);
-    if(!function)refuse(std::string("missing versioned ABI entry: ")+name);
+    if(!function)return nullptr;
     const auto address=reinterpret_cast<const void*>(function);callback_address(address);
     return const_cast<void*>(address);
 }

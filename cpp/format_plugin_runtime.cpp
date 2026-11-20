@@ -313,6 +313,44 @@ const std::optional<PluginMatrixStoreSource>& MatrixPluginSession::store_source(
 std::uint64_t MatrixPluginSession::retained_work_bytes() const noexcept{return impl_->session.retained;}
 std::vector<PluginAxisRow> MatrixPluginSession::features(std::uint64_t first,std::uint64_t count,const std::atomic<bool>* c){return axis(impl_->session,impl_->metadata,QPX_FORMAT_FEATURE_AXIS,first,count,c);}
 std::vector<PluginAxisRow> MatrixPluginSession::observations(std::uint64_t first,std::uint64_t count,const std::atomic<bool>* c){return axis(impl_->session,impl_->metadata,QPX_FORMAT_OBSERVATION_AXIS,first,count,c);}
+std::string MatrixPluginSession::spatial_frame(const std::atomic<bool>* c) {
+    auto& session=impl_->session;
+    const auto callback=session.provider->matrix_spatial.frame;
+    if(!callback)throw std::invalid_argument("Matrix provider does not support embedded positions");
+    std::array<char,QPX_MATRIX_SPATIAL_FRAME_BYTES_V1> bytes{};
+    qpx_reader_text_v1 output{bytes.data(),bytes.size(),0};
+    session.call(c,[&]{return invoke("matrix spatial frame",[&](auto* error){
+        return callback(session.handle,&output,cancellation(c),error);
+    });});
+    if(output.data!=bytes.data() || output.capacity!=bytes.size() || !output.size || output.size>bytes.size())
+        malformed("matrix spatial frame buffer");
+    std::string frame(bytes.data(),static_cast<std::size_t>(output.size));
+    bounded_utf8(frame,bytes.size());
+    return frame;
+}
+std::vector<Point> MatrixPluginSession::spatial_positions(std::uint64_t first,std::uint64_t count,const std::atomic<bool>* c) {
+    auto& session=impl_->session;
+    const auto callback=session.provider->matrix_spatial.positions;
+    if(!callback)throw std::invalid_argument("Matrix provider does not support embedded positions");
+    const auto size=range(first,count,impl_->metadata.observations,QPX_MATRIX_SPATIAL_PAGE_V1);
+    std::array<qpx_matrix_position_v1,QPX_MATRIX_SPATIAL_PAGE_V1> positions{};
+    qpx_matrix_values_request_v1 request{sizeof(request),0,first,count};
+    qpx_matrix_position_buffer_v1 out{sizeof(out),0,positions.data(),size,0};
+    session.call(c,[&]{return invoke("matrix spatial positions",[&](auto* error){
+        return callback(session.handle,&request,&out,cancellation(c),error);
+    });});
+    if(request.struct_size!=sizeof(request) || request.reserved || request.first!=first || request.count!=count ||
+        out.struct_size!=sizeof(out) || out.reserved || out.positions!=positions.data() || out.capacity!=size ||
+        out.written!=size)malformed("matrix spatial position page descriptor");
+    std::vector<Point> result;
+    result.reserve(static_cast<std::size_t>(size));
+    for(std::size_t i=0;i<size;++i) {
+        const auto& position=positions[i];
+        if(!std::isfinite(position.x) || !std::isfinite(position.y))malformed("matrix spatial coordinate");
+        result.push_back({position.x,position.y});
+    }
+    return result;
+}
 std::vector<std::uint64_t> MatrixPluginSession::values(std::uint64_t first,std::uint64_t count,const std::atomic<bool>* c) {
     if(impl_->metadata.domain!=ExpressionValueDomain::Counts)throw std::invalid_argument("Count page requested from a continuous matrix");
     if(impl_->session.provider->info.abi>=2)return typed_values<std::uint64_t>(impl_->session,impl_->metadata,first,count,c);

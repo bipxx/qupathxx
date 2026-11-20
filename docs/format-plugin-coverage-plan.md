@@ -435,7 +435,10 @@ those state machines or use Python to consolidate its results.
 
 The optional [stored-entry Loom reader](../plugins/loom/SPARSE.md) closes the
 X03 round-trip gap for the writer's explicit presence layer. The native QMX
-route restores stored zeros, exact values and the explicit position join.
+route restores stored zeros and exact values. Reader 1.1.0 and its matching
+Windows host also verify the embedded image frame and restore XY coordinates
+without a separate table. Observation display names remain outside the
+current QMX import profile.
 
 ### Candidate source evidence and risk decisions
 

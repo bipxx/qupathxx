@@ -3,6 +3,7 @@
 #include "qupathxx/project.hpp"
 #include "qupathxx/raw_image.hpp"
 #include "qupathxx/format_plugin.h"
+#include "qupathxx/matrix_spatial_plugin.h"
 #include "format_plugin_runtime.hpp"
 #include "format_import_internal.hpp"
 #include "project_database_output.hpp"
@@ -221,7 +222,7 @@ void preflight_matrix_store_project_outputs(const std::string& directory, const 
 namespace {
 // Both source factories use this same catalogue/position/value authority.
 ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& session,
-        const detail::WorkflowInput& coordinates,const std::string& store,
+        const detail::WorkflowInput* coordinates,const std::string& store,
         const MatrixPluginImportOptions& options,const std::string& source_sha256,
         std::uint64_t source_bytes,const std::function<void()>& verify,const std::atomic<bool>* c) {
     const auto dimensions=session.metadata();
@@ -232,15 +233,22 @@ ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& 
     if(session.receipt().source_sha256!=source_sha256)throw WorkflowInputChanged("Matrix provider source differs from native snapshot");
     std::size_t reserved=host_workspace;charge(reserved,std::size_t(session.retained_work_bytes()),options.limits.work_bytes);
     if(options.limits.work_bytes-reserved<4u*1024*1024)throw WorkflowCaptureLimit("External matrix leaves no indexed writer budget");
-    auto position_options=options.positions;
-    position_options.work_bytes=std::min(position_options.work_bytes,options.limits.work_bytes-reserved);
-    auto table=read_spatial_positions(coordinates.path(),position_options,c);
-    if(table.source_sha256!=coordinates.sha256())throw WorkflowInputChanged("Position parser source differs from native snapshot");
-    if(table.observations.size()!=dimensions.observations)throw std::invalid_argument("Matrix and position observation sets differ");
-    charge(reserved,product(table.observations.capacity(),sizeof(SpatialObservation)),options.limits.work_bytes);
-    for(const auto& row:table.observations){workflow_checkpoint(c);charge(reserved,row.id.capacity()+32,options.limits.work_bytes);}
-    cancellable_sort(table.observations.begin(),table.observations.end(),[](const auto& a,const auto& b){return a.id<b.id;},c);
-    ExternalMatrixReceipt receipt{session.receipt(),coordinates.sha256(),options.positions.columns};
+    SpatialPositionTable table;
+    ExternalMatrixReceipt receipt{session.receipt(),source_sha256,{"embedded_observation_id","embedded_x","embedded_y"}};
+    if(coordinates) {
+        auto position_options=options.positions;
+        position_options.work_bytes=std::min(position_options.work_bytes,options.limits.work_bytes-reserved);
+        table=read_spatial_positions(coordinates->path(),position_options,c);
+        if(table.source_sha256!=coordinates->sha256())throw WorkflowInputChanged("Position parser source differs from native snapshot");
+        if(table.observations.size()!=dimensions.observations)throw std::invalid_argument("Matrix and position observation sets differ");
+        charge(reserved,product(table.observations.capacity(),sizeof(SpatialObservation)),options.limits.work_bytes);
+        for(const auto& row:table.observations){workflow_checkpoint(c);charge(reserved,row.id.capacity()+32,options.limits.work_bytes);}
+        cancellable_sort(table.observations.begin(),table.observations.end(),[](const auto& a,const auto& b){return a.id<b.id;},c);
+        receipt.positions_sha256=coordinates->sha256();
+        receipt.position_columns=options.positions.columns;
+    } else if(session.spatial_frame(c)!=detail::matrix::frame_text(options.frame)) {
+        throw std::invalid_argument("Embedded matrix frame differs from the saved image frame");
+    }
     const auto& store_source=session.store_source();
     std::optional<ExternalMatrixStoreReceipt> store_receipt;
     if(store_source)store_receipt=ExternalMatrixStoreReceipt{receipt,store_source->primary_key,store_source->observed_sha256,
@@ -260,7 +268,30 @@ ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& 
         std::make_unique<detail::matrix::Writer>(store,metadata,options.limits,reserved,c,receipt);
     for(std::uint64_t at=0;at<dimensions.features;){const auto count=std::min<std::uint64_t>(64,dimensions.features-at);auto rows=session.features(at,count,c);if(rows.size()!=count)throw std::invalid_argument("Matrix feature page count differs");for(const auto& row:rows){if(row.index!=at)throw std::invalid_argument("Matrix feature index differs");const auto id=detail::spatial_identifier(row.id);writer->feature_row(at++,id,row.name.empty()?id:detail::spatial_identifier(row.name),"feature");}}
     Sha256 observation_hash;text(observation_hash,"qpx.external-observation-axis/1");observation_hash.integer(dimensions.observations);
-    for(std::uint64_t at=0;at<dimensions.observations;){const auto count=std::min<std::uint64_t>(64,dimensions.observations-at);auto rows=session.observations(at,count,c);if(rows.size()!=count)throw std::invalid_argument("Matrix observation page count differs");for(const auto& row:rows){workflow_checkpoint(c);if(row.index!=at)throw std::invalid_argument("Matrix observation index differs");if(!row.name.empty())throw std::invalid_argument("External matrix observation names are not represented by this profile");const auto id=detail::spatial_identifier(row.id);const auto found=std::lower_bound(table.observations.begin(),table.observations.end(),id,[](const auto& a,const auto& b){return a.id<b;});if(found==table.observations.end() || found->id!=id)throw std::invalid_argument("Matrix observation is missing from positions");writer->observation_row(at++,id,found->position);text(observation_hash,id);}}
+    for(std::uint64_t at=0;at<dimensions.observations;) {
+        const auto count=std::min<std::uint64_t>(QPX_MATRIX_SPATIAL_PAGE_V1,dimensions.observations-at);
+        const auto rows=session.observations(at,count,c);
+        if(rows.size()!=count)throw std::invalid_argument("Matrix observation page count differs");
+        const auto embedded=coordinates?std::vector<Point>{}:session.spatial_positions(at,count,c);
+        for(std::size_t i=0;i<rows.size();++i) {
+            workflow_checkpoint(c);
+            const auto& row=rows[i];
+            if(row.index!=at)throw std::invalid_argument("Matrix observation index differs");
+            if(!row.name.empty())throw std::invalid_argument("External matrix observation names are not represented by this profile");
+            const auto id=detail::spatial_identifier(row.id);
+            Point position;
+            if(coordinates) {
+                const auto found=std::lower_bound(table.observations.begin(),table.observations.end(),id,
+                    [](const auto& a,const auto& b){return a.id<b;});
+                if(found==table.observations.end() || found->id!=id)throw std::invalid_argument("Matrix observation is missing from positions");
+                position=found->position;
+            } else {
+                position=embedded[i];
+            }
+            writer->observation_row(at++,id,position);
+            text(observation_hash,id);
+        }
+    }
     if(dimensions.stored_entries) {
         std::optional<std::uint64_t> previous;
         for(std::uint64_t at=0;at<entries;) {
@@ -280,8 +311,9 @@ ExpressionMatrixImportResult import_matrix_session(detail::MatrixPluginSession& 
     } else {
         for(std::uint64_t at=0;at<entries;){const auto count=std::min<std::uint64_t>(4096,entries-at);auto values=session.continuous_values(at,count,c);if(values.size()!=count)throw std::invalid_argument("Matrix value page count differs");for(auto value:values){if((at&4095)==0)workflow_checkpoint(c);writer->continuous(at%dimensions.features,at/dimensions.features,value);++at;}}
     }
-    if(coordinates.bytes()>std::numeric_limits<std::uint64_t>::max()-source_bytes)throw WorkflowCaptureLimit("Matrix input byte sum overflows");
-    return writer->finish({source_sha256,recipe,observation_hash.finish()},source_bytes+coordinates.bytes(),verify);
+    const auto position_bytes=coordinates?coordinates->bytes():0;
+    if(position_bytes>std::numeric_limits<std::uint64_t>::max()-source_bytes)throw WorkflowCaptureLimit("Matrix input byte sum overflows");
+    return writer->finish({source_sha256,recipe,observation_hash.finish()},source_bytes+position_bytes,verify);
 }
 }
 #endif
@@ -297,7 +329,7 @@ ExpressionMatrixImportResult detail::import_matrix_file_guarded(const std::strin
     detail::WorkflowInput primary(input,options.limits.file_bytes,false,c),coordinates(positions,options.positions.file_bytes,false,c);
     detail::ReaderFileGuard primary_guard(primary.path()),coordinates_guard(coordinates.path());primary.verify(true,c);coordinates.verify(true,c);
     auto session=detail::MatrixPluginSession::open_with_file_limit(provider_id,primary.path(),plugin_options,options.plugin_work_bytes,options.limits.file_bytes,c);
-    return import_matrix_session(*session,coordinates,store,options,primary.sha256(),primary.bytes(),[&]{
+    return import_matrix_session(*session,&coordinates,store,options,primary.sha256(),primary.bytes(),[&]{
         workflow_checkpoint(c);primary_guard.verify();coordinates_guard.verify();primary.verify(false,c);coordinates.verify(false,c);session->verify_source();
         if(verify_target)verify_target();},c);
 #else
@@ -358,6 +390,38 @@ ExpressionMatrixImportResult index_expression_matrix_file_for_project(const std:
     options.frame=target.frame(options.frame.plane,cancelled);
     return detail::import_matrix_file_guarded(provider_id,matrix,table,output,options,plugin_options,verify,cancelled);
 }
+ExpressionMatrixImportResult index_embedded_expression_matrix_for_project(const std::string& provider_id,
+        const std::string& input,const std::string& new_qmx,const std::string& input_project,std::uint64_t image,
+        MatrixPluginImportOptions options,const std::optional<std::string>& plugin_options,const std::atomic<bool>* c) {
+    workflow_checkpoint(c);
+#ifdef QUPATHXX_HAS_PROJECT
+    const auto output=detail::export_path(new_qmx);
+    const auto matrix=detail::export_path(input);
+    const MatrixProjectImage target(input_project,image,c);
+    options.frame=target.frame(options.frame.plane,c);
+    options.validate();
+    const detail::WorkflowInput primary(matrix,options.limits.file_bytes,false,c);
+    const detail::ReaderFileGuard guard(primary.path());
+    const auto protect=[&]{
+        target.verify(output,c);
+        detail::protect_spatial_path(primary.path(),guard.version()->identity,output);
+    };
+    protect();
+    primary.verify(true,c);
+    auto session=detail::MatrixPluginSession::open_with_file_limit(provider_id,primary.path(),plugin_options,
+        options.plugin_work_bytes,options.limits.file_bytes,c);
+    return import_matrix_session(*session,nullptr,output,options,primary.sha256(),primary.bytes(),[&]{
+        workflow_checkpoint(c);
+        guard.verify();
+        primary.verify(false,c);
+        session->verify_source(c);
+        protect();
+    },c);
+#else
+    (void)provider_id;(void)input;(void)new_qmx;(void)input_project;(void)image;(void)options;(void)plugin_options;
+    throw std::runtime_error("Expression matrix storage requires native project/SQLite support");
+#endif
+}
 ExpressionMatrixImportResult import_expression_matrix_store_plugin(const std::string& provider_id,
         const std::string& input,const std::string& positions,const std::string& store,
         const MatrixStorePluginImportOptions& options,const std::optional<std::string>& plugin_options,const std::atomic<bool>* c) {
@@ -381,7 +445,7 @@ ExpressionMatrixImportResult detail::import_matrix_store_guarded(const std::stri
         options.matrix.plugin_work_bytes,options.inventory,options.content,options.matrix.limits.work_bytes-host_workspace,c);
     const auto& source=session->store_source();
     if(!source)throw std::logic_error("Matrix directory session lacks its source receipt");
-    return import_matrix_session(*session,coordinates,destination,options.matrix,source->content_sha256,source->bytes,[&]{
+    return import_matrix_session(*session,&coordinates,destination,options.matrix,source->content_sha256,source->bytes,[&]{
         workflow_checkpoint(c);coordinates_guard.verify();coordinates.verify(false,c);session->verify_source(c);protect();
         if(verify_target)verify_target();},c);
 #else

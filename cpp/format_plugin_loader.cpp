@@ -215,6 +215,19 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
             if(sparse.struct_size!=sizeof(sparse) || sparse.abi_version!=QPX_MATRIX_ABI_V5)refuse("Sparse file matrix API table mismatch");
             result->module->callback(sparse.sparse_metadata);result->module->callback(sparse.sparse_values);
             api=sparse.file;
+            if(const auto address=result->module->optional_symbol("qpx_matrix_spatial_entry_v1")) {
+                auto spatial_entry=reinterpret_cast<qpx_matrix_spatial_entry_fn_v1>(address);
+                auto& spatial=result->matrix_spatial;
+                spatial.struct_size=sizeof(spatial);
+                error.size=0;
+                try{status=spatial_entry(QPX_MATRIX_SPATIAL_ABI_V1,&spatial,&error);}
+                catch(...){refuse("Spatial matrix entry threw across C ABI");}
+                returned(error,errors.data(),errors.size(),status);
+                if(spatial.struct_size!=sizeof(spatial) || spatial.abi_version!=QPX_MATRIX_SPATIAL_ABI_V1)
+                    refuse("Spatial matrix API table mismatch");
+                result->module->callback(spatial.frame);
+                result->module->callback(spatial.positions);
+            }
         } else {
             auto entry=reinterpret_cast<qpx_matrix_format_entry_fn_v2>(result->module->symbol("qpx_matrix_format_entry_v2"));
             try{status=entry(2,&api,&error);}catch(...){refuse("typed matrix entry threw across C ABI");}

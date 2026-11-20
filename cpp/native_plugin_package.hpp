@@ -14,6 +14,7 @@ public:
     const std::string& module_sha256() const noexcept;
     const std::vector<NativePluginDependency>& dependencies() const noexcept;
     void* symbol(const char*) const;
+    void* optional_symbol(const char*) const;
     void callback_address(const void*) const;
     template<class Function>void callback(Function function) const {
         callback_address(reinterpret_cast<const void*>(function));

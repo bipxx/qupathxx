@@ -76,6 +76,9 @@ public:
         const std::atomic<bool>* cancelled=nullptr);
     std::vector<PluginAxisRow> observations(std::uint64_t first,std::uint64_t count,
         const std::atomic<bool>* cancelled=nullptr);
+    std::string spatial_frame(const std::atomic<bool>* cancelled);
+    std::vector<Point> spatial_positions(std::uint64_t first,std::uint64_t count,
+        const std::atomic<bool>* cancelled);
     std::vector<std::uint64_t> values(std::uint64_t first,std::uint64_t count,
         const std::atomic<bool>* cancelled=nullptr);
     std::vector<double> continuous_values(std::uint64_t first,std::uint64_t count,

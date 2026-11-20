@@ -651,6 +651,7 @@ void help(){
         "       qupathxx_format_import [bootstrap options] project-adopt-source INPUT_PROJECT IMAGE_ID PRIMARY_FILE REVIEW_SHA256 NEW_PROJECT [--directory ROOT | --upgrade-dicom-wsi] [--accept-changed]\n"
         "       qupathxx_format_import [bootstrap options] matrix-index PROVIDER INPUT POSITIONS IMAGE NEW_QMX [--plugin-options-json JSON]\n"
         "       qupathxx_format_import [bootstrap options] matrix-project-index PROVIDER INPUT POSITIONS INPUT_PROJECT IMAGE_ID NEW_QMX [--plugin-options-json JSON]\n"
+        "       qupathxx_format_import [bootstrap options] matrix-project-index-embedded PROVIDER INPUT INPUT_PROJECT IMAGE_ID NEW_QMX [--plugin-options-json JSON]\n"
         "       qupathxx_format_import [bootstrap options] matrix-store-index PROVIDER STORE PRIMARY_KEY POSITIONS IMAGE NEW_QMX [--plugin-options-json JSON]\n"
         "       qupathxx_format_import [bootstrap options] matrix-project-store-index PROVIDER STORE PRIMARY_KEY POSITIONS INPUT_PROJECT IMAGE_ID NEW_QMX [--plugin-options-json JSON]\n"
         "       qupathxx_format_import matrix-info QMX\n"
@@ -862,11 +863,13 @@ int execute(std::vector<std::string> args){
             std::cout<<report.dump()<<'\n';
             return 0;
         }
-        if(args[0]=="matrix-index" || args[0]=="matrix-project-index"){
-            const bool from_project=args[0]=="matrix-project-index";
-            const std::size_t positional=from_project?7:6;
+        if(args[0]=="matrix-index" || args[0]=="matrix-project-index" || args[0]=="matrix-project-index-embedded"){
+            const bool embedded=args[0]=="matrix-project-index-embedded";
+            const bool from_project=args[0]!="matrix-index";
+            const std::size_t positional=from_project && !embedded?7:6;
             if(args.size()<positional || (args.size()-positional)%2)
-                throw std::invalid_argument(from_project?
+                throw std::invalid_argument(embedded?
+                    "matrix-project-index-embedded requires PROVIDER INPUT INPUT_PROJECT IMAGE_ID NEW_QMX [--plugin-options-json JSON]":from_project?
                     "matrix-project-index requires PROVIDER INPUT POSITIONS INPUT_PROJECT IMAGE_ID NEW_QMX [--plugin-options-json JSON]":
                     "matrix-index requires PROVIDER INPUT POSITIONS IMAGE NEW_QMX [--plugin-options-json JSON]");
             const auto selection=source_options(args,positional,from_project?SourceOptionsFor::MatrixProject:SourceOptionsFor::MatrixImage);
@@ -874,6 +877,9 @@ int execute(std::vector<std::string> args){
             qpx::MatrixPluginImportOptions options;
             options.frame.plane=selection.matrix_plane;
             const auto indexed=[&]{
+                if(embedded)
+                    return qpx::index_embedded_expression_matrix_for_project(args[1],args[2],output,
+                        args[3],image_id(args[4]),options,selection.format_options,&cancelled);
                 if(from_project)
                     return qpx::index_expression_matrix_file_for_project(args[1],args[2],args[3],output,
                         args[4],image_id(args[5]),options,selection.format_options,&cancelled);
@@ -891,6 +897,7 @@ int execute(std::vector<std::string> args){
             const auto receipt=qpx::external_expression_matrix_receipt(*source,64u*1024*1024,&cancelled);
             if(!receipt)throw std::logic_error("Published external matrix receipt is absent");
             json report{{"schema","qpx.format-import-cli/1"},{"state","indexed"},{"command",args[0]},{"output",indexed.path},{"file_sha256",indexed.file_sha256},{"source_sha256",indexed.metadata.source_sha256},{"features",indexed.metadata.features},{"observations",indexed.metadata.observations},{"entries",indexed.metadata.entries},{"frame_sha256",indexed.metadata.spatial_frame.value().sha256()},{"receipt",json::parse(qpx::format_plugin_receipt_json(receipt->reader))},{"positions_sha256",receipt->positions_sha256},{"position_columns",receipt->position_columns}};
+            if(embedded)report["position_source"]="embedded";
             if(receipt->reader.provider.abi>=2){
                 report["domain"]=indexed.metadata.domain==qpx::ExpressionValueDomain::Counts?"counts":"continuous";
                 report["value_domain"]=indexed.metadata.value_domain;

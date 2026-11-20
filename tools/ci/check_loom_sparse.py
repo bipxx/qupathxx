@@ -78,6 +78,7 @@ def independent_fixture(path, positions):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--embedded", action="store_true")
     for name in ("cli", "manifest", "dense_manifest", "writer_manifest", "fixture", "image", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
     args = parser.parse_args()
@@ -158,6 +159,81 @@ def main():
                  "--plugin-options-json", options("raw-counts"))
     assert result["entries"] == verify_qmx(empty_output, empty, np.array([[1.25, 2.5], [3.75, 4.25]], dtype="<f8")) == 0
     assert not refused.exists()
+
+    if args.embedded:
+        assert providers[PROVIDER]["version"] == "1.1.0"
+
+        def embedded_index(label, source, target, output, domain, provider=PROVIDER, expected=None):
+            return run(label, "matrix-project-index-embedded", provider, source, target, 1, output,
+                       "--plugin-options-json", options(domain, sparse=provider == PROVIDER), expected=expected)
+
+        for label in ("counts", "real"):
+            source = args.fixture / f"{label}.loom"
+            original = sha(source)
+            with h5py.File(source) as file:
+                domain = file["attrs/qpx_matrix_domain"].asstr()[()]
+                positions = np.column_stack((file["col_attrs/qpx_x"][:], file["col_attrs/qpx_y"][:]))
+            qmx = root / f"{label}-embedded.qmx"
+            report = embedded_index(f"{label}-embedded", source, project, qmx, domain)
+            assert report["position_source"] == "embedded"
+            assert report["positions_sha256"] == original == report["receipt"]["source_sha256"]
+            assert report["entries"] == verify_qmx(qmx, source, positions)
+            attached = root / f"{label}-embedded-attached.qpx"
+            joined = run(f"{label}-embedded-attach", "matrix-attach", project, 1, qmx, report["file_sha256"], attached)
+            exported = root / f"{label}-embedded-roundtrip.loom"
+            run(f"{label}-embedded-roundtrip", "project-matrix-export", attached, 1, joined["association_id"], exported, WRITER)
+            with h5py.File(source) as old, h5py.File(exported) as new:
+                for name in ("matrix", "layers/qpx_stored", "col_attrs/qpx_x", "col_attrs/qpx_y"):
+                    assert old[name][:].tobytes() == new[name][:].tobytes()
+                assert old["attrs/qpx_coordinate_frame"][()] == new["attrs/qpx_coordinate_frame"][()]
+            assert sha(source) == original
+
+        source = args.fixture / "counts.loom"
+        other_image = root / "same-canvas.ppm"
+        image_bytes = args.image.read_bytes()
+        other_image.write_bytes(image_bytes[:-1] + bytes([image_bytes[-1] ^ 1]))
+        other_project = root / "same-canvas.qpx"
+        run("same-canvas-project", "project-create", other_image, other_project, "--reader", "ppm")
+        embedded_index("wrong-frame", source, other_project, refused, "raw-counts",
+                       expected="Embedded matrix frame differs from the saved image frame")
+        embedded_index("no-spatial-capability", source, project, refused, "raw-counts", provider=DENSE,
+                       expected="does not support embedded positions")
+
+        # A producer with >64 observations exercises the native page boundary.
+        with h5py.File(source) as original:
+            frame = original["attrs/qpx_coordinate_frame"].asstr()[()]
+        paged = root / "coordinate-pages.loom"
+        with h5py.File(paged, "w") as file:
+            strings = h5py.string_dtype("utf-8")
+            attrs = file.create_group("attrs")
+            attrs.create_dataset("LOOM_SPEC_VERSION", data="3.0.0", dtype=strings)
+            attrs.create_dataset("qpx_matrix_domain", data="raw-counts", dtype=strings)
+            attrs.create_dataset("qpx_coordinate_frame", data=frame, dtype=strings)
+            rows, cols = file.create_group("row_attrs"), file.create_group("col_attrs")
+            rows.create_dataset("ID", data=["gene"], dtype=strings)
+            rows.create_dataset("Name", data=["gene"], dtype=strings)
+            cols.create_dataset("ID", data=[f"spot-{i}" for i in range(67)], dtype=strings)
+            positions = np.column_stack((np.arange(67) / 4., np.arange(67) / 8.)).astype("<f8")
+            positions[64, 0] = -0.
+            cols.create_dataset("qpx_x", data=positions[:, 0], chunks=(16,), compression="gzip")
+            cols.create_dataset("qpx_y", data=positions[:, 1])
+            file.create_group("row_graphs")
+            file.create_group("col_graphs")
+            file.create_group("layers").create_dataset("qpx_stored", data=np.ones((1, 67), dtype="u1"))
+            file.create_dataset("matrix", data=np.arange(67, dtype="<u8").reshape((1, 67)))
+        qmx = root / "coordinate-pages.qmx"
+        assert embedded_index("coordinate-pages", paged, project, qmx, "raw-counts")["entries"] == 67
+        assert verify_qmx(qmx, paged, positions) == 67
+        with h5py.File(paged, "r+") as file:
+            file["col_attrs/qpx_x"][64] = np.nan
+        embedded_index("late-nonfinite", paged, project, refused, "raw-counts", expected="finite")
+        with h5py.File(paged, "r+") as file:
+            del file["col_attrs/qpx_y"]
+            file["col_attrs/qpx_y"] = positions[:-1, 1]
+        embedded_index("short-coordinate-axis", paged, project, refused, "raw-counts",
+                       expected="coordinate axis differs")
+        assert not refused.exists()
+
     entry, = json.loads(args.manifest.read_bytes())["plugins"]
     assert sha(args.manifest.parent / entry["module"]["path"]) == entry["module"]["sha256"]
     print(json.dumps({"passed": True, "checks": checks, "cli_sha256": sha(args.cli),

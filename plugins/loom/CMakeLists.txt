@@ -18,11 +18,15 @@ if(QUPATHXX_LOOM_SPARSE)
   set(qpx_provider_name "Loom stored expression matrix")
   set(qpx_provider_contract loom3-qpx-stored/1)
   set(qpx_provider_abi 5)
+  set(qpx_provider_version 1.1.0)
   set(qpx_provider_manifest_name loom-sparse-format-plugins.json)
 endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/../format-common/plugin_build.cmake")
 if(QUPATHXX_LOOM_SPARSE)
   target_compile_definitions(${qpx_provider_target} PRIVATE QPX_LOOM_SPARSE)
+  # Worktree builds can reuse the frozen ABI5 kit and use the new extension
+  # header from source. Relocated source kits ship the header with the ABI kit.
+  target_include_directories(${qpx_provider_target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../cpp/include")
 endif()
 
 # No HDF5/zlib discovery, downloads or dependency rebuilds: use the exact

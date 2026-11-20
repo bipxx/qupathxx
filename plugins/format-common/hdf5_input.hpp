@@ -656,6 +656,8 @@ inline void utf8_string_type(hid_t type) {
         "HDF5 Loom3 strings require variable-length UTF-8 datasets");
 }
 struct Strings {
+  explicit Strings(std::size_t max = string_bytes) : max_bytes(max) {}
+  const std::size_t max_bytes;
   std::size_t used = 0;
   std::array<void *, string_page> allocations{};
   bool invalid_release = false;
@@ -666,7 +668,7 @@ struct Strings {
   }
   static void *allocate(std::size_t size, void *context) noexcept {
     auto &self = *static_cast<Strings *>(context);
-    if (!size || size > string_bytes + 1 ||
+    if (!size || size > self.max_bytes + 1 ||
         size + sizeof(std::size_t) > 128u * 1024 - self.used)
       return nullptr;
     const auto free =
@@ -702,7 +704,7 @@ struct Strings {
                                         value) != allocations.end(),
           "HDF5 returned an unowned/null UTF-8 string");
     const auto size = *(reinterpret_cast<const std::size_t *>(value) - 1);
-    valid(size > 0 && size <= string_bytes + 1 && value[size - 1] == '\0',
+    valid(size > 0 && size <= max_bytes + 1 && value[size - 1] == '\0',
           "HDF5 UTF-8 allocation differs from bounded contract");
     const std::string_view text(value, size - 1);
     valid(text.find('\0') == std::string_view::npos,
@@ -760,7 +762,8 @@ inline std::string string_attribute(hid_t object, const char* key,
 template <class Sink>
 void strings(Dataset &selected, const ReadLease &lease, ChunkWorkspace &scratch,
              std::uint64_t first, std::size_t count, bool scalar, bool empty,
-             Sink &&sink, qpx_reader_cancel_v1 cancel) {
+             Sink &&sink, qpx_reader_cancel_v1 cancel,
+             std::size_t max_bytes = string_bytes) {
   require(count > 0 && count <= string_page && (!scalar || count == 1),
           "HDF5 string page exceeds bounded scratch");
   poll(cancel);
@@ -778,7 +781,7 @@ void strings(Dataset &selected, const ReadLease &lease, ChunkWorkspace &scratch,
   Handle memory(scalar ? H5Screate(H5S_SCALAR)
                        : H5Screate_simple(1, &length, nullptr));
   Handle transfer(H5Pcreate(H5P_DATASET_XFER));
-  Strings allocator;
+  Strings allocator(max_bytes);
   status(H5Pset_vlen_mem_manager(transfer, Strings::allocate, &allocator,
                                  Strings::release, &allocator),
          "HDF5 cannot bound UTF-8 string allocations");

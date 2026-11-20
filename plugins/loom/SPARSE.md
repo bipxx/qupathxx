@@ -6,6 +6,29 @@ from a Loom file written by QuPathxx. It reads `/matrix` together with the
 the exact stored entry, including explicit zero and signed floating-point
 zero. A mask value of zero requires positive zero in the dense matrix.
 
+## Reattach using embedded coordinates
+
+Reader 1.1.0 and a host with the spatial matrix extension can index a native
+Loom export directly against its original saved image. The coordinate plane
+comes from the saved-image selection. The stored frame must match exactly,
+including the image source, dimensions, plane and calibration. Both XY arrays
+must be finite binary64 and follow `/col_attrs/ID` in order.
+
+```powershell
+$manifest = (Resolve-Path ./bin/loom-sparse-format-plugins.json).Path
+$options = '{"matrix":"/matrix","presence":"/layers/qpx_stored","feature_ids":"/row_attrs/ID","observation_ids":"/col_attrs/ID","feature_names":"/row_attrs/Name","domain":"counts","value_domain":"raw-counts"}'
+./bin/qupathxx_format_import.exe --format-plugins $manifest matrix-project-index-embedded org.qupathxx.loom-sparse export.loom study.qpx 1 restored.qmx --plugin-options-json $options
+```
+
+The report identifies the position source as embedded and records the same
+Loom file digest for matrix and position provenance. Use `matrix-attach` with
+the reported `file_sha256` and a new output project.
+
+## Reattach using a separate positions table
+
+Use the TSV route for exports without an embedded frame or when the workflow
+supplies its own coordinates for the selected image.
+
 ```powershell
 $manifest = (Resolve-Path ./bin/loom-sparse-format-plugins.json).Path
 $options = '{"matrix":"/matrix","presence":"/layers/qpx_stored","feature_ids":"/row_attrs/ID","observation_ids":"/col_attrs/ID","feature_names":"/row_attrs/Name","domain":"counts","value_domain":"raw-counts"}'
@@ -18,8 +41,7 @@ binary64 data. It supports up to 50 million dense cells and one million
 entries per axis. Existing position TSV and frame checks establish the
 attachment to the saved image. Use `matrix-attach` with the returned
 `file_sha256` and a new output project. Feature types and observation
-display names follow the existing QMX import profile. Embedded Loom
-coordinates and other metadata remain optional data for downstream tools.
+display names follow the existing QMX import profile.
 [Loom layers and attributes](https://linnarssonlab.org/loompy/format/)
 
 The sparse provider uses matrix ABI5. The regular Loom reader retains its

@@ -47,6 +47,11 @@ ExpressionMatrixImportResult index_expression_matrix_file_for_project(const std:
     const std::string& input,const std::string& positions,const std::string& new_qmx,
     const std::string& input_project,std::uint64_t image,MatrixPluginImportOptions options={},
     const std::optional<std::string>& plugin_options=std::nullopt,const std::atomic<bool>* cancelled=nullptr);
+// Require the provider's embedded position frame to equal the saved image's frame.
+ExpressionMatrixImportResult index_embedded_expression_matrix_for_project(const std::string& provider_id,
+    const std::string& input,const std::string& new_qmx,const std::string& input_project,
+    std::uint64_t image,MatrixPluginImportOptions options={},
+    const std::optional<std::string>& plugin_options=std::nullopt,const std::atomic<bool>* cancelled=nullptr);
 // ABI3 only: one explicitly selected local store, complete native positions and
 // protected new-only QMX. Inventory observations and content hashes are separate.
 ExpressionMatrixImportResult import_expression_matrix_store_plugin(const std::string& provider_id,
