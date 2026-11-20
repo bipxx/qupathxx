@@ -8,6 +8,23 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - ARGOS AVS brightfield project replay
+
+The hash-pinned CC0 Argos-1.avs fixture opens through the staged Windows
+runtime's OpenSlide 4.0.1 DLL, including automatic project creation and
+migration of an authored QuPath manifest naming OpenSlide. Both saved
+projects retained all eight pyramid levels and the source's XY spacing.
+Crops at levels 0 and 1 matched the direct OpenSlide C API exactly after
+ARGB conversion. The first crop landed in an empty sparse tile. It now
+verifies transparent padding separately, and the retained nonempty crops
+verify decoded pixels. Raw export refused before writing an output.
+
+No product rebuild was needed. This qualifies the named brightfield
+display and project route. ARGOS focal stacks and quantitative raw access
+remain outside this evidence.
+[Fixture metadata and terms](https://openslide.cs.cmu.edu/download/openslide-testdata/Argos/) ·
+[Local replay receipt](../build/openslide-argos-coverage/validation.json)
+
 ## Verified locally - automatically open Huron TIFF in native nominal preview
 
 The standalone API selected the quantitative decoder for the pinned Huron

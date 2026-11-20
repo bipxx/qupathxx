@@ -4,6 +4,22 @@
     "tag": "v0.7.0",
     "revision": "04ccfa4fb7d43e9b566393e08e83690b72248d44"
   },
+  "argos_w01": {
+    "filename": "Argos-1.avs",
+    "source": "https://openslide.cs.cmu.edu/download/openslide-testdata/Argos/Argos-1.avs",
+    "bytes": 93458691,
+    "sha256": "3b68b5be6270344ad1823bb6c74c242d60493be90926002f6cdf6e96ca8ff28d",
+    "purpose": "W01 OpenSlide ARGOS brightfield sparse pyramid, display and calibrated project replay",
+    "material": {
+      "id": "openslide-argos-1-cc0",
+      "category": "admitted_open",
+      "kind": "evaluation_data",
+      "license_id": "CC0-1.0",
+      "license_evidence": "https://openslide.cs.cmu.edu/download/openslide-testdata/Argos/index.yaml",
+      "attribution": "OpenSlide test-data contributors",
+      "source_ids": []
+    }
+  },
   "huron_w01": {
     "filename": "Huron-1.tif",
     "source": "https://openslide.cs.cmu.edu/download/openslide-testdata/Huron/Huron-1.tif",
