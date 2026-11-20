@@ -59,9 +59,12 @@ qpx_reader_status_v1 QPX_READER_CALL describe(qpx_reader_info_v1* output,qpx_rea
     return boundary(error,[&]() ->qpx_reader_status_v1 {
         require(output && output->struct_size>=sizeof(*output),"PNG reader info structure is too small");
         output->abi_version=QPX_READER_ABI_V1;output->capabilities=QPX_READER_CAP_RGBA|QPX_READER_CAP_RAW;
+#ifdef QPX_PNG_READ_ICC
+        output->capabilities|=QPX_READER_CAP_ICC_PROFILE;
+#endif
         bool complete=text(output->provider_id,QPX_PNG_PROVIDER);
         complete=text(output->display_name,QPX_PNG_NAME) && complete;
-        complete=text(output->version,"1.0.0") && complete;
+        complete=text(output->version,QPX_PNG_VERSION) && complete;
         complete=text(output->contract,QPX_PNG_CONTRACT) && complete;
         return complete?QPX_READER_OK:failure(error,QPX_READER_BUFFER_TOO_SMALL,"PNG descriptor text buffer is too small");
     });
@@ -183,3 +186,22 @@ extern "C" QPX_READER_EXPORT qpx_reader_status_v1 QPX_READER_CALL qpx_reader_ent
         *output={sizeof(*output),QPX_READER_ABI_V1,describe,open,destroy,metadata,level,channel_name,read_rgba,read_raw};return QPX_READER_OK;
     });
 }
+
+#ifdef QPX_PNG_READ_ICC
+extern "C" QPX_READER_EXPORT qpx_reader_status_v1 QPX_READER_CALL qpx_reader_icc_profile_v1(
+    void* value,std::uint8_t* data,std::uint64_t capacity,std::uint64_t* written,std::uint32_t* layout,
+    qpx_reader_cancel_v1 cancel,qpx_reader_text_v1* error) {
+    return boundary(error,[&]() -> qpx_reader_status_v1 {
+        require(written && layout,"PNG ICC output is missing");
+        *written=0;*layout=0;
+        const auto& source=image(value);
+        checkpoint(cancel);
+        if(!data || capacity<source.icc_bytes)
+            return failure(error,QPX_READER_BUFFER_TOO_SMALL,"PNG ICC output buffer is too small");
+        std::memcpy(data,source.icc,source.icc_bytes);
+        *written=source.icc_bytes;
+        *layout=source.channels==4?QPX_READER_ICC_STRAIGHT_RGBA:QPX_READER_ICC_RGB;
+        return QPX_READER_OK;
+    });
+}
+#endif

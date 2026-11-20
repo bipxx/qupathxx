@@ -302,7 +302,7 @@ named. Raw/display/recipe availability must be recorded separately.
 
 | ID | Format/profile | State and native route | Required profile decision |
 | --- | --- | --- | --- |
-| I01 | PNG | Delivered `org.qupathxx.png` and locally verified [`org.qupathxx.png-icc`](../plugins/png/README.md#embedded-icc-reader) | The static reader preserves its legal depth/color/Adam7 samples, RGBA8 and pHYs. The separate ICC reader preserves exact 8-/16-bit RGB and straight RGBA samples and transforms display pixels to sRGB. Exact profile transport to the PNG writer remains in X02. |
+| I01 | PNG | Delivered `org.qupathxx.png` and locally verified [`org.qupathxx.png-icc`](../plugins/png/README.md#embedded-icc-reader) | The static reader preserves its legal depth/color/Adam7 samples, RGBA8 and pHYs. The separate ICC reader preserves exact 8-/16-bit RGB and straight RGBA samples, transforms display pixels to sRGB and supplies exact profile bytes for X02. |
 | I02 | JPEG/JFIF/EXIF | Delivered `org.qupathxx.jpeg` | Preserve canonical decoded8-bit Gray/RGB, orientation and density contract. CMYK/ICC/arithmetic/other precision remain outside it |
 | I03 | PBM/PGM/PPM/PAM | Delivered `org.qupathxx.pnm` selected P1–P7 profile; legacy P6 route unchanged | Exact UInt8/UInt16 source codes, PBM/PAM polarity, maxval, alpha and explicit BT709/sRGB/linear display; [receipt](benchmarks/pnm-reader-plugin/README.md) |
 | I04 | BMP/DIB | Delivered `org.qupathxx.bmp` selected native profile | BM/40-byte BITMAPINFOHEADER BI_RGB1/4/8/24/32, original indices/RGB, canonical rows and per-axis ppm; X is unused, other headers/compression/alpha profiles refuse |
@@ -432,6 +432,11 @@ those state machines or use Python to consolidate its results.
 | X03 | Matrix/annotation exports | [Saved matrix exports](format-family-plugins.md#saved-matrix-exports) include QMX, dense CSV projections, saved-frame position TSV and sparse Matrix Market ZIP. The optional [H5AD writer](../plugins/h5ad_writer/README.md), [Loom writer](../plugins/loom/writer/README.md) and [TIFF label writer](../plugins/tiff_label_writer/README.md) have verified local Windows packages. GeoJSON, measurements CSV and the optional [OME ROI](../plugins/ome_roi/writer/README.md), [ImageJ ROI ZIP](../plugins/imagej_roi/writer/README.md) and [canvas-bound SVG](../plugins/svg_annotations/writer/README.md) writers cover selected annotation workflows with local Windows packages. | Other ROI/XML and label profiles need their own mapping, loss and publication checks. |
 | X04 | OMERO, DICOMweb, IIIF, HTTP/object stores/S3 | [Native OMERO metadata/previews, explicitly linked NGFF raw blocks and ROI/result files](omero-integration.md) are locally verified in a separate optional service. Saved raw bundles now support offline verification and exact NPY extraction. Raw Blosc bytes reuse an optional existing-ABI provider; native Zarr/geometry authorities retain interpretation. Public raw/point exchange pass; IDR live masks, private/write-back OMERO and other remote providers remain separate selections. These services do not extend the path-only file ABI |
 | X05 | Camera RAW/DNG, AVI/MOV/video, PDF/EPS/full SVG, spreadsheets/R/Seurat serialized objects and remaining Bio-Formats entries | Unreviewed lower-priority intake. Identify native decoder/schema/terms and a representable research output before promotion. Demosaicing, frame timing, vector rasterization or model projection must be explicit; no executable object deserialization or language-runtime fallback is selected |
+
+The optional [PNG ICC crop writer](../plugins/png_writer/README.md#embedded-icc-png-exchange)
+preserves complete RGB or straight RGBA samples and the original embedded
+ICC profile through the native reader and writer ABIs. Local checks cover
+both unsigned depths, calibrated crops, and native reopen and preview.
 
 The optional [plain TIFF scalar writer](../plugins/ome_tiff_writer/README.md#plain-tiff-scalar-exchange)
 adds a locally verified X02 exchange profile. It preserves one selected scalar

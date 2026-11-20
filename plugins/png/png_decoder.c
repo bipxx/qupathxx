@@ -157,8 +157,6 @@ static void check_color(Decode* d, png_infop info) {
         fail(d, QPX_READER_UNSUPPORTED, "PNG non-sRGB chromaticities are not supported");
 }
 #else
-enum { icc_max_bytes = 1024 * 1024 };
-
 static void retain_icc(Decode* d, int color) {
     png_charp name;
     png_bytep profile;
@@ -170,7 +168,7 @@ static void retain_icc(Decode* d, int color) {
     if (png_get_sRGB(d->png, d->info, &intent) ||
         !png_get_iCCP(d->png, d->info, &name, &method, &profile, &bytes))
         fail(d, QPX_READER_UNSUPPORTED, "PNG ICC reader requires one embedded RGB ICC profile");
-    if (bytes > icc_max_bytes)
+    if (bytes > QPX_READER_ICC_MAX_BYTES)
         fail(d, QPX_READER_UNSUPPORTED, "PNG ICC profile exceeds 1 MiB");
     d->image.icc = (unsigned char*)required_allocation(d, bytes);
     memcpy(d->image.icc, profile, bytes);
@@ -336,7 +334,7 @@ qpx_reader_status_v1 qpx_png_decode(FILE* input, uint64_t encoded_bytes,
          * checked sizes/custom allocator reject any raster exceeding budget. */
         png_set_user_limits(d->png, PNG_UINT_31_MAX, PNG_UINT_31_MAX);
 #ifdef QPX_PNG_READ_ICC
-        png_set_chunk_malloc_max(d->png, 2u * icc_max_bytes);
+        png_set_chunk_malloc_max(d->png, 2u * QPX_READER_ICC_MAX_BYTES);
 #else
         png_set_chunk_malloc_max(d->png, (png_alloc_size_t)work_bytes);
 #endif

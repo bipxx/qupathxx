@@ -126,7 +126,8 @@ fail at open. This profile supports ordinary static PNG geometry and the
 same `pHYs` calibration as the static reader.
 [PNG embedded ICC specification](https://www.w3.org/TR/png-3/#11iCCP)
 
-Use the same offline build inputs above with `-DQUPATHXX_PNG_READ_ICC=ON`
+Use a ReaderPluginKit containing `QPX_READER_CAP_ICC_PROFILE` and the same
+offline codec inputs above with `-DQUPATHXX_PNG_READ_ICC=ON`
 and `-DQUPATHXX_SKCMS_ARCHIVE=<absolute archive path>`. Use the pinned
 skcms `96d9171c94b937a1b5f0293de7309ac16311b722` archive from the JPEG XL
 reader inputs. Build `qpx_png_icc_plugin`. The build supplies its own
@@ -134,8 +135,10 @@ reader inputs. Build `qpx_png_icc_plugin`. The build supplies its own
 manifest, and pass its absolute path to `--reader-plugins`. The install includes
 the skcms BSD-3-Clause notice alongside the existing PNG reader notices.
 
-This profile currently covers input and display. Preserving the ICC profile
-through PNG export requires the pending writer handoff.
+Version 1.1 supplies the exact ICC profile through an optional ABI1 callback
+for [PNG crop export](../png_writer/README.md#embedded-icc-png-exchange).
+Saved projects pin the reader module identity. A project linked to the local
+1.0.0 reader uses its original manifest until explicitly rebound.
 
 ## Licenses and scope
 

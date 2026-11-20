@@ -2,7 +2,7 @@
 """Replay exact ICC-tagged PNG inputs and independently check the display transform."""
 
 import argparse
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 from io import BytesIO
 import json
 from pathlib import Path
@@ -15,6 +15,8 @@ from PIL import Image, ImageCms
 
 
 READER = "org.qupathxx.png-icc"
+WRITER = "org.qupathxx.png-icc-writer"
+PHYSICAL = struct.pack(">IIB", 4000000, 2000000, 1)
 
 
 def linear_rgb_profile(srgb):
@@ -40,6 +42,12 @@ def icc_chunk(profile):
     return chunk(b"iCCP", b"Authored RGB\0\0" + zlib.compress(profile))
 
 
+def sized_profile(profile, size):
+    sized = bytearray(profile.ljust(size, b"\0"))
+    struct.pack_into(">I", sized, 0, len(sized))
+    return bytes(sized)
+
+
 def write_png(path, samples, metadata):
     height, width, channels = samples.shape
     header = struct.pack(">IIBBBBB", width, height, 8 * samples.itemsize, {3: 2, 4: 6}[channels], 0, 0, 0)
@@ -48,10 +56,16 @@ def write_png(path, samples, metadata):
                      chunk(b"IDAT", zlib.compress(raster)) + chunk(b"IEND", b""))
 
 
+def read_display(path):
+    return path.read_bytes().split(b"ENDHDR\n", 1)[1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("bin_dir", "manifest", "legacy_manifest", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
+    for name in ("writer-manifest", "legacy-writer-manifest"):
+        parser.add_argument(f"--{name}", type=lambda path: Path(path).resolve())
     args = parser.parse_args()
     args.output.mkdir()
     root = args.output
@@ -68,22 +82,25 @@ def main():
         if refusal:
             assert refusal in result.stderr, (label, result.stderr)
         checks[label] = result.returncode
+        return json.loads(result.stdout) if result.stdout.startswith("{") else {}
 
     srgb = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
     profile = linear_rgb_profile(srgb)
     tagged = icc_chunk(profile)
     rgb8 = np.array([[[3, 18, 33], [45, 62, 81], [101, 123, 145], [192, 223, 248]]], dtype=np.uint8)
-    rgba8 = np.concatenate((rgb8, np.array([[[0], [80], [172], [255]]], dtype=np.uint8)), axis=2)
+    rgba8 = np.concatenate((rgb8, np.array([[[80], [0], [172], [255]]], dtype=np.uint8)), axis=2)
     rgba16 = (rgba8.astype(np.uint16)*257 + np.array([[[3, 69, 11, 0]]], dtype=np.uint16)).astype(np.uint16)
     rgb16 = rgba16[:, :, :3]
-    for label, data in (("rgb8", rgb8), ("rgba8", rgba8), ("rgb16", rgb16), ("rgba16", rgba16)):
+    cases = {"rgb8": rgb8, "rgba8": rgba8, "rgb16": rgb16, "rgba16": rgba16}
+    profiles = {label: sized_profile(profile, 68000) if label == "rgba16" else profile for label in cases}
+    for label, data in cases.items():
         source, raw, display = (root / f"{label}.{suffix}" for suffix in ("png", "npy", "pam"))
-        write_png(source, data, tagged)
+        write_png(source, data, icc_chunk(profiles[label]) + chunk(b"pHYs", PHYSICAL))
         run(f"{label}-raw", *direct, "--raw", source, raw, "--channels", data.shape[2])
         actual_raw = np.load(raw)
         assert actual_raw.dtype == data.dtype and actual_raw.tobytes() == data.tobytes()
         run(f"{label}-display", *direct, source, 0, 0, 0, data.shape[1], data.shape[0], display)
-        pixels = np.frombuffer(display.read_bytes().split(b"ENDHDR\n", 1)[1], dtype=np.uint8).reshape(1, 4, 4)
+        pixels = np.frombuffer(read_display(display), dtype=np.uint8).reshape(1, 4, 4)
         if data.dtype == np.uint8:
             oracle = ImageCms.profileToProfile(Image.fromarray(data[:, :, :3]), BytesIO(profile), srgb, outputMode="RGB")
             expected = np.asarray(oracle)
@@ -104,8 +121,7 @@ def main():
     failed = root / "refused.npy"
     run("legacy-refusal", region, "--reader-plugins", args.legacy_manifest, "--reader", "org.qupathxx.png",
         "--raw", source, failed, "--channels", 4, refusal="ICC color profiles are not supported")
-    oversized = bytearray(profile.ljust(1024 * 1024 + 4, b"\0"))
-    struct.pack_into(">I", oversized, 0, len(oversized))
+    oversized = sized_profile(profile, 1024 * 1024 + 4)
     for label, metadata, refusal in (
         ("no-profile", b"", "requires one embedded RGB ICC profile"),
         ("broken-profile", chunk(b"iCCP", b"Broken\0\0" + bytes(100)), "iCCP"),
@@ -121,8 +137,66 @@ def main():
     assert provider["provider_id"] == READER
     with (args.manifest.parent / provider["module"]["path"]).open("rb") as module:
         assert provider["module"]["sha256"] == file_digest(module, "sha256").hexdigest()
-    print(json.dumps({"checks": checks, "module_sha256": provider["module"]["sha256"],
-                      "pillow": Image.__version__}, indent=2))
+    receipt = {"checks": checks, "module_sha256": provider["module"]["sha256"], "pillow": Image.__version__}
+    if args.writer_manifest:
+        receipt["writer_module_sha256"] = check_export(args, run, direct, project, cases, profiles)
+    print(json.dumps(receipt, indent=2))
+
+
+def check_export(args, run, direct, project, cases, profiles):
+    from check_png_writer import chunks
+
+    region = args.bin_dir / "qupathxx_region.exe"
+    root = args.output
+    write = (region, "--reader-plugins", args.manifest, "--format-plugins", args.writer_manifest)
+    available = run("writer-capability", *write, "--formats")["image_writers"]
+    writer, = available
+    assert writer["provider_id"] == WRITER and writer["export_file"] and writer["export_icc_profile"]
+    crop = ("--x", 1, "--width", 2)
+    saved = ("--raw-project", project, 1)
+    for label, data in cases.items():
+        source, dest = root / f"{label}.png", root / f"crop-{label}.png"
+        route = saved if label == "rgba16" else ("--reader", READER, "--raw", source)
+        report = run(f"{label}-export", *write, *route, dest, *crop, "--channels", data.shape[2], "--writer", WRITER)
+        assert report["output_bytes"] == dest.stat().st_size
+        records = list(chunks(dest))
+        assert records[1][0] == b"iCCP" and sum(kind == b"iCCP" for kind, _ in records) == 1
+        assert (b"pHYs", PHYSICAL) in records and all(kind != b"sRGB" for kind, _ in records)
+        assert zlib.decompress(records[1][1].split(b"\0\0", 1)[1]) == profiles[label]
+        expected = data[:, 1:3, :]
+        scanline = b"\0" + expected.astype(data.dtype.newbyteorder(">")).tobytes()
+        assert zlib.decompress(b"".join(payload for kind, payload in records if kind == b"IDAT")) == scanline
+        with Image.open(dest) as image:
+            assert image.info["icc_profile"] == profiles[label]
+            provenance = json.loads(image.text["QuPathxx raw crop"])
+            assert provenance["icc_profile_sha256"] == sha256(profiles[label]).hexdigest()
+            assert provenance["crop"] == {"x": 1, "y": 0, "width": 2, "height": 1}
+            if label == "rgba16":
+                assert provenance["project"]["project_sha256"] == sha256(project.read_bytes()).hexdigest()
+        out_raw, out_display = root / f"crop-{label}.npy", root / f"crop-{label}.pam"
+        run(f"{label}-reopen", *direct, "--raw", dest, out_raw, "--channels", data.shape[2])
+        assert np.load(out_raw).tobytes() == expected.tobytes()
+        run(f"{label}-preview", *direct, dest, 0, 0, 0, 2, 1, out_display)
+        assert read_display(out_display) == read_display(root / f"{label}.pam")[4:12]
+
+    refused = root / "refused.png"
+    no_profile = ("--reader", "org.qupathxx.png", "--raw", root / "no-profile.png")
+    run("writer-missing-profile", region, "--reader-plugins", args.legacy_manifest,
+        "--format-plugins", args.writer_manifest, *no_profile, refused, "--channels", 3, "--writer", WRITER,
+        refusal="requires an admitted source ICC profile")
+    run("writer-subset", *write, *saved, refused, *crop, "--channels", 3, "--writer", WRITER,
+        refusal="requires every RGB or straight RGBA source channel")
+    run("writer-budget", *write, *saved, refused, *crop, "--channels", 4, "--writer", WRITER,
+        "--writer-max-bytes", 256, refusal="exceeds the output byte limit")
+    if args.legacy_writer_manifest:
+        run("writer-refuses-profile-loss", region, "--reader-plugins", args.manifest,
+            "--format-plugins", args.legacy_writer_manifest, *saved, refused, *crop, "--channels", 4,
+            "--writer", "org.qupathxx.png-rgba-writer", refusal="would discard the source ICC profile")
+    assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
+    entry, = json.loads(args.writer_manifest.read_bytes())["plugins"]
+    module = args.writer_manifest.parent / entry["module"]["path"]
+    assert sha256(module.read_bytes()).hexdigest() == entry["module"]["sha256"]
+    return entry["module"]["sha256"]
 
 
 if __name__ == "__main__":

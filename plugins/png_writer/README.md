@@ -45,3 +45,28 @@ enabled and Python disabled. Build `qupathxx_region` and `qupathxx_format_import
 
 `PACKAGE.json` identifies package-owned files. Preserve existing readers,
 shared DLLs, projects and exports when removing the package.
+
+## Embedded ICC PNG exchange
+
+Use `org.qupathxx.png-icc-writer` with the [ICC reader 1.1 or later](../png/README.md#embedded-icc-reader)
+and a native host that supports image writer ABI9. Select all three RGB or
+all four straight RGBA channels. The crop preserves exact UInt8 or UInt16
+codes, including RGB under zero alpha, and carries the original embedded ICC
+profile in a standard `iCCP` chunk. The profile bytes and calibration can be
+read independently of the QuPathxx provenance. The profile must fit 1 MiB.
+The writer requires a complete valid crop, a new destination and a file no
+larger than 512 MiB. [PNG embedded ICC specification](https://www.w3.org/TR/png-3/#11iCCP)
+
+Build the first-party AGPL-3.0-only module with the same Windows x64 toolset
+as the other PNG writers. It links no codec.
+
+```powershell
+cmake -S plugins/png_writer -B build/png-icc-writer -G "Visual Studio 17 2022" -A x64 -T version=14.44.35207 -DQUPATHXX_PNG_WRITE_ICC=ON
+cmake --build build/png-icc-writer --config Release --target qpx_png_icc_writer
+$reader = (Resolve-Path ./png-icc-reader/reader-plugins.json).Path
+$writer = (Resolve-Path ./build/png-icc-writer/Release/png-icc-writer-plugins.json).Path
+qupathxx_region.exe --reader-plugins $reader --format-plugins $writer --reader org.qupathxx.png-icc --raw source.png crop.png --x 20 --y 30 --width 128 --height 128 --channels 4 --writer org.qupathxx.png-icc-writer
+```
+
+For an image saved with the matching ICC reader, replace `--reader` and the
+`--raw` arguments with `--raw-project study.qpx 1 crop.png`.

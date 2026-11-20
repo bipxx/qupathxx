@@ -10,6 +10,7 @@
 #define QPX_IMAGE_WRITER_ABI_V6 6u
 #define QPX_IMAGE_WRITER_ABI_V7 7u
 #define QPX_IMAGE_WRITER_ABI_V8 8u
+#define QPX_IMAGE_WRITER_ABI_V9 9u
 #define QPX_FORMAT_IMAGE_WRITER 6u
 
 #ifdef __cplusplus
@@ -159,6 +160,22 @@ typedef struct qpx_image_file_pyramid_api_v8 {
     qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_image_file_pyramid_request_v8*,qpx_reader_text_v1*);
 } qpx_image_file_pyramid_api_v8;
 
+typedef struct qpx_image_color_request_v9 {
+    uint32_t struct_size,icc_layout;
+    qpx_image_writer_request_v1 image;
+    /* Original ICC bytes borrowed for this call, at most QPX_READER_ICC_MAX_BYTES.
+     * icc_layout is QPX_READER_ICC_RGB or QPX_READER_ICC_STRAIGHT_RGBA.
+     * The image contains every native channel in its original order. */
+    const uint8_t* icc_profile;
+    uint64_t icc_profile_bytes;
+} qpx_image_color_request_v9;
+
+typedef struct qpx_image_color_api_v9 {
+    uint32_t struct_size,abi_version;
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *describe)(qpx_format_info_v1*,qpx_reader_text_v1*);
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_image_color_request_v9*,qpx_reader_text_v1*);
+} qpx_image_color_api_v9;
+
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_writer_entry_v1(uint32_t requested_abi,qpx_image_writer_api_v1*,qpx_reader_text_v1*);
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
@@ -175,6 +192,8 @@ QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_pyramid_entry_v7(uint32_t requested_abi,qpx_image_pyramid_api_v7*,qpx_reader_text_v1*);
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_file_pyramid_entry_v8(uint32_t requested_abi,qpx_image_file_pyramid_api_v8*,qpx_reader_text_v1*);
+QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_image_color_entry_v9(uint32_t requested_abi,qpx_image_color_api_v9*,qpx_reader_text_v1*);
 
 #ifdef __cplusplus
 }

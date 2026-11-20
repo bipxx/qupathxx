@@ -56,7 +56,7 @@ This is a local verification of the new module.
 [OME crop regression](../build/gui-aggregation/catalogue-closure/plain-tiff-writer/ome-regression.json) ·
 [OME stack regression](../build/gui-aggregation/catalogue-closure/plain-tiff-writer/stack-regression-02.json)
 
-## In progress - exchange ICC-tagged PNG crops
+## Verified locally - round-trip ICC-tagged PNG crops
 
 The frozen static PNG reader rejects even a valid embedded ICC profile. A
 generated RGBA fixture reproduced the refusal. The separate optional
@@ -70,16 +70,27 @@ The installed ICC reader manifest was admitted with its four component notices.
 The baseline CLI required an absolute manifest path. Quoting the skcms archive
 argument fixed the initial CMake configure on PowerShell.
 
-Next, pass the exact bounded ICC bytes through a typed writer capability from
-the same guarded reader snapshot as the raw samples. Admit only complete RGB or
-straight RGBA selections. Verify that independent PNG readers recover the ICC
-bytes, raw samples and calibrated crop. Refuse a PNG export that would silently
-remove the profile and replay the existing PNG writer routes.
+Reader 1.1.0 and writer ABI9 transfer the exact bounded ICC bytes from the same
+guarded handle as the samples. The 33 Windows checks verified ICC bytes,
+pixels, calibration, preview and atomic refusals through direct and saved-project
+routes, including a 68,000-byte profile spanning three DEFLATE blocks. The
+new host also refused legacy PNG export from the frozen 1.0.0 ICC reader.
+The rebuilt grayscale, RGB and RGBA writers passed their 34 checks. The region,
+catalogue and C-header tests passed on the Python-disabled host. The incremental
+host build reused the existing cache and kept the previous test runtime frozen.
+The common manifest generator now explicitly admits the new writer ABI.
 
 [Frozen reader refusal](../build/gui-aggregation/catalogue-closure/png-icc-exchange/baseline-02.log) ·
 [ICC reader replay](../build/gui-aggregation/catalogue-closure/png-icc-exchange/reader-02.json) ·
-[Installed catalogue](../build/gui-aggregation/catalogue-closure/png-icc-exchange/installed-catalog.json) ·
-[Static reader regression](../build/gui-aggregation/catalogue-closure/png-icc-exchange/legacy-regression/validation.json)
+[1.0.0 reader catalogue](../build/gui-aggregation/catalogue-closure/png-icc-exchange/installed-catalog.json) ·
+[Static reader regression](../build/gui-aggregation/catalogue-closure/png-icc-exchange/legacy-regression/validation.json) ·
+[ICC export replay](../build/gui-aggregation/catalogue-closure/png-icc-exchange/export-01.json) ·
+[Frozen profile-loss refusal](../build/gui-aggregation/catalogue-closure/png-icc-exchange/frozen-profile-loss.log) ·
+[Native tests](../build/gui-aggregation/catalogue-closure/png-icc-exchange/ctest.log)
+
+Next, trace the JPEG exchange candidate for an explicitly lossy RGB preview
+crop used by JPEG-only review tools. Check the existing display export and the
+admitted JPEG codec before selecting a new writer contract.
 
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 

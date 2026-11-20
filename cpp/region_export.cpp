@@ -497,7 +497,7 @@ std::uint32_t image_writer_sample_type(SampleType type) {
 void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuffer raw,
     RawRegionExportReport& report,detail::AtomicExportFile* file,detail::AtomicExportDirectory* directory,
     std::size_t max_output_bytes,const std::atomic<bool>* cancelled,const PlaneReader& read_plane,const StackAxes& axes,
-    const PyramidLevels& levels) {
+    const PyramidLevels& levels,const detail::RawIccProfile& icc={}) {
     const auto& meta=*report.metadata;
     const auto& req=report.request;
     const auto pitch_x=report.project && report.project->xy ? report.project->xy->base_pixel_width_um : meta.pixel_width_um;
@@ -513,6 +513,8 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
         if(report.project->axes)provenance["project_axes"]=project_axes_json(*report.project->axes);
     }
     if(levels.size()>1)provenance["source_pyramid_levels"]=levels.size();
+    if(!icc.bytes.empty())provenance["icc_profile_sha256"]=sha256(
+        {reinterpret_cast<const char*>(icc.bytes.data()),icc.bytes.size()});
     const bool stack=detail::image_writer_stack_abi(writer.info.abi);
     if(stack) {
         provenance["source_z_count"]=report.z_count;
@@ -568,6 +570,9 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
                     const qpx_image_timed_stack_request_v5 timed{sizeof(timed),0,stack_request,axes.timepoints_seconds};
                     status=writer.image_timed_stack.encode(&timed,&error);
                 } else status=writer.image_file_stack.encode(&stack_request,&error);
+            } else if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V9) {
+                const qpx_image_color_request_v9 color{sizeof(color),icc.layout,request,icc.bytes.data(),icc.bytes.size()};
+                status=writer.image_color.encode(&color,&error);
             } else status=writer.image_writer.encode(&request,&error);
         }
         catch(...) {throw std::runtime_error("Image writer threw across its C ABI");}
@@ -682,6 +687,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
     const auto writer_bytes=std::size_t(options.writer_max_bytes.value_or(default_writer_bytes));
     StackAxes axes;
     PyramidLevels levels;
+    detail::RawIccProfile icc;
     const PlaneReader read_plane=[&](std::uint32_t index,std::uint32_t time,std::uint32_t z) {
         auto plane=request;
         plane.t+=time;
@@ -698,6 +704,18 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         });
         if(found==providers.end())throw std::invalid_argument("Image writer provider is not admitted: "+options.image_writer);
         writer=*found;
+        const auto& format=writer->info.format_id;
+        const bool color_writer=writer->info.abi==QPX_IMAGE_WRITER_ABI_V9;
+        if(color_writer || format=="png-gray" || format=="png-rgb" || format=="png-rgba") {
+            icc=detail::capture_native_reader_plugin_icc_profile(*server,cancelled);
+            if(color_writer) {
+                if(icc.bytes.empty())throw std::invalid_argument("Selected image writer requires an admitted source ICC profile");
+                if(request.first_channel || request.channels!=icc.layout)
+                    throw std::invalid_argument("ICC export requires every RGB or straight RGBA source channel in order");
+            } else if(!icc.bytes.empty() || report.reader=="org.qupathxx.png-icc") {
+                throw std::invalid_argument("Selected PNG writer would discard the source ICC profile");
+            }
+        }
         if(options.pyramid_levels>1 && !detail::image_writer_pyramid_abi(writer->info.abi))
             throw std::invalid_argument("Selected image writer does not support pyramid export");
         levels=export_pyramid_levels(*metadata,request,options.pyramid_levels,server->reader_id());
@@ -741,7 +759,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
             detail::write_raw_numpy(output,raw);
     };
     if(writer) {
-        encode_image_region(*writer,std::move(raw),report,&file,nullptr,writer_bytes,cancelled,read_plane,axes,levels);
+        encode_image_region(*writer,std::move(raw),report,&file,nullptr,writer_bytes,cancelled,read_plane,axes,levels,icc);
     } else if(options.bundle) {
         Sha256 array_digest;
         const auto array=detail::stored_zip::write_member(file,"raw.npy",cancelled,write_raw,&array_digest);

@@ -116,16 +116,19 @@ set(png_target qpx_png_plugin)
 set(png_id org.qupathxx.png)
 set(png_name PNG)
 set(png_contract png-static-native-samples/1)
+set(png_version 1.0.0)
 if(QUPATHXX_PNG_READ_ICC)
   set(png_target qpx_png_icc_plugin)
   set(png_id org.qupathxx.png-icc)
   set(png_name "PNG (embedded ICC)")
   set(png_contract png-static-rgb-icc/1)
+  set(png_version 1.1.0)
 endif()
 add_library(${png_target} MODULE png_reader.cpp png_decoder.c)
 set_target_properties(${png_target} PROPERTIES PREFIX "")
 target_compile_definitions(${png_target} PRIVATE QPX_READER_PLUGIN_EXPORTS
-  "QPX_PNG_PROVIDER=\"${png_id}\"" "QPX_PNG_NAME=\"${png_name}\"" "QPX_PNG_CONTRACT=\"${png_contract}\"")
+  "QPX_PNG_PROVIDER=\"${png_id}\"" "QPX_PNG_NAME=\"${png_name}\"" "QPX_PNG_CONTRACT=\"${png_contract}\""
+  "QPX_PNG_VERSION=\"${png_version}\"")
 target_compile_options(${png_target} PRIVATE /utf-8 /W4 $<$<COMPILE_LANGUAGE:CXX>:/permissive->)
 target_include_directories(${png_target} PRIVATE
   "${QUPATHXX_READER_PLUGIN_KIT_PREFIX}/include" "${CMAKE_CURRENT_BINARY_DIR}")
@@ -153,7 +156,8 @@ if(QUPATHXX_PNG_READ_ICC)
 endif()
 add_custom_command(TARGET ${png_target} POST_BUILD COMMAND "${CMAKE_COMMAND}"
   "-DMODULE_FILE=$<TARGET_FILE:${png_target}>"
-  "-DPROVIDER=${png_id}" "-DNAME=${png_name}" "-DCONTRACT=${png_contract}"
+  "-DPROVIDER=${png_id}" "-DNAME=${png_name}" "-DCONTRACT=${png_contract}" "-DVERSION=${png_version}"
+  "-DICC=${QUPATHXX_PNG_READ_ICC}"
   "-DPROFILE=windows-x64-msvc${QUPATHXX_READER_PLUGIN_MSVC_VERSION}-release-md"
   "-DOUTPUT=$<TARGET_FILE_DIR:${png_target}>/reader-plugins.json"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/write_manifest.cmake" VERBATIM)

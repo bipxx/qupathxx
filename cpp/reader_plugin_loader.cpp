@@ -187,9 +187,12 @@ std::shared_ptr<const AdmittedReaderPlugin> admit(const Json& descriptor,const f
         (caps.value("source_files",false)?QPX_READER_CAP_SOURCE_FILES:0)|
         (caps.value("source_store",false)?QPX_READER_CAP_SOURCE_STORE:0)|
         (caps.value("label_description",false)?QPX_READER_CAP_LABEL_DESCRIPTION:0)|
-        (caps.value("time_coordinates",false)?QPX_READER_CAP_TIME_COORDINATES:0);
+        (caps.value("time_coordinates",false)?QPX_READER_CAP_TIME_COORDINATES:0)|
+        (caps.value("icc_profile",false)?QPX_READER_CAP_ICC_PROFILE:0);
     if((info.capabilities&QPX_READER_CAP_TIME_COORDINATES) && !(info.capabilities&QPX_READER_CAP_RAW))
         refuse("time coordinates require raw samples");
+    if((info.capabilities&QPX_READER_CAP_ICC_PROFILE) && !(info.capabilities&QPX_READER_CAP_RAW))
+        refuse("ICC profiles require raw samples");
     if((info.capabilities&QPX_READER_CAP_SOURCE_FILES) && (info.capabilities&QPX_READER_CAP_SOURCE_STORE))
         refuse("file-set and directory-store capabilities are mutually exclusive");
     if((info.capabilities&QPX_READER_CAP_LABEL_DESCRIPTION) &&
@@ -230,6 +233,11 @@ std::shared_ptr<const AdmittedReaderPlugin> admit(const Json& descriptor,const f
         result->timepoints=reinterpret_cast<qpx_reader_timepoints_fn_v1>(GetProcAddress(module,"qpx_reader_timepoints_v1"));
         if(!result->timepoints)refuse("missing time-coordinate ABI entry");
         package->callback(result->timepoints);
+    }
+    if(info.capabilities&QPX_READER_CAP_ICC_PROFILE) {
+        result->icc_profile=reinterpret_cast<qpx_reader_icc_profile_fn_v1>(GetProcAddress(module,"qpx_reader_icc_profile_v1"));
+        if(!result->icc_profile)refuse("missing ICC profile ABI entry");
+        package->callback(result->icc_profile);
     }
     if(info.capabilities&QPX_READER_CAP_SOURCE_FILES) {
         const auto files_entry=reinterpret_cast<qpx_reader_files_entry_fn_v1>(GetProcAddress(module,"qpx_reader_files_entry_v1"));

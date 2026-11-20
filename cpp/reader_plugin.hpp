@@ -22,6 +22,7 @@ struct AdmittedReaderPlugin {
     qpx_reader_store_api_v1 store{};
     qpx_reader_label_api_v1 label{};
     qpx_reader_timepoints_fn_v1 timepoints=nullptr;
+    qpx_reader_icc_profile_fn_v1 icc_profile=nullptr;
 };
 struct ReaderPluginCatalog {
     std::vector<std::shared_ptr<const AdmittedReaderPlugin>> readers;
@@ -48,6 +49,11 @@ std::shared_ptr<const DirectoryStoreSnapshot> capture_native_reader_plugin_store
 // Owned capture, made once after successful open/metadata/source validation.
 // The bridge leaves JSON/schema interpretation to shared native label services.
 std::shared_ptr<const std::string> capture_native_reader_plugin_label_description(const ImageServer&);
+struct RawIccProfile {
+    std::uint32_t layout=0;
+    std::vector<std::uint8_t> bytes;
+};
+RawIccProfile capture_native_reader_plugin_icc_profile(const ImageServer&,const std::atomic<bool>*);
 enum class ReaderPluginOpenPolicy {Exact,Review};
 std::shared_ptr<ImageServer> reopen_reader_plugin(const std::string& path,const ReaderPluginLink&,
     ReaderPluginOpenPolicy,const std::atomic<bool>* cancelled=nullptr);

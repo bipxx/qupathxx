@@ -212,8 +212,8 @@ std::size_t ReaderPluginImplementation::payload_bytes() const {
 }
 void ReaderPluginImplementation::validate() const {
     if(!valid_reader_plugin_id(provider_id))invalid("invalid provider ID");for(const auto* value:{&version,&contract,&profile})text(*value,true);
-    if(abi!=QPX_READER_ABI_V1 || !(capabilities&QPX_READER_CAP_RGBA) || (capabilities&~UINT64_C(63)) ||
-        ((capabilities&QPX_READER_CAP_TIME_COORDINATES) && !(capabilities&QPX_READER_CAP_RAW)) ||
+    if(abi!=QPX_READER_ABI_V1 || !(capabilities&QPX_READER_CAP_RGBA) || (capabilities&~UINT64_C(127)) ||
+        ((capabilities&(QPX_READER_CAP_TIME_COORDINATES|QPX_READER_CAP_ICC_PROFILE)) && !(capabilities&QPX_READER_CAP_RAW)) ||
         ((capabilities&QPX_READER_CAP_SOURCE_STORE) && (capabilities&QPX_READER_CAP_SOURCE_FILES)) ||
         ((capabilities&QPX_READER_CAP_LABEL_DESCRIPTION) &&
             (capabilities&(QPX_READER_CAP_RAW|QPX_READER_CAP_SOURCE_STORE))!=(QPX_READER_CAP_RAW|QPX_READER_CAP_SOURCE_STORE)) || !digest(module_sha256))

@@ -364,8 +364,9 @@ public:
         if(!plugin_ || plugin_->api.struct_size<sizeof(qpx_reader_api_v1) || plugin_->api.abi_version!=QPX_READER_ABI_V1 ||
             !plugin_->api.open || !plugin_->api.destroy || !plugin_->api.metadata || !plugin_->api.level ||
             !plugin_->api.read_rgba || !(plugin_->info.capabilities&QPX_READER_CAP_RGBA) ||
-            (plugin_->info.capabilities&~(QPX_READER_CAP_RGBA|QPX_READER_CAP_RAW|QPX_READER_CAP_SOURCE_FILES|QPX_READER_CAP_SOURCE_STORE|QPX_READER_CAP_LABEL_DESCRIPTION|QPX_READER_CAP_TIME_COORDINATES)) ||
+            (plugin_->info.capabilities&~(QPX_READER_CAP_RGBA|QPX_READER_CAP_RAW|QPX_READER_CAP_SOURCE_FILES|QPX_READER_CAP_SOURCE_STORE|QPX_READER_CAP_LABEL_DESCRIPTION|QPX_READER_CAP_TIME_COORDINATES|QPX_READER_CAP_ICC_PROFILE)) ||
             (bool(plugin_->timepoints)!=bool(plugin_->info.capabilities&QPX_READER_CAP_TIME_COORDINATES)) ||
+            (bool(plugin_->icc_profile)!=bool(plugin_->info.capabilities&QPX_READER_CAP_ICC_PROFILE)) ||
             ((plugin_->info.capabilities&QPX_READER_CAP_RAW) && (!plugin_->api.read_raw || !plugin_->api.channel_name)) ||
             ((plugin_->info.capabilities&QPX_READER_CAP_SOURCE_FILES) && (plugin_->files.struct_size!=sizeof(plugin_->files) || plugin_->files.abi_version!=1 || !plugin_->files.count || !plugin_->files.path)) ||
             ((plugin_->info.capabilities&QPX_READER_CAP_SOURCE_STORE) && ((plugin_->info.capabilities&QPX_READER_CAP_SOURCE_FILES) || plugin_->store.struct_size!=sizeof(plugin_->store) || plugin_->store.abi_version!=1 || !plugin_->store.primary_metadata)) ||
@@ -418,6 +419,23 @@ public:
     std::shared_ptr<const ReaderPluginLink> link() const {return link_;}
     std::shared_ptr<const DirectoryStoreSnapshot> store() const {std::lock_guard<std::mutex> lock(mutex_);return directory_;}
     std::shared_ptr<const std::string> label_description() const {std::lock_guard<std::mutex> lock(mutex_);return label_description_;}
+    RawIccProfile icc_profile(const std::atomic<bool>* cancelled) const {
+        if(!plugin_->icc_profile)return {};
+        std::lock_guard<std::mutex> lock(mutex_);available(cancelled);
+        RawIccProfile profile;
+        profile.bytes.resize(QPX_READER_ICC_MAX_BYTES);
+        std::uint64_t written=0;
+        observed_call(cancelled,[&]{invoke("ICC profile",[&](auto* error){
+            return plugin_->icc_profile(handle_,profile.bytes.data(),profile.bytes.size(),&written,
+                &profile.layout,cancellation(cancelled),error);
+        });});
+        if(!written && !profile.layout)return {};
+        if(written<132 || written>profile.bytes.size() ||
+           (profile.layout!=QPX_READER_ICC_RGB && profile.layout!=QPX_READER_ICC_STRAIGHT_RGBA) ||
+           !raw_ || raw_->channels!=profile.layout)malformed("ICC profile");
+        profile.bytes.resize(std::size_t(written));
+        return profile;
+    }
     std::shared_ptr<const RawImageMetadata> raw_metadata(const std::atomic<bool>* cancelled=nullptr) const override {
         std::lock_guard<std::mutex> lock(mutex_);available(cancelled);return raw_;
     }
@@ -467,5 +485,9 @@ std::shared_ptr<const DirectoryStoreSnapshot> capture_native_reader_plugin_store
 std::shared_ptr<const std::string> capture_native_reader_plugin_label_description(const ImageServer& server) {
     const auto* plugin=dynamic_cast<const PluginImageServer*>(&server);
     return plugin?plugin->label_description():nullptr;
+}
+RawIccProfile capture_native_reader_plugin_icc_profile(const ImageServer& server,const std::atomic<bool>* cancelled) {
+    const auto* plugin=dynamic_cast<const PluginImageServer*>(&server);
+    return plugin?plugin->icc_profile(cancelled):RawIccProfile{};
 }
 }

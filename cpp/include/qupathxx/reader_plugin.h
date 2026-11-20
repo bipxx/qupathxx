@@ -33,6 +33,10 @@ typedef uint32_t qpx_reader_status_v1;
 #define QPX_READER_CAP_SOURCE_STORE UINT64_C(8)
 #define QPX_READER_CAP_LABEL_DESCRIPTION UINT64_C(16)
 #define QPX_READER_CAP_TIME_COORDINATES UINT64_C(32)
+#define QPX_READER_CAP_ICC_PROFILE UINT64_C(64)
+#define QPX_READER_ICC_MAX_BYTES (1024u * 1024u)
+#define QPX_READER_ICC_RGB 3u
+#define QPX_READER_ICC_STRAIGHT_RGBA 4u
 #define QPX_READER_UINT8 1u
 #define QPX_READER_UINT16 2u
 #define QPX_READER_INT8 3u
@@ -134,6 +138,12 @@ typedef struct qpx_reader_api_v1 {
  * or written=0 when no complete explicit time axis is present. */
 typedef qpx_reader_status_v1 (QPX_READER_CALL *qpx_reader_timepoints_fn_v1)(
     void*,double*,uint64_t capacity,uint64_t* written,qpx_reader_cancel_v1,qpx_reader_text_v1* error);
+/* ICC_PROFILE providers export qpx_reader_icc_profile_v1. Copy the original
+ * RGB ICC bytes for the complete native sample layout, or set written and
+ * layout to zero when absent. Do not retain caller storage. */
+typedef qpx_reader_status_v1 (QPX_READER_CALL *qpx_reader_icc_profile_fn_v1)(
+    void*,uint8_t*,uint64_t capacity,uint64_t* written,uint32_t* layout,
+    qpx_reader_cancel_v1,qpx_reader_text_v1* error);
 /* Host initializes out->struct_size. Entry copies its complete v1 table into
  * that host allocation and rejects unknown ABI/short structures. Every entry
  * catches exceptions. No calls after host destruction; modules never unload. */
