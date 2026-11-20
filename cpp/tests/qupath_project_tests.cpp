@@ -57,6 +57,36 @@ int main() {
                   message.find("missing data-file version")!=std::string::npos);
         }
 
+        if(has_tiff()) {
+            namespace fs=std::filesystem;
+            const auto original=fixture.parent_path().parent_path().parent_path();
+            const auto exchange=root/"malformed-exchange";
+            fs::copy(original,exchange,fs::copy_options::recursive);
+            const auto index=exchange/"qupathxx-exchange/index.json";
+            std::string manifest;
+            {
+                std::ifstream f(index,std::ios::binary);
+                check(bool(f));
+                manifest.assign(std::istreambuf_iterator<char>(f),{});
+            }
+            const std::string field="\"pixel_width_um\": 0.7,";
+            const auto position=manifest.find(field);
+            check(position!=std::string::npos);
+            manifest.erase(position,field.size());
+            {std::ofstream f(index,std::ios::binary);f<<manifest;check(bool(f));}
+            const auto sources=original.parent_path()/"sources";
+            try {
+                preview_qupath_project((exchange/"project.qpproj").u8string(),
+                    {{"1",(sources/fs::u8path(u8"slide \u03b1.ome.tif")).u8string()},
+                     {"2",(sources/"gray.ome.tif").u8string()}});
+                throw std::runtime_error("missing exchange calibration permitted preview");
+            } catch(const std::invalid_argument& error) {
+                const std::string message=error.what();
+                check(message.find("QuPath image entry 2 (Gray specimen)")!=std::string::npos &&
+                      message.find("pixel_width_um")!=std::string::npos);
+            }
+        }
+
         const auto moved=root/"moved";
         const auto original=moved/"old"/"slide.ppm";
         const auto relocated=moved/"slide.ppm";

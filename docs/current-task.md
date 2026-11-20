@@ -8,6 +8,20 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - identify malformed QuPath assisted exchange entries
+
+Copies of the pinned two-image exchange reproduced entryless calibration
+errors for both exchange schemas. The native importer now reports the entry
+alongside each diagnostic. Preview and import refused both damaged exchanges
+without writing a destination, including with loss acceptance enabled. Both
+intact controls imported and reopened. One cached build and the native
+migration suite passed without retries. [Schema 1 result](../build/migration-exchange-06y8q6uh/v1-import.log) ·
+[Schema 2 result](../build/migration-exchange-06y8q6uh/v2-import.log)
+
+Keep these diagnostic fixes for the next selected build. The published
+candidate and its evidence remain frozen. Select further migration work
+against a concrete project and recoverable failure.
+
 ## Verified locally - identify the failed QuPath migration entry
 
 Truncating the second image's saved data in a copy of the pinned two-image

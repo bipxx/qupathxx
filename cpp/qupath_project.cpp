@@ -174,8 +174,9 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
         bundle_files=index.at("files");if(!bundle_files.is_object() || bundle_files.size()!=2 || !bundle_files.contains("classifiers/classes.json") || !bundle_files.contains("data/metadata.json")) throw std::invalid_argument("invalid exchange metadata bindings");
         if(!index.at("images").is_array() || index.at("images").size()>1024) throw std::invalid_argument("invalid exchange image list");
         for(const auto& item:index.at("images")) {
-            if(exchange_v2) {
-                if(!item.is_object() || !item.contains("entry_id") || !item.contains("representation") || !item.at("representation").is_string() || !item.contains("qpdata_sha256") || !item.at("qpdata_sha256").is_string())throw std::invalid_argument("invalid version2 exchange entry");
+            const auto id=text(item.at("entry_id"));
+            if(exchange_v2) try {
+                if(!item.contains("representation") || !item.at("representation").is_string() || !item.contains("qpdata_sha256") || !item.at("qpdata_sha256").is_string())throw std::invalid_argument("invalid version2 exchange entry");
                 const auto mode=text(item.at("representation")),digest=text(item.at("qpdata_sha256"));
                 if(digest.size()!=64 || digest.find_first_not_of("0123456789abcdef")!=std::string::npos)throw std::invalid_argument("invalid version2 saved-data hash");
                 if(mode!="native-saved-data" && mode!="geojson")throw std::invalid_argument("unsupported exchange representation");
@@ -190,8 +191,10 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
                     for(const auto& issue:item.at("issues"))if(!issue.is_string())throw std::invalid_argument("invalid version2 GeoJSON issue");
                     for(const auto key:{"pixel_width_um","pixel_height_um"})if(!item.at(key).is_null() && !item.at(key).is_number())throw std::invalid_argument("invalid version2 calibration field");
                 }
+            } catch(const std::invalid_argument& error) {
+                throw std::invalid_argument("QuPath exchange entry "+id+": "+error.what());
             }
-            const auto id=text(item.at("entry_id"));if(!entries.emplace(id,item).second) throw std::invalid_argument("duplicate exchange entry ID");
+            if(!entries.emplace(id,item).second) throw std::invalid_argument("duplicate exchange entry ID: "+id);
         }
     }
     auto bound_read=[&](const std::string& relative,std::size_t limit)->std::optional<Json> {
@@ -405,6 +408,8 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
                 if(x && y)doc->set_calibration(*x,*y);else if(!x && !y)doc->clear_calibration();else state->issue("partial_calibration",info.name+": partial calibration cannot replace native reader calibration");
                 for(const auto& warning:item.at("issues")) state->issue("image_settings_dropped",info.name+": "+text(warning));
             }
+        } catch(const Json::exception& error) {
+            throw std::invalid_argument("QuPath image entry "+info.source_id+" ("+info.name+"): invalid QuPath project metadata: "+error.what());
         } catch(const std::invalid_argument& error) {
             throw std::invalid_argument("QuPath image entry "+info.source_id+" ("+info.name+"): "+error.what());
         }
