@@ -40,6 +40,19 @@ namespace {
 constexpr std::size_t host_workspace=4u*1024*1024;
 constexpr std::size_t max_work=1024ull*1024*1024;
 constexpr auto ome_roi_provider="org.qupathxx.ome-roi";
+constexpr auto polygon_source_provider="org.qupathxx.spatialdata-shapes";
+constexpr auto polygon_region="qpx.annotation-plugin.spatialdata_region";
+bool valid_spatialdata_region(std::string_view region){
+    return !region.empty() && region.size()<=256 && region.back()!='.' && region.back()!=' ' &&
+           region.find_first_of("/\\:<>\"|?*")==std::string_view::npos;
+}
+std::string spatialdata_shape_region(const std::string& source){
+    const auto path=std::filesystem::u8path(source);
+    if(path.filename()!="shapes.parquet" || path.parent_path().parent_path().filename()!="shapes")return {};
+    auto region=path.parent_path().filename().u8string();
+    if(!valid_spatialdata_region(region))throw std::invalid_argument("SpatialData region is not a single local shape element name");
+    return detail::spatial_identifier(region);
+}
 void text(Sha256& hash,const std::string& value){hash.integer(value.size());hash.update(value.data(),value.size());}
 void charge(std::size_t& n,std::size_t extra,std::size_t limit){workflow_capture_charge(n,extra,limit);}
 std::size_t product(std::uint64_t a,std::size_t b){if(a>std::numeric_limits<std::size_t>::max()/b)throw WorkflowCaptureLimit("Format import allocation overflows address space");return std::size_t(a)*b;}
@@ -557,7 +570,6 @@ ExpressionMatrixImportResult index_expression_matrix_store_for_project(const std
 
 #ifdef QUPATHXX_HAS_PROJECT
 namespace {
-constexpr auto polygon_source_provider="org.qupathxx.spatialdata-shapes";
 std::string_view polygon_fact(const Annotation& object,const char* key){
     if(!object.properties)return {};
     const auto& metadata=object.properties->metadata();
@@ -573,9 +585,16 @@ constexpr auto descriptor_digest="qpx.annotation-plugin.source.spatialdata.metad
 constexpr auto object_digest="qpx.annotation-plugin.row_sha256";
 constexpr auto instance_key="qpx.annotation-plugin.source_id";
 constexpr auto polygon_frame="qpx.annotation-plugin.frame_sha256";
+std::string polygon_object_identity(std::string_view row,std::string_view region){
+    if(region.empty())return std::string(row);
+    Sha256 hash;text(hash,"qpx.spatialdata-named-polygon/1");text(hash,std::string(row));text(hash,std::string(region));
+    return hash.finish();
+}
 
 class SpatialDataRegions {
     using Key=std::tuple<std::string_view,std::string_view,std::string_view>;
+    struct Polygon {std::uint64_t object_id;std::string_view source,region;};
+    struct SourceUse {std::string_view first_region;bool multiple=false,legacy=false;};
     struct Source {
         detail::WorkflowInput shape,descriptor;
         detail::ReaderFileGuard shape_guard,descriptor_guard;
@@ -593,9 +612,9 @@ class SpatialDataRegions {
         }
     };
     std::filesystem::path root_;
-    std::multimap<Key,std::pair<std::uint64_t,std::string_view>> polygons_;
+    std::multimap<Key,Polygon> polygons_;
     std::map<std::string,std::unique_ptr<Source>> sources_;
-    std::set<std::pair<std::string,std::string>> source_ids_;
+    std::map<std::pair<std::string_view,std::string_view>,SourceUse> source_uses_;
     std::set<std::uint64_t> used_;
     std::size_t work_=0,limit_;
     std::uint64_t max_file_bytes_;
@@ -611,7 +630,7 @@ public:
             const auto instance=polygon_fact(object,instance_key);
             if(row.empty() || shape.empty() || descriptor.empty() || instance.empty())continue;
             charge(work_,256,limit_);
-            polygons_.emplace(Key{shape,descriptor,instance},std::pair{id,row});
+            polygons_.emplace(Key{shape,descriptor,instance},Polygon{id,row,polygon_fact(object,polygon_region)});
         }
     }
     void capture(PolygonMatrixTarget& target,detail::MatrixPluginSession& session,
@@ -624,25 +643,41 @@ public:
             for(auto& row:session.observation_links(first,QPX_MATRIX_LINK_PAGE_V1,cancelled)){
                 workflow_checkpoint(cancelled);
                 const auto& region=row.region;
-                if(region.empty() || region=="." || region.back()=='.' || region.back()==' ' ||
-                   region.find_first_of("/\\:<>\"|?*")!=std::string::npos)
+                if(!valid_spatialdata_region(region))
                     throw std::invalid_argument("SpatialData region is not a single local shape element name");
                 auto found=sources_.find(region);
                 if(found==sources_.end()){
                     charge(work_,128u*1024,limit_);
                     auto source=std::make_unique<Source>(root_/"shapes"/std::filesystem::u8path(region),max_file_bytes_,cancelled);
-                    if(!source_ids_.emplace(source->shape.sha256(),source->descriptor.sha256()).second)
-                        throw std::invalid_argument("SpatialData regions have ambiguous identical shape provenance");
                     found=sources_.emplace(region,std::move(source)).first;
                 }
                 const auto& source=*found->second;
                 const auto matches=polygons_.equal_range({source.shape.sha256(),source.descriptor.sha256(),row.instance});
-                if(matches.first==matches.second)throw std::invalid_argument("SpatialData instance has no saved polygon in region: "+region+" / "+row.instance);
-                if(std::next(matches.first)!=matches.second)throw std::invalid_argument("SpatialData instance matches multiple saved polygons");
-                const auto& object=matches.first->second;
-                if(!used_.insert(object.first).second)throw std::invalid_argument("Duplicate SpatialData region and instance link");
-                target.rows.push_back({object.first,{},std::move(row.region),std::move(row.instance),
-                    source.shape.sha256(),source.descriptor.sha256(),std::string(object.second)});
+                const Polygon* named=nullptr;
+                const Polygon* legacy=nullptr;
+                bool multiple_legacy=false,other_region=false;
+                for(auto at=matches.first;at!=matches.second;++at){
+                    workflow_checkpoint(cancelled);
+                    const auto& candidate=at->second;
+                    if(candidate.region==region){
+                        if(named)throw std::invalid_argument("SpatialData instance matches multiple saved polygons");
+                        named=&candidate;
+                    }else if(candidate.region.empty()){
+                        multiple_legacy|=legacy!=nullptr;
+                        legacy=&candidate;
+                    }else other_region=true;
+                }
+                if(multiple_legacy || (named && legacy))throw std::invalid_argument("SpatialData instance matches multiple saved polygons without region provenance");
+                const auto* object=named?named:other_region?nullptr:legacy;
+                if(!object)throw std::invalid_argument("SpatialData instance has no saved polygon in region: "+region+" / "+row.instance);
+                auto& use=source_uses_[{source.shape.sha256(),source.descriptor.sha256()}];
+                if(use.first_region.empty())use.first_region=found->first;
+                use.multiple|=use.first_region!=region;
+                use.legacy|=object->region.empty();
+                if(use.multiple && use.legacy)throw std::invalid_argument("SpatialData regions have ambiguous legacy shape provenance");
+                if(!used_.insert(object->object_id).second)throw std::invalid_argument("Duplicate SpatialData region and instance link");
+                target.rows.push_back({object->object_id,{},std::move(row.region),std::move(row.instance),
+                    source.shape.sha256(),source.descriptor.sha256(),polygon_object_identity(object->source,object->region)});
             }
         }
         target.work_bytes=work_;
@@ -744,10 +779,12 @@ std::vector<PolygonExpressionLink> spatialdata_expression_links(const Project& p
         if(links.number(0)!=first+result.size() || result.size()>=length)throw WorkflowInputChanged("Stored polygon link axis differs");
         auto row=detail::matrix::polygon_expression_link(links);
         const auto object=doc->objects().find(row.object_id);
+        const auto region=object==doc->objects().end()?std::string_view{}:polygon_fact(object->second,polygon_region);
         if(object==doc->objects().end() || !spatialdata_polygon(object->second) ||
            polygon_fact(object->second,instance_key)!=row.instance || polygon_fact(object->second,shape_digest)!=row.shape_sha256 ||
            polygon_fact(object->second,descriptor_digest)!=row.descriptor_sha256 || polygon_fact(object->second,polygon_frame)!=frame ||
-           polygon_fact(object->second,object_digest)!=row.object_source_sha256)
+           polygon_object_identity(polygon_fact(object->second,object_digest),region)!=row.object_source_sha256 ||
+           (!region.empty() && region!=row.region))
             throw WorkflowInputChanged("Linked saved polygon is missing or its imported identity changed");
         result.push_back(std::move(row));
     }
@@ -852,6 +889,13 @@ struct FormatImportKernel {
         // charged using the native ObjectProperties authority below.
         charge(retained,receipt_payload(data->receipt),options.work_bytes);
         Sha256 recipe;text(recipe,abi==QPX_ANNOTATION_ABI_V6?"qpx.annotation-plugin-recipe/6":abi==5?"qpx.annotation-plugin-recipe/5":abi==4?"qpx.annotation-plugin-recipe/4":source_facts?"qpx.annotation-plugin-recipe/3":geometry?"qpx.annotation-plugin-recipe/2":"qpx.annotation-plugin-recipe/1");text(recipe,format_plugin_receipt_identity(data->receipt));text(recipe,data->frame.sha256());text(recipe,data->registry);recipe.integer(count);recipe.integer(options.class_map.size());for(const auto& [label,key]:options.class_map){text(recipe,label);text(recipe,key);}
+        if(provider==polygon_source_provider){
+            const auto region=spatialdata_shape_region(data->input->path());
+            if(!region.empty()){
+                common.emplace(polygon_region,region);
+                text(recipe,"qpx.spatialdata-shape-region/1");text(recipe,region);
+            }
+        }
         if(abi==QPX_ANNOTATION_ABI_V6){
             recipe.integer(source_metadata.canvas_width);recipe.integer(source_metadata.canvas_height);
             common.emplace("qpx.annotation-plugin.canvas_width",std::to_string(source_metadata.canvas_width));

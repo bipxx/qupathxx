@@ -15,8 +15,10 @@ and all 22 selected fluorescence and spatial-omics contracts are complete.
 
 **Latest delivery.** SpatialData table 0.2 expression rows attach to saved
 polygons by exact `(region, instance)` identity. The owned matrix preserves
-observation order and exact values, and its links reopen offline.
-[SpatialData table replay](current-task.md#verified-locally---attach-spatialdata-expression-rows-to-saved-polygons)
+observation order and exact values, and its links reopen offline. Explicit
+region provenance distinguishes named elements with identical shape files.
+[SpatialData table replay](current-task.md#verified-locally---attach-spatialdata-expression-rows-to-saved-polygons) ·
+[Named region replay](current-task.md#verified-locally---link-byte-identical-spatialdata-regions-by-name)
 
 SpatialData Shapes reader 1.2.0 registers polygon regions
 from guarded raster descriptors and checks the saved image dimensions.

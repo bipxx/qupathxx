@@ -4,7 +4,7 @@
 import argparse
 from contextlib import closing
 import csv
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import shutil
@@ -136,6 +136,21 @@ def main():
         db.commit()
     run("deleted-polygon-provenance", "project-matrix-polygon-links", changed, 1, association, 0, 2, plugins=False,
         refusal="Linked saved polygon is missing or its imported identity changed")
+    if shape_digests["inner"] == shape_digests["outer"]:
+        renamed = root / "renamed-polygon-region.qpx"
+        shutil.copyfile(saved, renamed)
+        with closing(sqlite3.connect(renamed)) as db:
+            object_id = str(expected[0]["object"])
+            payload, = db.execute("SELECT payload FROM object_properties WHERE image_id='1' AND object_id=?",
+                                  (object_id,)).fetchone()
+            key = b"qpx.annotation-plugin.spatialdata_region" + (5).to_bytes(8, "little")
+            assert payload.count(key + b"outer") == 1
+            edited = payload[:-64].replace(key + b"outer", key + b"other")
+            db.execute("UPDATE object_properties SET payload=? WHERE image_id='1' AND object_id=?",
+                       (edited + sha256(edited).hexdigest().encode("ascii"), object_id))
+            db.commit()
+        run("renamed-polygon-region", "project-matrix-polygon-links", renamed, 1, association, 0, 2, plugins=False,
+            refusal="Linked saved polygon is missing or its imported identity changed")
     with closing(sqlite3.connect(project.as_uri() + "?mode=ro", uri=True)) as before, closing(
             sqlite3.connect(saved.as_uri() + "?mode=ro", uri=True)) as after:
         for table in ("objects", "object_properties"):

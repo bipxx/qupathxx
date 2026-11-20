@@ -250,6 +250,31 @@ for other catalogue workflows and release qualification.
 [Native observation links](../build/geo-shapes-producer/observation-links-replay-01/producer.log) ·
 [Attachment and offline replay](../build/geo-shapes-producer/attachment-replay-final/offline-page-0.log)
 
+## Verified locally - link byte-identical SpatialData regions by name
+
+SpatialData 0.8.0 produced identical `shapes.parquet` and `zarr.json` files
+in two separately named region directories. The existing native host refused
+their valid table because both regions used the same instance ID. The native
+shape importer now records the region from the guarded source path. Linking
+uses that name alongside the digests and exact instance ID. The polygon link
+identity validates the name again on reopen. Older imports still work when
+the saved provenance identifies one eligible polygon and the selected regions
+do not reuse that legacy digest pair.
+
+All 17 linked-table checks passed for byte-identical regions. A table could
+not substitute the other region when the intended one was absent. Both
+regions reopened offline with separate object IDs. Changing a saved region
+name invalidated the link even after the edited object's checksum was updated.
+The old ambiguous project still refused. The 16 distinct-region legacy checks
+and 32 SpatialData/GeoParquet checks passed on the cached Python-disabled
+Windows host. The first test edits needed the saved property checksum and the
+ordinary GeoParquet manifest to reach the intended code paths. The CLI
+SHA-256 is `acb4f618d97ff3bf3a7c3ecd2be86dadd90f60005b9b5ae1e271bf1656249676`.
+The optional modules were reused unchanged.
+
+[Frozen refusal](../build/geo-shapes-producer/identical-shapes-baseline-02/baseline-refusal.log) ·
+[Named-region replay](../build/geo-shapes-producer/named-identical-replay-02/offline-page-0.log)
+
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 
 Stack writer 1.3.0 copies an aligned level-zero crop across selected stored

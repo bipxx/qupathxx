@@ -25,6 +25,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("cli", "manifest", "output"):
         parser.add_argument(name, type=lambda value: Path(value).resolve())
+    parser.add_argument("--identical-shapes", action="store_true")
+    parser.add_argument("--verify-region-provenance", action="store_true")
     args = parser.parse_args()
     root = args.output
     root.mkdir()
@@ -43,6 +45,8 @@ def main():
         "outer": [(shared_id, box(1, 2, 9, 10)), (adjacent_id, box(12, 2, 20, 10))],
         "inner": [(shared_id, box(23, 2, 27, 7))],
     }
+    if args.identical_shapes:
+        shapes["inner"] = shapes["outer"]
     spatial_shapes = {
         name: ShapesModel.parse(
             gpd.GeoDataFrame(geometry=[geom for _, geom in rows],
@@ -61,6 +65,9 @@ def main():
                              region_key="region", instance_key="instance")
     store = root / "linked.zarr"
     SpatialData(shapes=spatial_shapes, tables={"expr": table}).write(store)
+    if args.identical_shapes:
+        for member in ("shapes.parquet", "zarr.json"):
+            assert (store / "shapes/inner" / member).read_bytes() == (store / "shapes/outer" / member).read_bytes()
 
     reopened = read_zarr(store)
     actual = reopened.tables["expr"]
@@ -98,13 +105,16 @@ def main():
         for item in imported["objects"]:
             objects[(name, int(item["source_id"]))] = item["object_id"]
         project = saved
-    assert len(set(objects.values())) == 3
+    assert len(set(objects.values())) == sum(map(len, shapes.values()))
     with closing(sqlite3.connect(project.as_uri() + "?mode=ro", uri=True)) as db:
         saved_properties = dict(db.execute("SELECT object_id, payload FROM object_properties WHERE image_id = '1'"))
     for (region, instance), object_id in objects.items():
         properties = saved_properties[str(object_id)]
         assert str(instance).encode("ascii") in properties
         assert source_digests[region].encode("ascii") in properties
+        if args.verify_region_provenance:
+            encoded = region.encode("utf8")
+            assert b"qpx.annotation-plugin.spatialdata_region" + len(encoded).to_bytes(8, "little") + encoded in properties
 
     expected = [{"observation": obs_id, "region": region, "instance": str(instance),
                  "object": objects[(region, instance)], "counts": list(map(int, row))}
