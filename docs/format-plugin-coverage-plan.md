@@ -460,6 +460,10 @@ Both OME-TIFF stack providers support [explicit timestamps](../plugins/ome_tiff_
 in version 1.1.0. The native path preserves the complete time axis when each
 channel and Z plane at a time index agrees.
 
+Version 1.2.0 copies [stored pyramid levels into SubIFDs](../plugins/ome_tiff_writer/STACK.md#copy-stored-pyramid-levels)
+from aligned TIFF or NGFF 0.5 source crops. It validates each output level's
+native TIFF scale before publication.
+
 The optional [straight-alpha PNG writer](../plugins/png_writer/RGBA.md) adds
 UInt8 and UInt16 RGBA crops from the native PNG reader to X02. It preserves
 all four sample codes and the existing pitch and crop provenance. Further

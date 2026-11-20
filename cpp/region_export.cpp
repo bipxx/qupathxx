@@ -558,8 +558,13 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
                 } else status=writer.image_directory.encode(&store,&error);
             } else if(stack) {
                 const qpx_image_file_stack_request_v4 stack_request{sizeof(stack_request),0,report.z_count,report.time_count,
-                    axes.pitch_z,axes.time_interval,request,ImageWriterOutput::stack_samples};
-                if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V5) {
+                    axes.pitch_z,axes.time_interval,request,writer.info.abi==QPX_IMAGE_WRITER_ABI_V8?nullptr:ImageWriterOutput::stack_samples};
+                if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V8) {
+                    const qpx_image_timed_stack_request_v5 timed{sizeof(timed),0,stack_request,axes.timepoints_seconds};
+                    const qpx_image_file_pyramid_request_v8 pyramid{sizeof(pyramid),std::uint32_t(levels.size()),timed,
+                        levels.data(),ImageWriterOutput::pyramid_samples};
+                    status=writer.image_file_pyramid.encode(&pyramid,&error);
+                } else if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V5) {
                     const qpx_image_timed_stack_request_v5 timed{sizeof(timed),0,stack_request,axes.timepoints_seconds};
                     status=writer.image_timed_stack.encode(&timed,&error);
                 } else status=writer.image_file_stack.encode(&stack_request,&error);
@@ -693,7 +698,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         });
         if(found==providers.end())throw std::invalid_argument("Image writer provider is not admitted: "+options.image_writer);
         writer=*found;
-        if(options.pyramid_levels>1 && writer->info.abi!=QPX_IMAGE_WRITER_ABI_V7)
+        if(options.pyramid_levels>1 && !detail::image_writer_pyramid_abi(writer->info.abi))
             throw std::invalid_argument("Selected image writer does not support pyramid export");
         levels=export_pyramid_levels(*metadata,request,options.pyramid_levels,server->reader_id());
         const bool stack=detail::image_writer_stack_abi(writer->info.abi);

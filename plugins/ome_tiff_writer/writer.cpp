@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <qupathxx/image_writer_plugin.h>
 #include "../format-common/reader_input.hpp"
+#include "../../cpp/tiff_pyramid_geometry.hpp"
 #include <array>
 #include <charconv>
 #include <limits>
@@ -154,8 +155,12 @@ void little(std::vector<char>& bytes, std::uint64_t value, unsigned count) {
         bytes.push_back(static_cast<char>(static_cast<unsigned char>(value >> (8*i))));
 }
 
-std::vector<char> header(const Request& request,PixelType type,std::uint64_t plane_bytes,std::uint64_t stride,
-                         const PlaneGrid& grid,std::uint32_t ifds) {
+struct StoredLevel {
+    std::uint64_t width,height,strip_bytes,stride,raster_offset;
+};
+
+std::vector<char> header(const Request& request,PixelType type,const std::vector<StoredLevel>& levels,
+                         std::uint64_t raster_bytes,const PlaneGrid& grid,std::uint32_t ifds) {
     const auto xml = ome_xml(request,type,grid,ifds);
     constexpr unsigned common_tags=11, tag_bytes=4+2*offset_bytes;
     constexpr unsigned header_bytes=bigtiff?16:8;
@@ -163,10 +168,18 @@ std::vector<char> header(const Request& request,PixelType type,std::uint64_t pla
         const auto length=entry_count_bytes+tags*tag_bytes+offset_bytes;
         return bigtiff?align_value(length):length;
     };
-    const auto xml_offset = header_bytes + ifd_size(common_tags+1) + (ifds-1)*ifd_size(common_tags);
+    const auto reduced_count=levels.size()-1;
+    const auto primary_tags=common_tags+(reduced_count?1u:0u);
+    const auto primary_end=header_bytes+ifd_size(primary_tags+1)+(ifds-1)*ifd_size(primary_tags);
+    const auto reduced_ifd_bytes=ifd_size(common_tags+1);
+    const auto sub_offset=[&](std::size_t level,std::uint32_t plane) {
+        return primary_end+((level-1)*ifds+plane)*reduced_ifd_bytes;
+    };
+    const auto table_offset=sub_offset(levels.size(),0);
+    const auto xml_offset=table_offset+(reduced_count>1?ifds*reduced_count*offset_bytes:0);
     const auto xml_bytes = xml.size()+1;
     const auto prefix_bytes = align_value(xml_offset+xml_bytes);
-    const auto total = prefix_bytes + stride*ifds;
+    const auto total = prefix_bytes + raster_bytes;
     require(total <= request.max_output_bytes, "OME-TIFF exceeds its output byte limit");
     std::vector<char> bytes{'I','I'};
     bytes.reserve(prefix_bytes);
@@ -176,25 +189,38 @@ std::vector<char> header(const Request& request,PixelType type,std::uint64_t pla
     const auto tag = [&](std::uint16_t id, std::uint16_t kind, std::uint64_t count, std::uint64_t value) {
         little(bytes,id,2); little(bytes,kind,2); little(bytes,count,offset_bytes); little(bytes,value,offset_bytes);
     };
-    for (std::uint32_t c = 0; c<ifds; ++c) {
-        if((c&255)==0)poll(request.cancel);
-        little(bytes, common_tags + (c==0 ? 1u : 0u), entry_count_bytes);
-        tag(256,4,1,std::uint32_t(request.width));
-        tag(257,4,1,std::uint32_t(request.height));
-        tag(258,3,1,8u*type.bytes);
-        tag(259,3,1,1); // Uncompressed.
-        tag(262,3,1,1); // Min-is-black single-channel plane.
-        if (c==0) tag(270,2,xml_bytes,xml_offset);
-        tag(273,bigtiff?16:4,1,prefix_bytes+c*stride);
-        tag(274,3,1,1); // Top-left.
-        tag(277,3,1,1);
-        tag(278,4,1,std::uint32_t(request.height));
-        tag(279,bigtiff?16:4,1,plane_bytes);
-        tag(339,3,1,type.format);
-        const auto end = bytes.size()+offset_bytes;
-        const auto next = bigtiff?align_value(end):end;
-        little(bytes,c+1 < ifds ? next : 0,offset_bytes);
-        bytes.resize(next,0);
+    for(std::size_t level=0;level<levels.size();++level) {
+        const auto& raster=levels[level];
+        for(std::uint32_t c=0;c<ifds;++c) {
+            if((c&255)==0)poll(request.cancel);
+            const bool description=level==0 && c==0;
+            little(bytes,level?common_tags+1:primary_tags+description,entry_count_bytes);
+            if(level)tag(254,4,1,1); // Reduced image.
+            tag(256,4,1,raster.width);
+            tag(257,4,1,raster.height);
+            tag(258,3,1,8u*type.bytes);
+            tag(259,3,1,1); // Uncompressed.
+            tag(262,3,1,1); // Min-is-black single-channel plane.
+            if(description)tag(270,2,xml_bytes,xml_offset);
+            tag(273,bigtiff?16:4,1,prefix_bytes+raster.raster_offset+c*raster.stride);
+            tag(274,3,1,1); // Top-left.
+            tag(277,3,1,1);
+            tag(278,4,1,raster.height);
+            tag(279,bigtiff?16:4,1,raster.strip_bytes);
+            if(!level && reduced_count)tag(330,bigtiff?18:13,reduced_count,
+                reduced_count==1?sub_offset(1,c):table_offset+c*reduced_count*offset_bytes);
+            tag(339,3,1,type.format);
+            const auto end=bytes.size()+offset_bytes;
+            const auto next=bigtiff?align_value(end):end;
+            little(bytes,!level && c+1<ifds?next:0,offset_bytes);
+            bytes.resize(next,0);
+        }
+    }
+    if(reduced_count>1) {
+        for(std::uint32_t c=0;c<ifds;++c) {
+            if((c&255)==0)poll(request.cancel);
+            for(std::size_t level=1;level<levels.size();++level)little(bytes,sub_offset(level,c),offset_bytes);
+        }
     }
     bytes.insert(bytes.end(),xml.begin(),xml.end());
     bytes.resize(prefix_bytes,0);
@@ -202,7 +228,8 @@ std::vector<char> header(const Request& request,PixelType type,std::uint64_t pla
 }
 
 template<class Read>
-void encode_image(const Request* request,const PlaneGrid& grid,Read read) {
+void encode_image(const Request* request,const PlaneGrid& grid,Read read,
+                  const qpx_image_pyramid_level_v7* levels=nullptr,std::uint32_t level_count=1) {
     require(request && request->struct_size==sizeof(*request) && !request->reserved &&
             request->sink && request->channel_names &&
             request->channels && request->channels<=64 && request->width &&
@@ -215,12 +242,29 @@ void encode_image(const Request* request,const PlaneGrid& grid,Read read) {
             "OME-TIFF stack axes or IFD count exceed the selected profile");
     const auto ifds=grid.z*grid.time*request->channels;
     const auto type = pixel_type(request->sample_type);
-    const auto sample_count = request->width*request->height;
-    require(sample_count <= request->max_output_bytes/type.bytes/ifds,
-            "OME-TIFF sample data exceeds the output limit");
-    const auto plane_bytes=sample_count*type.bytes;
-    const auto stride=bigtiff?align_value(plane_bytes):plane_bytes;
-    const auto prefix = header(*request,type,plane_bytes,stride,grid,ifds);
+    const qpx_image_pyramid_level_v7 single{request->width,request->height,1,0};
+    if(!levels)levels=&single;
+    require(level_count && level_count<=32 && std::uint64_t(ifds)*level_count<=131072,
+            "OME-TIFF directory count exceeds the native reader limit");
+    require(levels[0].downsample==1 && levels[0].width==request->width && levels[0].height==request->height,
+            "OME-TIFF pyramid base differs from crop");
+    std::vector<StoredLevel> layouts;
+    std::uint64_t raster_bytes=0;
+    for(std::uint32_t i=0;i<level_count;++i) {
+        const auto& level=levels[i];
+        require(!level.reserved && level.width && level.width<=UINT32_MAX && level.height && level.height<=UINT32_MAX,
+                "Invalid OME-TIFF pyramid level");
+        if(i)require(qpx::detail::tiff_pyramid_scale(request->width,request->height,level.width,level.height,
+            levels[i-1].downsample)==level.downsample,"OME-TIFF pyramid crop would change the source scale");
+        const auto available=(request->max_output_bytes-raster_bytes)/ifds;
+        require(level.width*level.height<=available/type.bytes,"OME-TIFF sample data exceeds the output limit");
+        const auto strip_bytes=level.width*level.height*type.bytes;
+        const auto stride=bigtiff?align_value(strip_bytes):strip_bytes;
+        require(stride<=available,"OME-TIFF sample data exceeds the output limit");
+        layouts.push_back({level.width,level.height,strip_bytes,stride,raster_bytes});
+        raster_bytes+=stride*ifds;
+    }
+    const auto prefix = header(*request,type,layouts,raster_bytes,grid,ifds);
     const auto emit = [&](const char* data,std::size_t count) {
         poll(request->cancel);
         const auto status=request->sink(request->context,data,count);
@@ -233,35 +277,42 @@ void encode_image(const Request* request,const PlaneGrid& grid,Read read) {
     }
     std::array<char,page_samples*8> page{};
     constexpr std::array<char,7> padding{};
-    for(std::uint32_t time=0;time<grid.time;++time)
+    for(std::uint32_t level=0;level<layouts.size();++level) {
+      const auto& raster=layouts[level];
+      const auto sample_count=raster.width*raster.height;
+      for(std::uint32_t time=0;time<grid.time;++time)
         for(std::uint32_t z=0;z<grid.z;++z)
             for(std::uint32_t channel=0;channel<request->channels;++channel) {
                 for(std::uint64_t first=0;first<sample_count;) {
                     poll(request->cancel);
                     const auto n=std::min<std::uint64_t>(page_samples,sample_count-first);
-                    const auto status=read(time,z,channel,first,n,page.data());
+                    const auto status=read(level,time,z,channel,first,n,page.data());
                     if(status!=QPX_READER_OK)fail("OME-TIFF sample source refused",status);
                     emit(page.data(),std::size_t(n)*type.bytes);
                     first+=n;
                 }
-                if(stride!=plane_bytes)emit(padding.data(),std::size_t(stride-plane_bytes));
+                if(raster.stride!=raster.strip_bytes)emit(padding.data(),std::size_t(raster.stride-raster.strip_bytes));
             }
+    }
 }
 
-#if QPX_TIFF_WRITER_ABI == 5
-using WriterApi=qpx_image_timed_stack_api_v5;
-#define QPX_TIFF_ENTRY qpx_image_timed_stack_entry_v5
-qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_timed_stack_request_v5* request,qpx_reader_text_v1* error) {
+#if QPX_TIFF_WRITER_ABI == 8
+using WriterApi=qpx_image_file_pyramid_api_v8;
+#define QPX_TIFF_ENTRY qpx_image_file_pyramid_entry_v8
+qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_file_pyramid_request_v8* pyramid,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
-        require(request && request->struct_size==sizeof(*request) && !request->reserved,
+        require(pyramid && pyramid->struct_size==sizeof(*pyramid) && pyramid->levels && pyramid->samples,
+                "Invalid OME-TIFF pyramid request");
+        const auto* request=&pyramid->file;
+        require(request->struct_size==sizeof(*request) && !request->reserved,
                 "Invalid OME-TIFF timed stack request");
         const auto& stack=request->stack;
-        require(stack.struct_size==sizeof(stack) && !stack.reserved && stack.samples && !stack.image.samples &&
+        require(stack.struct_size==sizeof(stack) && !stack.reserved && !stack.samples && !stack.image.samples &&
                 (!request->timepoints_seconds || stack.time_interval==0),"Invalid OME-TIFF file stack request");
         const PlaneGrid grid{stack.z_count,stack.time_count,stack.pitch_z,stack.time_interval,request->timepoints_seconds};
-        encode_image(&stack.image,grid,[&](auto t,auto z,auto c,auto first,auto count,char* bytes){
-            return stack.samples(stack.image.context,t,z,c,first,count,bytes);
-        });
+        encode_image(&stack.image,grid,[&](auto level,auto t,auto z,auto c,auto first,auto count,char* bytes){
+            return pyramid->samples(stack.image.context,level,t,z,c,first,count,bytes);
+        },pyramid->levels,pyramid->level_count);
         return QPX_READER_OK;
     });
 }
@@ -271,7 +322,7 @@ using WriterApi=qpx_image_writer_api_v1;
 qpx_reader_status_v1 QPX_FORMAT_CALL encode(const Request* request,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
         require(request && request->samples,"Invalid OME-TIFF sample source");
-        encode_image(request,PlaneGrid{},[&](auto,auto,auto c,auto first,auto count,char* bytes){
+        encode_image(request,PlaneGrid{},[&](auto,auto,auto,auto c,auto first,auto count,char* bytes){
             return request->samples(request->context,c,first,count,bytes);
         });
         return QPX_READER_OK;

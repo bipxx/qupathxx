@@ -49,6 +49,26 @@ Native callers set `RawRegionExportOptions::writer_max_bytes` for the same
 budget. For classic TIFF, select the classic provider and its 512 MiB format
 limit.
 
+## Copy stored pyramid levels
+
+Classic and BigTIFF stack writers 1.2.0 use ABI8 to copy a prefix of stored
+source levels. The same aligned crop contract applies to native TIFF and
+NGFF 0.5 sources. Select the number of levels with `--pyramid-levels`, including
+level zero. The writer preserves each level's raw samples. Full-resolution
+planes stay in the primary TIFF chain and in OME `TiffData`. Reduced planes
+are referenced by their parent plane's `SubIFDs` tag.
+[OME-TIFF sub-resolution layout](https://docs.openmicroscopy.org/ome-model/6.2.3/ome-tiff/specification.html#sub-resolutions)
+
+```powershell
+./bin/qupathxx_region.exe --format-plugins $writer --raw-project study.qpx 1 crop.ome.tif --pyramid-levels 3 --x 64 --y 128 --width 512 --height 512 --writer org.qupathxx.ome-tiff-stack-writer
+```
+
+Use the manifest for the selected writer. The levels must fit the per-plane
+raw memory bound and the aggregate output byte and directory limits. The
+output dimensions must recover the original integer scale under the native
+TIFF lattice rules. For that reason, some NGFF edge shapes can be copied
+with the OME-Zarr writer only.
+
 ## Corresponding source
 
 The encoder and ABI are AGPL-3.0-only. The writer links no TIFF codec.

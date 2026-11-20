@@ -11,6 +11,30 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - copy stored levels into OME-TIFF SubIFDs
+
+Classic and BigTIFF writers 1.2.0 reuse the aligned crop and native sample
+stream. OME TiffData references full-resolution planes. Reduced directories
+use tag 330 and retain the source scale validated by the shared TIFF lattice.
+
+The 30 classic and 37 BigTIFF Windows replay checks passed. Independent
+reopen verified directory links, OME-XML, calibration and exact samples across
+three levels. The saved-project route reopened the reduced levels. All three
+levels matched in an NGFF-to-OME-TIFF export. Both the native export CTest and
+raw-image suite passed. The wide replay reused the compact layout checks and
+wrote 5,374,478,152 bytes. Its first reduced strip began at 4,299,687,752, and
+the native project read the final reduced plane. Verification removed the
+wide output after retaining its exact SHA-256 and compressed input. The host
+was built without Python for this local Windows check.
+
+[Classic replay](../build/gui-aggregation/catalogue-closure/ome-tiff-pyramid-writer/classic.json) ·
+[Wide BigTIFF replay](../build/gui-aggregation/catalogue-closure/ome-tiff-pyramid-writer/wide.json) ·
+[NGFF export report](../build/gui-aggregation/catalogue-closure/ome-tiff-pyramid-writer/from-ngff.json) ·
+[Native raw-image suite](../build/gui-aggregation/catalogue-closure/ome-tiff-pyramid-writer/raw-image.log)
+
+Next, trace the plain TIFF exchange profile for tools that need exact raw
+sample codes and pixel pitch without OME metadata.
+
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 
 Stack writer 1.3.0 copies an aligned level-zero crop across selected stored
@@ -29,9 +53,6 @@ The writer was relinked after removing a local variable shadowing warning.
 [Pyramid replay](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/replay-02.json) ·
 [TIFF regression](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/tiff-regression.json) ·
 [Archive and directory replay](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/encoders.json)
-
-Next, trace corresponding OME-TIFF SubIFD export and its directory mapping
-against the same lossless source fixture.
 
 ## Verified locally - preserve irregular OME-Zarr time coordinates
 

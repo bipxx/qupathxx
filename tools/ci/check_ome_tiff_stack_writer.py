@@ -26,6 +26,8 @@ def main():
     parser.add_argument("--large", action="store_true", help="Verify a real output past the 32-bit offset boundary")
     parser.add_argument("--legacy-manifest", type=lambda path: Path(path).resolve(),
                         help="Exercise explicit timing and compare the retained ABI4 module")
+    parser.add_argument("--pyramid-source", type=lambda path: Path(path).resolve(),
+                        help="Reuse the independently authored three-level OME-TIFF fixture")
     for name in ("bin_dir", "manifest", "schema", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
     args = parser.parse_args()
@@ -50,10 +52,10 @@ def main():
 
     catalogue = run("catalogue", host, *manifest, "catalog")
     provider, = catalogue["providers"]
-    assert not catalogue["diagnostics"] and provider["provider_id"] == writer and provider["abi"] in (4, 5)
+    assert not catalogue["diagnostics"] and provider["provider_id"] == writer and provider["abi"] in (4, 5, 8)
     if args.legacy_manifest:
         row, = run("timing-capability", region, *manifest, "--formats")["image_writers"]
-        assert provider["abi"] == 5 and row["export_file"] and row["export_stack"] and row["export_explicit_time"]
+        assert provider["abi"] in (5, 8) and row["export_file"] and row["export_stack"] and row["export_explicit_time"]
     source = root / "source.ome.tif"
     names = ["Unused", "DNA & μ", "Antibody β"]
     shape = (4, 4, 3, 108, 132)
@@ -195,6 +197,60 @@ def main():
         run("timed-legacy", region, "--format-plugins", args.legacy_manifest, "--raw-project", tagged, 1, refused,
             *selected, "--writer", legacy["provider_id"], expected="requires regular saved timestamps")
         assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
+    if args.pyramid_source:
+        assert provider["abi"] == 8
+        row, = run("pyramid-capability", region, *manifest, "--formats")["image_writers"]
+        assert row["export_file"] and row["export_pyramid"]
+        with tifffile.TiffFile(args.pyramid_source) as doc:
+            levels = [level.asarray() for level in doc.series[0].levels]
+        assert [level.shape for level in levels] == [(2, 2, 2, h, w) for h, w in ((33, 41), (17, 21), (9, 11))]
+        pyramid_project = root / "source-pyramid.qpx"
+        run("pyramid-project", host, "project-create", args.pyramid_source, pyramid_project, "--reader", "tiff")
+        select = ("--time-count", 2, "--z-count", 2, "--channels", 2, "--writer", writer)
+        crop = ("--x", 4, "--y", 8, "--width", 24, "--height", 16)
+        pyramid = root / "pyramid.ome.tif"
+        source_route = (region, *manifest, "--raw-project", pyramid_project, 1)
+        report = run("pyramid-crop", *source_route, pyramid, *select, *crop, "--pyramid-levels", 3)
+        assert report["pyramid_levels"] == 3 and report["output_bytes"] == pyramid.stat().st_size
+        expected = [level[:, :, :, 8//factor:24//factor, 4//factor:28//factor]
+                    for level, factor in zip(levels, (1, 2, 4))]
+        with tifffile.TiffFile(pyramid) as doc:
+            assert doc.is_bigtiff == args.bigtiff and len(doc.pages) == 8 and len(doc.series[0].levels) == 3
+            pixels = etree.fromstring(doc.ome_metadata.encode("utf8"))
+            schema.assertValid(pixels)
+            pixels = pixels.find(f"{OME}Image/{OME}Pixels")
+            assert pixels.find(f"{OME}TiffData").attrib == {"IFD": "0", "PlaneCount": "8"}
+            assert [float(pixels.get(name)) for name in ("PhysicalSizeX", "PhysicalSizeY", "PhysicalSizeZ", "TimeIncrement")] == [.25, .5, 3., 2.]
+            primary = {page.offset for page in doc.pages}
+            offsets = set()
+            for index, page in enumerate(doc.pages):
+                if isinstance(page, tifffile.TiffFrame):
+                    page = page.aspage()
+                assert page.tags[330].dtype == (18 if args.bigtiff else 13)
+                assert len(page.subifds) == 2 and len(page.pages) == 2
+                for child, level in zip(page.pages, expected[1:]):
+                    assert child.offset not in primary and child.offset not in offsets
+                    assert child.subfiletype == 1 and child.subifds is None
+                    if args.bigtiff:
+                        assert child.offset % 8 == 0 and child.dataoffsets[0] % 8 == 0
+                    offsets.add(child.offset)
+                    np.testing.assert_array_equal(child.asarray(), level.reshape(-1, *level.shape[-2:])[index])
+            for level, data in zip(doc.series[0].levels, expected):
+                np.testing.assert_array_equal(level.asarray(), data)
+        reopen = root / "pyramid-reopen.qpx"
+        run("pyramid-link", host, "project-create", pyramid, reopen, "--reader", "tiff")
+        plane = root / "pyramid-native.npy"
+        run("pyramid-native", region, "--raw-project", reopen, 1, plane, "--level", 2,
+            "--time", 1, "--z", 1, "--channels", 2)
+        np.testing.assert_array_equal(np.load(plane), np.moveaxis(expected[2][1, 1], 0, -1))
+        edge = root / "pyramid-edge.ome.tif"
+        run("pyramid-edge", *source_route, edge, *select, "--pyramid-levels", 2)
+        with tifffile.TiffFile(edge) as doc:
+            assert len(doc.pages[0].subifds) == 1
+            np.testing.assert_array_equal(doc.series[0].levels[1].asarray(), levels[1])
+        run("pyramid-budget", *source_route, refused, *select, *crop, "--pyramid-levels", 3,
+            "--writer-max-bytes", report["output_bytes"] - 1, expected="exceeds its output byte limit")
+        assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
     entry, = json.loads(args.manifest.read_bytes())["plugins"]
     assert sha(args.manifest.parent / entry["module"]["path"]) == entry["module"]["sha256"]
     large = {}
@@ -204,12 +260,20 @@ def main():
         count, height, width = 1025, 2048, 1024
         row = np.arange(width, dtype="<u2")
         planes = (np.tile(row + i, (height, 1)) for i in range(count))
-        tifffile.imwrite(source, planes, shape=(count, height, width), dtype="<u2", ome=True,
-                         compression="deflate", photometric="minisblack", metadata={"axes": "ZYX"})
-        command = (region, *manifest, "--raw", source, output, "--z-count", count, "--writer", writer)
+        wide_pyramid = args.pyramid_source is not None
+        with tifffile.TiffWriter(source, ome=True) as doc:
+            doc.write(planes, shape=(count, height, width), dtype="<u2", subifds=1 if wide_pyramid else None,
+                      compression="deflate", photometric="minisblack", metadata={"axes": "ZYX"})
+            if wide_pyramid:
+                reduced_row = row[:width//2] + 4096
+                reduced = (np.tile(reduced_row + i, (height//2, 1)) for i in range(count))
+                doc.write(reduced, shape=(count, height//2, width//2), dtype="<u2", subfiletype=1,
+                          compression="deflate", photometric="minisblack")
+        command = (region, *manifest, "--raw", source, output, "--z-count", count, "--writer", writer,
+                   "--pyramid-levels", 2 if wide_pyramid else 1)
         run("wide-default-refused", *command, expected="exceeds the output limit")
         assert not output.exists()
-        report = run("wide-write", *command, "--writer-max-bytes", 5 * 2**30, timeout=240)
+        report = run("wide-write", *command, "--writer-max-bytes", (6 if wide_pyramid else 5) * 2**30, timeout=240)
         assert report["output_bytes"] == output.stat().st_size > 2**32
         with tifffile.TiffFile(output) as doc:
             assert doc.is_bigtiff and doc.series[0].shape == (count, height, width)
@@ -217,14 +281,22 @@ def main():
                 np.testing.assert_array_equal(page.asarray(), np.broadcast_to(row + i, (height, width)))
             final_offset = doc.pages[-1].dataoffsets[0]
             assert final_offset > 2**32
+            if wide_pyramid:
+                child = doc.pages[0].pages[0]
+                reduced_offset = child.dataoffsets[0]
+                assert reduced_offset > 2**32 and child.subfiletype == 1
+                np.testing.assert_array_equal(child.asarray(), np.broadcast_to(reduced_row, (height//2, width//2)))
         reopened = root / "wide-reopened.qpx"
         run("wide-link", host, "project-create", output, reopened, "--reader", "tiff", timeout=240)
         last_plane = root / "wide-last.npy"
         run("wide-native-last", region, "--raw-project", reopened, 1, last_plane, "--z", count - 1,
-            "--width", 8, "--height", 3, timeout=240)
-        np.testing.assert_array_equal(np.load(last_plane), np.broadcast_to(row[:8] + count - 1, (3, 8))[..., None])
+            "--width", 8, "--height", 3, "--level", 1 if wide_pyramid else 0, timeout=240)
+        expected_row = reduced_row if wide_pyramid else row
+        np.testing.assert_array_equal(np.load(last_plane), np.broadcast_to(expected_row[:8] + count - 1, (3, 8))[..., None])
         large = {"bytes": output.stat().st_size, "planes": count, "last_strip_offset": final_offset,
                  "sha256": sha(output)}
+        if wide_pyramid:
+            large["first_subifd_strip_offset"] = reduced_offset
         # Keep the compact input and exact evidence. The multi-GiB validation output is reproducible.
         output.unlink()
     print(json.dumps({"passed": True, "checks": checks, "large": large, "region_sha256": sha(region),

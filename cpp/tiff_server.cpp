@@ -7,6 +7,7 @@
 #include "filesystem_access.hpp"
 #include "sha256.hpp"
 #include "tiff_metadata_export.hpp"
+#include "tiff_pyramid_geometry.hpp"
 #include "qupathxx/workflow.hpp"
 #include <algorithm>
 #include <array>
@@ -105,20 +106,6 @@ struct Ifd {
     }
 };
 
-std::uint64_t pyramid_scale(const Ifd& base,const Ifd& reduced,std::uint64_t previous) {
-    const auto width=std::uint64_t(base.width),height=std::uint64_t(base.height);
-    const auto lower=std::max({std::uint64_t(2),previous+1,
-        (width+reduced.width-1)/reduced.width,(height+reduced.height-1)/reduced.height});
-    const auto upper_bound=[](std::uint64_t full,std::uint32_t level) {
-        return level==1?std::numeric_limits<std::uint64_t>::max():(full-1)/(level-1);
-    };
-    const auto upper=std::min(upper_bound(width,reduced.width),upper_bound(height,reduced.height));
-    // Preserve the historical scale wherever it satisfies both ceil-rounded grids.
-    const auto historical=std::uint64_t(std::round(double(width)/reduced.width));
-    if(historical>=lower && historical<=upper) return historical;
-    if(lower==upper) return lower;
-    throw std::invalid_argument("TIFF subresolutions require increasing integer isotropic scales");
-}
 
 struct RasterAxes {
     bool transpose,reverse_x,reverse_y;
@@ -646,7 +633,8 @@ class TiffData final {
         }
         const auto& reference=roots_[mapping_.front().ifd];raw_->sample_type=reference.type();
         for(std::size_t level=0;level<reference.levels.size();++level) {const auto& d=reference.levels[level];
-            const double scale=level?double(pyramid_scale(reference,d,std::uint64_t(raw_->levels.back().downsample))):1.;
+            const double scale=level?double(detail::tiff_pyramid_scale(reference.width,reference.height,d.width,d.height,
+                std::uint64_t(raw_->levels.back().downsample))):1.;
             raw_->levels.push_back({d.width,d.height,scale});
         }
         for(auto index:selected) {const auto& root=roots_[index];if(root.width!=raw_->width || root.height!=raw_->height || root.type()!=raw_->sample_type || root.levels.size()!=raw_->levels.size()) throw std::invalid_argument("OME plane geometry/type/pyramid differs");
