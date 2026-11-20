@@ -8,7 +8,38 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
-## In progress - export saved sparse matrices as AnnData H5AD
+## Verified locally - stage the native AnnData H5AD writer and host
+
+The Windows x64 ZIP contains 149 admitted files, including the matched CLI
+and writer, offline writer build inputs, native host source delta and
+notices. Its SHA-256 is
+`6e7dbcd8e9058ce34248e94516253d54cd202d574a57bb9a236558cc9252f297`.
+The relocated package and the SDK-free offline writer rebuild each passed all
+23 saved-project checks. Both writers produced byte-identical H5AD files from
+the same saved projects for the counts, continuous and unframed cases.
+Selective removal deleted 146 package-owned files and preserved all 24
+protected files, including shared DLLs, projects and H5AD exports.
+
+The first stage exposed an incomplete historical lineage for a generated SDK
+header. The offline recipe now regenerates it from the admitted template and
+checks its exact hash. The first isolated link exposed HDF5's Shlwapi
+dependency, previously supplied by the SDK. The standalone recipe now
+declares it directly. Both changes reused the qualified host and module.
+The native source archive and packaged delta reproduce the host's exact
+compiled input list and configure offline with Python disabled. The
+qualified native host binary was reused. Select the next eligible workflow
+from the catalogue.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/h5ad-writer/handoff-final/qupathxx-h5ad-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/h5ad-writer/handoff-final/relocated-replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/h5ad-writer/handoff-final/rebuilt-replay.json) ·
+[Same-project comparison](../build/gui-aggregation/catalogue-closure/h5ad-writer/handoff-final/same-project.json) ·
+[Offline host configuration](../build/gui-aggregation/catalogue-closure/h5ad-writer/handoff-final/offline-host.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/h5ad-writer/handoff-final/removal/receipt.json)
+
+<a id="in-progress---export-saved-sparse-matrices-as-anndata-h5ad"></a>
+
+## Verified locally - export saved sparse matrices as AnnData H5AD
 
 The optional native encoder now writes AnnData CSR from paged typed sources.
 AnnData 0.12.7, h5py and the frozen native H5AD reader reopened the synthetic
@@ -28,9 +59,7 @@ Python disabled. The updated module also passed both native probes.
 
 The first two project checks used a channel selector unsupported by the PPM
 fixture and the wrong matrix-info report key. Both corrections reused the
-host and writer. Next, stage the matching Windows host and writer with exact
-corresponding source and notices, then test offline rebuild, install and
-selective removal. The original standalone receipt remains historical.
+host and writer. The matching Windows package has its own receipt above.
 [Standalone encoder receipt](../build/gui-aggregation/catalogue-closure/h5ad-writer/receipt.json) ·
 [Independent updated encoder check](../build/gui-aggregation/catalogue-closure/h5ad-writer/independent-admitted.json) ·
 [Relocated saved-project checks](../build/gui-aggregation/catalogue-closure/h5ad-writer/project-check-05.json)
