@@ -170,6 +170,27 @@ carry `sample`, `replicate` and `group` metadata and use `kind: pseudobulk` when
 the same raw/disjoint/full-universe requirements hold. Empty pseudobulk columns
 remain explicit; downstream methods must handle their insufficient information.
 
+## Saved SpatialData polygon cohorts
+
+`polygon_cohorts` can select observations by their linked numeric project
+object IDs. Use `project-matrix-polygon-links` to find those IDs. Select the
+owned matrix association created by `spatialdata-table-attach`.
+
+```json
+{
+  "schema": "qpx.expression-aggregation-spec/1",
+  "kind": "regional-summary",
+  "overlap": "reject",
+  "polygon_cohorts": [{"id": "region-a", "polygons": [2, 7, 12]}]
+}
+```
+
+Choose one selection mode per specification. Polygon selection follows verified
+saved links in the current image frame and can run with the original SpatialData
+store offline. The service refuses missing links, changed polygon provenance and
+duplicate IDs within a cohort. The existing overlap and pseudobulk rules still
+apply. Reopening an aggregation uses the captured source-axis membership.
+
 ## Native service and persistence
 
 `expression_aggregation.hpp` exposes `expression_observation_cohort`,

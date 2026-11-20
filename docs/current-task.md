@@ -11,6 +11,24 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - aggregate expression by saved SpatialData polygon IDs
+
+The `polygon_cohorts` selector resolves numeric object IDs through the owned
+QMX and uses the same source and polygon provenance checks as link browsing.
+The native reducer and record format preserve exact source-axis membership.
+
+All 26 linked-project CLI checks and the native aggregation CTest passed on
+the Python-disabled Windows build. Project creation, replay, sums and member
+export passed with the original store offline. The exact outer gene sum was
+`9007199254740995`. Missing, stale, repeated and overlapping IDs refused
+without publishing projects. The first membership oracle assumed cohort
+ordering. Comparing the existing source-axis order fixed the check without
+changing the product. The cached builds reused the existing plugins.
+Local batch SHA-256 `c7f7c488b9fc9ecb7191adb1bb7d965aad08bd2e655e2ebb6f8320ee46e8f620`.
+
+[Offline sums](../build/geo-shapes-producer/polygon-cohort-verified/polygon-summary.csv) ·
+[Saved recipe replay](../build/geo-shapes-producer/polygon-cohort-verified/polygon-verify.log)
+
 ## Verified locally - register polygons against a SpatialData label raster
 
 Shapes provider 1.4.0 and the shared project import service now use SpatialData

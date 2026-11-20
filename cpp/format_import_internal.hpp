@@ -11,6 +11,10 @@
 
 namespace qpx::detail {
 
+std::vector<std::uint64_t> spatialdata_polygon_observations(const Project&,std::uint64_t image,
+    const ExpressionMatrixSource&,const std::vector<std::uint64_t>& polygons,std::size_t work,
+    const std::atomic<bool>* cancelled);
+
 class FormatImportImageGuard {
 public:
     FormatImportImageGuard(std::shared_ptr<ImageServer> server, const std::atomic<bool>* cancelled,

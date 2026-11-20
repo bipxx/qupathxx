@@ -27,6 +27,7 @@
 #include "utf8_text.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <filesystem>
 #include <limits>
@@ -599,6 +600,20 @@ std::string polygon_object_identity(std::string_view row,std::string_view region
     return hash.finish();
 }
 
+void verify_polygon_link(const Document& doc,const std::string& frame,PolygonExpressionLink& row){
+    const auto found=doc.objects().find(row.object_id);
+    if(found==doc.objects().end())throw WorkflowInputChanged("Linked saved polygon is missing or its imported identity changed");
+    const auto& object=found->second;
+    const auto region=polygon_fact(object,polygon_region);
+    row.string_instance=string_polygon_instance(object);
+    if(!spatialdata_polygon(object) || polygon_fact(object,instance_key)!=row.instance ||
+       polygon_fact(object,shape_digest)!=row.shape_sha256 || polygon_fact(object,descriptor_digest)!=row.descriptor_sha256 ||
+       polygon_fact(object,polygon_frame)!=frame ||
+       polygon_object_identity(polygon_fact(object,object_digest),region,row.string_instance)!=row.object_source_sha256 ||
+       (!region.empty() && region!=row.region))
+        throw WorkflowInputChanged("Linked saved polygon is missing or its imported identity changed");
+}
+
 class SpatialDataRegions {
     using Key=std::tuple<std::string_view,std::string_view,std::string_view,bool>;
     struct Polygon {std::uint64_t object_id;std::string_view source,region;};
@@ -831,15 +846,7 @@ std::vector<PolygonExpressionLink> spatialdata_expression_links(const Project& p
         workflow_checkpoint(cancelled);
         if(links.number(0)!=first+result.size() || result.size()>=length)throw WorkflowInputChanged("Stored polygon link axis differs");
         auto row=detail::matrix::polygon_expression_link(links);
-        const auto object=doc->objects().find(row.object_id);
-        const auto region=object==doc->objects().end()?std::string_view{}:polygon_fact(object->second,polygon_region);
-        row.string_instance=object!=doc->objects().end() && string_polygon_instance(object->second);
-        if(object==doc->objects().end() || !spatialdata_polygon(object->second) ||
-           polygon_fact(object->second,instance_key)!=row.instance || polygon_fact(object->second,shape_digest)!=row.shape_sha256 ||
-           polygon_fact(object->second,descriptor_digest)!=row.descriptor_sha256 || polygon_fact(object->second,polygon_frame)!=frame ||
-           polygon_object_identity(polygon_fact(object->second,object_digest),region,row.string_instance)!=row.object_source_sha256 ||
-           (!region.empty() && region!=row.region))
-            throw WorkflowInputChanged("Linked saved polygon is missing or its imported identity changed");
+        verify_polygon_link(*doc,frame,row);
         result.push_back(std::move(row));
     }
     if(result.size()!=length)throw WorkflowInputChanged("Stored polygon link page is incomplete");
@@ -848,6 +855,42 @@ std::vector<PolygonExpressionLink> spatialdata_expression_links(const Project& p
 #else
     (void)project;(void)image;(void)association_id;(void)first;(void)count;(void)cancelled;
     throw std::runtime_error("SpatialData expression links require native project/SQLite support");
+#endif
+}
+
+std::vector<std::uint64_t> detail::spatialdata_polygon_observations(const Project& project,std::uint64_t image,
+    const ExpressionMatrixSource& source,const std::vector<std::uint64_t>& polygons,std::size_t work,
+    const std::atomic<bool>* c) {
+#ifdef QUPATHXX_HAS_PROJECT
+    if(source.metadata().input_profile!=matrix::linked_store_external_profile)
+        throw std::invalid_argument("Polygon cohorts require a SpatialData linked matrix");
+    const auto document=project.document(image);
+    const FormatImportImageGuard guard(document->server(),c,project.source_verification(image).get());
+    const ReaderFileGuard matrix_guard(source.path());
+    source.require_current(c);
+    std::size_t retained=source.payload_bytes();
+    charge(retained,product(polygons.size(),sizeof(std::uint64_t)),work);
+    matrix::Database db(source.path(),false,work-retained,c);
+    const auto frame=matrix::load_linked_store_receipt(db).target_frame_sha256;
+    if(target_frame(*document,c).sha256()!=frame)throw WorkflowInputChanged("Stored polygon links refer to another image frame");
+    std::array<unsigned char,8> key{};
+    matrix::Statement link(db,"SELECT l.observation,l.object_id,o.id,l.region,l.instance,l.shape_sha256,l.descriptor_sha256,l.object_source_sha256 FROM polygon_links l JOIN observations o ON o.idx=l.observation WHERE l.object_id=?");
+    std::vector<std::uint64_t> indices;indices.reserve(polygons.size());
+    for(const auto id:polygons){
+        workflow_checkpoint(c);
+        key=matrix::encoded(id);
+        link.value(1,key);
+        if(!link.step())throw std::invalid_argument("Selected polygon has no SpatialData expression link");
+        auto row=matrix::polygon_expression_link(link);
+        verify_polygon_link(*document,frame,row);
+        indices.push_back(link.number(0));
+        link.reset();
+    }
+    db.admit(4096);matrix_guard.verify();source.require_current(c);guard.verify(c);
+    return indices;
+#else
+    (void)project;(void)image;(void)source;(void)polygons;(void)work;(void)c;
+    throw std::runtime_error("Polygon cohorts require native project/SQLite support");
 #endif
 }
 std::optional<ExternalMatrixReceipt> external_expression_matrix_receipt(const ExpressionMatrixSource& source,std::size_t work,const std::atomic<bool>* c){

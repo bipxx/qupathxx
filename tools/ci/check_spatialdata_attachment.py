@@ -25,6 +25,55 @@ def digest(path):
         return file_digest(stream, "sha256").hexdigest()
 
 
+def check_polygon_cohorts(batch, root, saved, changed, association, expected):
+    def run(label, *args, refusal=None):
+        result = subprocess.run(list(map(str, (batch, *args, "--image", 1))), capture_output=True,
+                                encoding="utf8", timeout=90)
+        (root / f"{label}.log").write_text(result.stdout + result.stderr, encoding="utf8")
+        assert result.returncode == (2 if refusal else 0), (label, result.stdout, result.stderr)
+        if refusal:
+            assert refusal in result.stderr, (label, result.stderr)
+        else:
+            return json.loads(result.stdout)
+
+    regions = {name: [row for row in expected if row["region"] == name] for name in ("outer", "inner")}
+    groups = [{"id": name, "polygons": [row["object"] for row in reversed(rows)]} for name, rows in regions.items()]
+    spec = {"schema": "qpx.expression-aggregation-spec/1", "kind": "regional-summary",
+            "overlap": "reject", "polygon_cohorts": groups}
+    specification = root / "polygon-cohorts.json"
+    specification.write_text(json.dumps(spec), encoding="utf8")
+    output = root / "polygon-summary.qpx"
+    create = run("polygon-aggregate", "--aggregate-expression", saved, output,
+                 "--matrix", association, "--spec", specification)
+    verify = run("polygon-verify", "--verify-expression-aggregation", output, "--record", create["record"])
+    assert verify["result_sha256"] == create["result_sha256"]
+    summary = root / "polygon-summary.csv"
+    run("polygon-export", "--export-expression-aggregation", output, summary, "--record", create["record"])
+    with summary.open(encoding="utf8", newline="") as source:
+        actual = {(row["cohort_id"], int(row["feature_index"])):
+                  (int(row["sum"]), int(row["observations"]), row["membership_origin"]) for row in csv.DictReader(source)}
+    assert actual == {(name, col): (sum(row["counts"][col] for row in rows), len(rows), "spatialdata-polygon-links/1")
+                      for name, rows in regions.items() for col in range(2)}
+    members = root / "polygon-members.csv"
+    run("polygon-members", "--export-expression-aggregation", output, members, "--record", create["record"], "--members")
+    with members.open(encoding="utf8", newline="") as source:
+        assert [(int(row["observation_index"]), row["cohort_id"], row["observation_id"])
+                for row in csv.DictReader(source)] == [
+            (index, row["region"], row["observation"]) for index, row in enumerate(expected)]
+    for label, project, groups, refusal in (
+        ("stale", changed, groups, "Linked saved polygon is missing or its imported identity changed"),
+        ("unlinked", saved, [{"id": "other", "polygons": [999]}], "no SpatialData expression link"),
+        ("duplicate", saved, [{"id": "dup", "polygons": [expected[0]["object"]] * 2}], "Duplicate polygon"),
+        ("overlap", saved, [{"id": name, "polygons": [expected[0]["object"]]} for name in regions], "Overlapping expression cohorts"),
+    ):
+        rejected_spec = root / f"polygon-{label}.json"
+        rejected_spec.write_text(json.dumps({**spec, "polygon_cohorts": groups}), encoding="utf8")
+        refused = root / f"polygon-{label}.qpx"
+        run(f"polygon-{label}", "--aggregate-expression", project, refused,
+            "--matrix", association, "--spec", rejected_spec, refusal=refusal)
+        assert not refused.exists()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("cli", "matrix_manifest", "shape_manifest", "fixture", "output"):
@@ -32,6 +81,7 @@ def main():
     parser.add_argument("--legacy-identical-fixture", type=lambda value: Path(value).resolve())
     parser.add_argument("--resave-table", action="store_true")
     parser.add_argument("--auto-shape-index", action="store_true")
+    parser.add_argument("--batch", type=lambda value: Path(value).resolve())
     args = parser.parse_args()
     root = args.output
     root.mkdir()
@@ -189,6 +239,8 @@ def main():
         db.commit()
     run("deleted-polygon-provenance", "project-matrix-polygon-links", changed, 1, association, 0, 2, plugins=False,
         refusal="Linked saved polygon is missing or its imported identity changed")
+    if args.batch:
+        check_polygon_cohorts(args.batch, root, saved, changed, association, expected)
     if shape_digests["inner"] == shape_digests["outer"]:
         renamed = root / "renamed-polygon-region.qpx"
         shutil.copyfile(saved, renamed)
