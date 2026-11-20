@@ -224,11 +224,36 @@ def main():
         metadata.write_text(json.dumps(shifted), encoding="utf8")
         run("pyramid-ngff04-shifted", *write, "--reader", "ome-zarr", "--raw", bad, refused, *selection, *crop,
             expected="pixel-center lattice")
-        shifted["multiscales"][0]["datasets"][0]["coordinateTransformations"].append(
-            {"type": "translation", "translation": [0, 0, 0, 0, 1]})
-        metadata.write_text(json.dumps(shifted), encoding="utf8")
-        run("pyramid-ngff04-origin", *write, "--reader", "ome-zarr", "--raw", bad, refused, *selection, *crop,
-            expected="zero level-zero origin")
+        source_attrs = json.loads((legacy / ".zattrs").read_bytes())
+        for dataset in source_attrs["multiscales"][0]["datasets"]:
+            transforms = dataset["coordinateTransformations"]
+            if len(transforms) == 1:
+                transforms.append({"type": "translation", "translation": [0] * 5})
+            offset = transforms[1]["translation"]
+            offset[-2] += 12.5
+            offset[-1] -= 3.25
+        metadata.write_text(json.dumps(source_attrs), encoding="utf8")
+        translated_project = root / "translated-ngff04.qpx"
+        run("pyramid-ngff04-origin-link", project_cli, "project-create", bad, translated_project, "--reader", "ome-zarr")
+        translated = root / "translated-crop.ome.zarr"
+        translated_report = run("pyramid-ngff04-origin", *write, "--raw-project", translated_project, 1,
+                                translated, *selection, *crop)
+        translated_group = zarr.open_group(translated, mode="r")
+        assert translated_group.attrs["ome"]["multiscales"][0]["datasets"] == coordinates
+        for i in range(3):
+            np.testing.assert_array_equal(translated_group[str(i)][:], group[str(i)][:])
+        source_grid = json.loads(translated_group.attrs["qpx_raw_region"])["source_grid"]
+        assert source_grid == translated_report["source_grid"]
+        assert source_grid["axes"] == ["t", "c", "z", "y", "x"]
+        assert source_grid["scale"] == [2, 1, 3, .5, .25] and source_grid["translation"] == [0, 0, 0, 12.5, -3.25]
+        assert (source_grid["level_x"], source_grid["level_y"]) == (4, 8)
+        time_shifted = root / "time-shifted-ngff04.zarr"
+        shutil.copytree(bad, time_shifted)
+        for dataset in source_attrs["multiscales"][0]["datasets"]:
+            dataset["coordinateTransformations"][1]["translation"][0] = 1
+        (time_shifted / ".zattrs").write_text(json.dumps(source_attrs), encoding="utf8")
+        run("pyramid-ngff04-time-origin", *write, "--reader", "ome-zarr", "--raw", time_shifted, refused, *selection, *crop,
+            expected="zero non-XY origins")
         run("pyramid-unaligned", *write, "--raw", pyramid_source, refused, *selection, *crop[2:], "--x", 1,
             expected="Pyramid crop must align")
         run("pyramid-budget", *write, "--raw-project", source_project, 1, refused, *selection, *crop,

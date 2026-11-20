@@ -11,6 +11,24 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - preserve calibrated OME-Zarr crop placement
+
+The host now admits nonzero XY origins on OME-Zarr 0.4 pyramids with exact
+relative pixel-center transforms and zero origins on other axes. Crop-local
+layout stays the same. The embedded source grid records original array indices,
+axis units, effective scale and translation.
+
+The 26-command Windows replay, both TIFF-family readbacks and native
+region-export CTest passed with Python disabled. Independent readers matched
+all three sample levels and the embedded source grid on OME-Zarr, classic TIFF
+and BigTIFF. Shifted relative levels and a nonzero time origin still refuse.
+The first replay's budget check used the wrong crop report. The corrected
+oracle keeps the original byte-bound check and uses a separate time fixture.
+Local region CLI SHA-256 `ca07b94183940b54c77ffdac103eb25c4c1fe0e8769e3a94df879bb584d6ec4b`.
+
+[Baseline refusal](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/ngff04-xy-origin-baseline/refused.log) ·
+[Export replay](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/ngff04-xy-origin-retained.json)
+
 ## Verified locally - convert aligned OME-Zarr 0.4 pyramids through native writers
 
 The shared image export host now verifies the zero-origin pixel-center lattice

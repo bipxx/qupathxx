@@ -328,8 +328,10 @@ PyramidLevels export_pyramid_levels(const RawImageMetadata& metadata,const RawRe
         throw std::invalid_argument("Pyramid crop exceeds the source lattice");
     if(native_zarr) {
         const auto& origin=native_zarr->levels().front().translation;
-        if(std::any_of(origin.begin(),origin.end(),[](double value){return value!=0;}))
-            throw std::invalid_argument("OME-Zarr 0.4 pyramid export requires a zero level-zero origin");
+        const auto& axes=native_zarr->axes();
+        for(std::size_t axis=0;axis<axes.size();++axis)
+            if(axes[axis]!="x" && axes[axis]!="y" && origin[axis]!=0)
+                throw std::invalid_argument("OME-Zarr 0.4 pyramid export requires zero non-XY origins");
     }
     for(std::uint32_t index=1;index<count;++index) {
         const auto& source=metadata.levels[index];
@@ -348,7 +350,7 @@ PyramidLevels export_pyramid_levels(const RawImageMetadata& metadata,const RawRe
                 const auto shift=(scale-1)*0.5*base.scale[axis];
                 const auto size=base.shape[axis]/factor;
                 const auto edge=base.shape[axis]%factor!=0;
-                if(!std::isfinite(shift) || reduced.translation[axis]!=shift ||
+                if(!std::isfinite(shift) || reduced.translation[axis]-base.translation[axis]!=shift ||
                    reduced.shape[axis]<size || reduced.shape[axis]>size+edge)
                     throw std::invalid_argument("OME-Zarr 0.4 pyramid does not match the pixel-center lattice");
             }
@@ -366,6 +368,11 @@ PyramidLevels export_pyramid_levels(const RawImageMetadata& metadata,const RawRe
     return result;
 }
 
+
+Json source_grid_json(const RawRegionExportGrid& grid) {
+    return {{"dataset",grid.dataset},{"level_x",grid.level_x},{"level_y",grid.level_y},
+            {"axes",grid.axes},{"units",grid.units},{"scale",grid.scale},{"translation",grid.translation}};
+}
 
 struct StackAxes {
     double pitch_z=0,time_interval=0;
@@ -543,6 +550,7 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
         if(report.project->axes)provenance["project_axes"]=project_axes_json(*report.project->axes);
     }
     if(levels.size()>1)provenance["source_pyramid_levels"]=levels.size();
+    if(report.output_grid)provenance["source_grid"]=source_grid_json(*report.output_grid);
     if(!icc.bytes.empty())provenance["icc_profile_sha256"]=sha256(
         {reinterpret_cast<const char*>(icc.bytes.data()),icc.bytes.size()});
     const bool stack=detail::image_writer_stack_abi(writer.info.abi);
@@ -932,10 +940,7 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
         result["reader_source"] = Json::parse(reader_source_json(*r.source));
         result["level_downsample"] = r.output_grid->downsample;
         result["coordinate_space"] = r.output_grid->level_coordinates ? "level-array" : "level-zero";
-        result["source_grid"] = {{"dataset", r.output_grid->dataset},
-                                 {"level_x", r.output_grid->level_x}, {"level_y", r.output_grid->level_y},
-                                 {"axes", r.output_grid->axes}, {"units", r.output_grid->units},
-                                 {"scale", r.output_grid->scale}, {"translation", r.output_grid->translation}};
+        result["source_grid"] = source_grid_json(*r.output_grid);
         if (r.output_grid->pixel_width_um)
             result["pixel_width_um"] = *r.output_grid->pixel_width_um;
         if (r.output_grid->pixel_height_um)
