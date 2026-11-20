@@ -309,6 +309,10 @@ void RawRegionExportOptions::validate() const {
 namespace {
 using PlaneReader=std::function<RawPixelBuffer(std::uint32_t,std::uint32_t)>;
 
+bool stack_writer(std::uint32_t abi) {
+    return abi==QPX_IMAGE_WRITER_ABI_V3 || abi==QPX_IMAGE_WRITER_ABI_V4;
+}
+
 struct StackAxes {
     double pitch_z=0,time_interval=0;
     std::optional<double> origin_z,origin_time;
@@ -459,7 +463,7 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
         provenance["project"]=project_source_json(*report.project);
         if(report.project->axes)provenance["project_axes"]=project_axes_json(*report.project->axes);
     }
-    const bool stack=writer.info.abi==QPX_IMAGE_WRITER_ABI_V3;
+    const bool stack=stack_writer(writer.info.abi);
     if(stack) {
         provenance["source_z_count"]=report.z_count;
         provenance["source_time_count"]=report.time_count;
@@ -494,6 +498,10 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
                         axes.pitch_z,axes.time_interval,store,ImageWriterOutput::stack_samples};
                     status=writer.image_stack.encode(&stack_request,&error);
                 } else status=writer.image_directory.encode(&store,&error);
+            } else if(stack) {
+                const qpx_image_file_stack_request_v4 stack_request{sizeof(stack_request),0,report.z_count,report.time_count,
+                    axes.pitch_z,axes.time_interval,request,ImageWriterOutput::stack_samples};
+                status=writer.image_file_stack.encode(&stack_request,&error);
             } else status=writer.image_writer.encode(&request,&error);
         }
         catch(...) {throw std::runtime_error("Image writer threw across its C ABI");}
@@ -605,6 +613,13 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         if(protect_project)protect_project();
     };
     std::shared_ptr<detail::AdmittedFormatPlugin> writer;
+    StackAxes axes;
+    const PlaneReader read_plane=[&](std::uint32_t time,std::uint32_t z) {
+        auto plane=request;
+        plane.t+=time;
+        plane.z+=z;
+        return server->read_raw(plane,cancelled);
+    };
     if(!options.image_writer.empty()) {
         const auto& providers=detail::format_plugin_catalog().providers;
         const auto found=std::find_if(providers.begin(),providers.end(),[&](const auto& entry) {
@@ -612,11 +627,11 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         });
         if(found==providers.end())throw std::invalid_argument("Image writer provider is not admitted: "+options.image_writer);
         writer=*found;
-        const bool stack=writer->info.abi==QPX_IMAGE_WRITER_ABI_V3;
+        const bool stack=stack_writer(writer->info.abi);
         if(!stack && (options.z_count>1 || options.time_count>1))
             throw std::invalid_argument("Selected image writer supports one Z/time plane");
-        if(writer->info.abi>=QPX_IMAGE_WRITER_ABI_V2) {
-            const auto axes=stack?stack_axes(*metadata,request,options.time_count,calibration):StackAxes{};
+        if(stack) {
+            axes=stack_axes(*metadata,request,options.time_count,calibration);
             report.z_count=options.z_count;
             report.time_count=options.time_count;
             const auto planes=std::size_t(report.z_count)*report.time_count;
@@ -624,13 +639,9 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
                 throw WorkflowCaptureLimit("Stack source byte total exceeds address space");
             report.raw_bytes*=planes;
             report.valid_pixels*=planes;
+        }
+        if(writer->info.abi==QPX_IMAGE_WRITER_ABI_V2 || writer->info.abi==QPX_IMAGE_WRITER_ABI_V3) {
             detail::AtomicExportDirectory directory(destination,cancelled);
-            const PlaneReader read_plane=[&](std::uint32_t time,std::uint32_t z) {
-                auto plane=request;
-                plane.t+=time;
-                plane.z+=z;
-                return server->read_raw(plane,cancelled);
-            };
             encode_image_region(*writer,std::move(raw),report,nullptr,&directory,cancelled,read_plane,axes);
             verify_output();
             directory.commit();
@@ -647,7 +658,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
             detail::write_raw_numpy(output,raw);
     };
     if(writer) {
-        encode_image_region(*writer,std::move(raw),report,&file,nullptr,cancelled);
+        encode_image_region(*writer,std::move(raw),report,&file,nullptr,cancelled,read_plane,axes);
     } else if(options.bundle) {
         Sha256 array_digest;
         const auto array=detail::stored_zip::write_member(file,"raw.npy",cancelled,write_raw,&array_digest);

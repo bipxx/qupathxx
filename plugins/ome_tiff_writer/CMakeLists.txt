@@ -10,16 +10,33 @@ if(CMAKE_CONFIGURATION_TYPES)
 elseif(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
   message(FATAL_ERROR "The OME-TIFF writer requires Release /MD")
 endif()
-add_library(qpx_ome_tiff_writer MODULE writer.cpp)
-set_target_properties(qpx_ome_tiff_writer PROPERTIES PREFIX "" MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
-target_compile_features(qpx_ome_tiff_writer PRIVATE cxx_std_17)
-target_compile_definitions(qpx_ome_tiff_writer PRIVATE QPX_FORMAT_PLUGIN_EXPORTS _CRT_SECURE_NO_WARNINGS)
-target_compile_options(qpx_ome_tiff_writer PRIVATE /utf-8 /W4 /permissive-)
-target_include_directories(qpx_ome_tiff_writer PRIVATE ../../cpp/include)
-add_custom_command(TARGET qpx_ome_tiff_writer POST_BUILD COMMAND "${CMAKE_COMMAND}"
-  "-DMODULE_FILE=$<TARGET_FILE:qpx_ome_tiff_writer>" "-DMODULE_NAME=qpx_ome_tiff_writer.dll"
-  "-DPROVIDER_ID=org.qupathxx.ome-tiff-writer" "-DFORMAT_ID=ome-tiff"
-  "-DDOMAIN=image-write" "-DDISPLAY_NAME=OME-TIFF raw region writer"
-  "-DCONTRACT=ome-tiff-2016-06-planar-raw/1" "-DPROFILE=windows-x64-msvc1944-release-md"
-  "-DOUTPUT=$<TARGET_FILE_DIR:qpx_ome_tiff_writer>/ome-tiff-writer-plugins.json"
+option(QUPATHXX_OME_TIFF_WRITE_STACK "Build the OME-TIFF stack writer" OFF)
+if(QUPATHXX_OME_TIFF_WRITE_STACK)
+  set(target qpx_ome_tiff_stack_writer)
+  set(format ome-tiff-stack)
+  set(abi 4)
+  set(display "OME-TIFF raw stack writer")
+  set(contract ome-tiff-2016-06-xyczt-raw/1)
+else()
+  set(target qpx_ome_tiff_writer)
+  set(format ome-tiff)
+  set(abi 1)
+  set(display "OME-TIFF raw region writer")
+  set(contract ome-tiff-2016-06-planar-raw/1)
+endif()
+set(provider "org.qupathxx.${format}-writer")
+add_library(${target} MODULE writer.cpp)
+set_target_properties(${target} PROPERTIES PREFIX "" MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+target_compile_features(${target} PRIVATE cxx_std_17)
+target_compile_definitions(${target} PRIVATE QPX_FORMAT_PLUGIN_EXPORTS _CRT_SECURE_NO_WARNINGS
+  "QPX_TIFF_WRITER_ABI=${abi}" "QPX_TIFF_PROVIDER=\"${provider}\"" "QPX_TIFF_FORMAT=\"${format}\""
+  "QPX_TIFF_DISPLAY=\"${display}\"" "QPX_TIFF_CONTRACT=\"${contract}\"")
+target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive-)
+target_include_directories(${target} PRIVATE ../../cpp/include)
+add_custom_command(TARGET ${target} POST_BUILD COMMAND "${CMAKE_COMMAND}"
+  "-DMODULE_FILE=$<TARGET_FILE:${target}>" "-DMODULE_NAME=${target}.dll"
+  "-DPROVIDER_ID=${provider}" "-DFORMAT_ID=${format}"
+  "-DDOMAIN=image-write" "-DDISPLAY_NAME=${display}"
+  "-DCONTRACT=${contract}" "-DABI=${abi}" "-DPROFILE=windows-x64-msvc1944-release-md"
+  "-DOUTPUT=$<TARGET_FILE_DIR:${target}>/${format}-writer-plugins.json"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/../format-common/write_manifest.cmake" VERBATIM)

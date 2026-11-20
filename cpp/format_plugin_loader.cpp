@@ -74,7 +74,7 @@ bool supported_family_abi(FormatPluginDomain domain,std::uint64_t abi) {
            (domain==FormatPluginDomain::Matrix && abi>=2 && abi<=QPX_MATRIX_ABI_V5) ||
            (domain==FormatPluginDomain::Annotation && abi>=2 && abi<=QPX_ANNOTATION_ABI_V6) ||
            (domain==FormatPluginDomain::AnnotationWriter && abi==QPX_ANNOTATION_WRITER_ABI_V2) ||
-           (domain==FormatPluginDomain::ImageWriter && abi>=QPX_IMAGE_WRITER_ABI_V2 && abi<=QPX_IMAGE_WRITER_ABI_V3);
+           (domain==FormatPluginDomain::ImageWriter && abi>=QPX_IMAGE_WRITER_ABI_V2 && abi<=QPX_IMAGE_WRITER_ABI_V4);
 }
 Json implementation_json(const FormatPluginInfo& info) {
     if(info.domain!=FormatPluginDomain::Matrix && info.domain!=FormatPluginDomain::Annotation &&
@@ -150,7 +150,14 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
     info.implementation_sha256=format_plugin_implementation_identity(info);
     std::array<char,4096> errors{};qpx_reader_text_v1 error{errors.data(),errors.size(),0};
     qpx_reader_status_v1 status;
-    if(info.domain==FormatPluginDomain::ImageWriter && info.abi==QPX_IMAGE_WRITER_ABI_V3) {
+    if(info.domain==FormatPluginDomain::ImageWriter && info.abi==QPX_IMAGE_WRITER_ABI_V4) {
+        auto entry=reinterpret_cast<decltype(&qpx_image_file_stack_entry_v4)>(result->module->symbol("qpx_image_file_stack_entry_v4"));
+        auto& api=result->image_file_stack;api.struct_size=sizeof(api);
+        try{status=entry(info.abi,&api,&error);}catch(...){refuse("image file stack writer entry threw across C ABI");}
+        returned(error,errors.data(),errors.size(),status);
+        if(api.struct_size!=sizeof(api) || api.abi_version!=info.abi)refuse("Image file stack writer API table mismatch");
+        result->module->callback(api.describe);result->module->callback(api.encode);
+    } else if(info.domain==FormatPluginDomain::ImageWriter && info.abi==QPX_IMAGE_WRITER_ABI_V3) {
         auto entry=reinterpret_cast<decltype(&qpx_image_stack_entry_v3)>(result->module->symbol("qpx_image_stack_entry_v3"));
         auto& api=result->image_stack;api.struct_size=sizeof(api);
         try{status=entry(info.abi,&api,&error);}catch(...){refuse("image stack writer entry threw across C ABI");}
@@ -300,7 +307,8 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
     for(unsigned i=0;i<6;++i)*fields[i]={buffers[i].data(),buffers[i].size(),0};error.size=0;
     try {
         if(info.domain==FormatPluginDomain::ImageWriter)
-            status=info.abi==QPX_IMAGE_WRITER_ABI_V3?result->image_stack.describe(&actual,&error):
+            status=info.abi==QPX_IMAGE_WRITER_ABI_V4?result->image_file_stack.describe(&actual,&error):
+                info.abi==QPX_IMAGE_WRITER_ABI_V3?result->image_stack.describe(&actual,&error):
                 info.abi==QPX_IMAGE_WRITER_ABI_V2?result->image_directory.describe(&actual,&error):
                 result->image_writer.describe(&actual,&error);
         else if(info.domain==FormatPluginDomain::LabelWriter)

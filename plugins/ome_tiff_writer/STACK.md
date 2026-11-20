@@ -1,0 +1,39 @@
+# Native OME-TIFF crop stack writer
+
+Export contiguous Z and time selections to a new single-file OME-TIFF from a
+supported raw reader or saved project. The writer emits one grayscale TIFF
+directory per channel and plane, with `XYCZT` order and an OME-XML mapping in
+the first directory. [OME-TIFF plane order](https://docs.openmicroscopy.org/ome-model/6.2.3/ome-tiff/specification.html#dimensionorder)
+
+```powershell
+$writer = (Resolve-Path ./bin/ome-tiff-stack-writer-plugins.json).Path
+./bin/qupathxx_region.exe --format-plugins $writer --raw-project study.qpx 1 stack.ome.tif --z 1 --z-count 3 --time 1 --time-count 2 --channels 2 --x 20 --y 30 --width 128 --height 128 --writer org.qupathxx.ome-tiff-stack-writer
+```
+
+Counts start at the selected zero-based source indices and default to one.
+Use `--raw input.ome.tif stack.ome.tif` to bypass the project. The host reads
+one complete XY plane at a time. The output preserves integer samples up
+to 32 bits and Float32/Float64 bits in uncompressed classic TIFF. The file
+limit is 512 MiB and the writer supports up to 65,534 image directories and
+64 consecutive channels.
+
+The output uses crop-local coordinates. Available XY and Z spacing and
+regular time intervals are stored in OME-XML. Crop provenance preserves
+source axis indices and known physical starts. Saved timestamp overrides
+must cover the selected range and be regular for a multi-time export.
+
+## Corresponding source
+
+The encoder and ABI are AGPL-3.0-only. The writer links no TIFF codec.
+The independent verifier uses the OME 2016-06 schema and tifffile.
+
+```powershell
+cmake -S source/writer/plugins/ome_tiff_writer -B ome-tiff-stack-writer -G "Visual Studio 17 2022" -A x64 -T version=14.44.35207 -DQUPATHXX_OME_TIFF_WRITE_STACK=ON
+cmake --build ome-tiff-stack-writer --config Release --target qpx_ome_tiff_stack_writer
+```
+
+The rebuild outputs a digest-bound manifest. Recover matching host source
+with `HOST-SOURCE-BASE.json` and `source/host-delta`. Verify
+`source/HOST-SOURCE-INPUTS.sha256`, configure the retained native Windows
+profile with Python disabled, and build `qupathxx_region` and
+`qupathxx_format_import`.

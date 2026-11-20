@@ -11,6 +11,36 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the Loom delivery.
 
+## Verified locally - export regular Z and time stacks as OME-TIFF
+
+Select X02's single-file calibrated stack workflow. Reuse the bounded native
+plane stream and OME-TIFF encoder through a file-stack writer ABI. The file
+uses XYCZT directory order and retains source selection and calibration.
+
+All 12 checks passed on the relocated Windows package and offline writer
+rebuild. tifffile and the native saved-project reader preserved exact data
+and plane order. OME-XML validated against the retained 2016-06 schema.
+Float64 signed zero, NaNs, infinities and subnormal bits survived. The
+512-plane fixture crossed the header write boundary and retained every
+directory and sample. The rebuilt ABI1 TIFF and retained ABI3 OME-Zarr
+stack modules passed 13 and 11 regression checks on the new host.
+
+The 109-member archive SHA-256 is
+`589877e858bdf0c140fd2dc0fb7240e8458141f8d641aa04a33663e8da530eb8`.
+Selective removal deleted 109 files and preserved 25 companion and research
+files. The corresponding source reproduced the exact host compiler inputs.
+The first verifier run encountered tifffile lazy frames. Resolve each frame
+to its physical page before checking tags. The native outputs were already
+correct. TIFF pyramids, larger files and irregular time remain in X02.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/ome-tiff-stack-writer/handoff/qupathxx-ome-tiff-stack-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/ome-tiff-stack-writer/handoff/relocated-replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/ome-tiff-stack-writer/handoff/rebuilt-replay.json) ·
+[ABI1 TIFF regression](../build/gui-aggregation/catalogue-closure/ome-tiff-stack-writer/legacy.json) ·
+[ABI3 OME-Zarr regression](../build/gui-aggregation/catalogue-closure/ome-tiff-stack-writer/ngff-regression.json) ·
+[Source replay](../build/gui-aggregation/catalogue-closure/ome-tiff-stack-writer/handoff/source-replay.log) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/ome-tiff-stack-writer/handoff/relocated%20and%20removed/receipt.json)
+
 ## Verified locally - export regular Z and time stacks as OME-Zarr
 
 Select X02's volume and time crop workflow. Stream one raw plane at a time

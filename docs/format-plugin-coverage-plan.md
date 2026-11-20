@@ -443,6 +443,11 @@ publishes contiguous Z and time ranges as one level-zero TCZYX directory.
 It retains exact raw plane data and regular calibration. Pyramid and
 irregular time publication remain separate profiles.
 
+The optional [OME-TIFF stack writer](../plugins/ome_tiff_writer/STACK.md)
+uses the same native plane stream for a single calibrated classic TIFF file.
+It retains ordered channels, Z and time and the original numeric sample
+codes supported by the OME-TIFF crop profile.
+
 The optional [straight-alpha PNG writer](../plugins/png_writer/RGBA.md) adds
 UInt8 and UInt16 RGBA crops from the native PNG reader to X02. It preserves
 all four sample codes and the existing pitch and crop provenance. Further
