@@ -8,6 +8,28 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - consolidated Windows migration and TIFF handoff
+
+Eight archives match compiled inputs at `c6fd931e`, with source SHA-256
+`9b55d6543d83b1781bb08763bff8513696afa32be7db6d2d453a9cef293fca6a`.
+The delta includes QuPath diagnostics, TIFF mask page decoding and selection,
+and raw XY calibration receipts. One cached relink reused the engine build
+and candidate 10's provider and 15 dependency source payloads. The initial
+stage refused the SDK HDF5 library delta. Comparing all 373 objects isolated
+the generated build-settings member. The retry staged the exact library with
+its existing upstream source and notices, using the same build and install.
+
+Offline source-kit configuration passed with Python disabled. The
+fresh-prefix verifier passed 76 commands, including desktop open, relocated
+SDK use, exact mask measurements and offline extraction that retained both
+XY calibrations. Manifest removal deleted 540 installed files and preserved
+all 113 protected files. The handoff digest is
+`82b49b928d2c830539b397dc81f7a3a7458a26613d7f149412afc7cdbe4edc8a`.
+Hosted validation and publication remain pending for this handoff.
+
+[Staged archives](../build/native-format-closeout/validation-packet/current-native-tiff-project-install/windows-native-handoff/SHA256SUMS.txt) ·
+[Local install, replay and removal receipt](../build/qpx-host-tiff-report/handoff.json)
+
 ## Verified locally - Windows handoff check for TIFF mask and calibration
 
 The handoff verifier has a receipt-gated route for QuPath project import,
