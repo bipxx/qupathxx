@@ -16,6 +16,9 @@ file. OpenSlide and libdicom manage their own internal decoder allocations.
 The host records native file identity and version stamps for each selected
 file. Its saved link checks those observations before reading. To use a
 changed source, review and adopt it through the project source commands.
+To upgrade an existing OpenSlide DICOM link, use `--upgrade-dicom-wsi` on
+`project-review-source` and `project-adopt-source`. After reviewing the new
+companion list, pass `--accept-changed` and write a new project.
 
 ## Build and use
 

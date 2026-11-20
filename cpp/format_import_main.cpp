@@ -609,8 +609,8 @@ void help(){
         "       qupathxx_format_import ome-tiff-export-xml TIFF NEW_XML [--resolve-metadata]\n"
         "       qupathxx_format_import [bootstrap options] project-set-view INPUT_PROJECT IMAGE_ID NEW_PROJECT [--z N] [--time N]\n"
         "           [--display-channels R,G,B] [--display-lower R,G,B] [--display-upper R,G,B]\n"
-        "       qupathxx_format_import [bootstrap options] project-review-source INPUT_PROJECT IMAGE_ID PRIMARY_FILE [--directory ROOT]\n"
-        "       qupathxx_format_import [bootstrap options] project-adopt-source INPUT_PROJECT IMAGE_ID PRIMARY_FILE REVIEW_SHA256 NEW_PROJECT [--directory ROOT] [--accept-changed]\n"
+        "       qupathxx_format_import [bootstrap options] project-review-source INPUT_PROJECT IMAGE_ID PRIMARY_FILE [--directory ROOT | --upgrade-dicom-wsi]\n"
+        "       qupathxx_format_import [bootstrap options] project-adopt-source INPUT_PROJECT IMAGE_ID PRIMARY_FILE REVIEW_SHA256 NEW_PROJECT [--directory ROOT | --upgrade-dicom-wsi] [--accept-changed]\n"
         "       qupathxx_format_import [bootstrap options] matrix-index PROVIDER INPUT POSITIONS IMAGE NEW_QMX [--plugin-options-json JSON]\n"
         "       qupathxx_format_import [bootstrap options] matrix-project-index PROVIDER INPUT POSITIONS INPUT_PROJECT IMAGE_ID NEW_QMX [--plugin-options-json JSON]\n"
         "       qupathxx_format_import [bootstrap options] matrix-store-index PROVIDER STORE PRIMARY_KEY POSITIONS IMAGE NEW_QMX [--plugin-options-json JSON]\n"
@@ -729,14 +729,16 @@ int execute(std::vector<std::string> args){
                     "project-adopt-source requires INPUT_PROJECT IMAGE_ID PRIMARY_FILE REVIEW_SHA256 NEW_PROJECT":
                     "project-review-source requires INPUT_PROJECT IMAGE_ID PRIMARY_FILE");
             std::optional<std::string> directory;
-            bool accept=false;
+            bool accept=false,upgrade_dicom=false;
             for(auto at=positional;at<args.size();++at){
                 const auto& option=args[at];
-                if(option=="--directory" && !directory && at+1<args.size() &&
+                if(option=="--directory" && !directory && !upgrade_dicom && at+1<args.size() &&
                    !args[at+1].empty() && args[at+1].rfind("--",0)!=0)
                     directory=args[++at];
                 else if(option=="--accept-changed" && adopt && !accept)
                     accept=true;
+                else if(option=="--upgrade-dicom-wsi" && !upgrade_dicom && !directory)
+                    upgrade_dicom=true;
                 else throw std::invalid_argument("Invalid or duplicate project source review option: "+option);
             }
             const auto id=image_id(args[2]);
@@ -745,7 +747,8 @@ int execute(std::vector<std::string> args){
             input.verify(false,&cancelled);
             const auto previous_server=project->document(id)->server();
             const auto fingerprint=qpx::fingerprint_file(args[3],{},&cancelled);
-            const auto review=directory?project->review_directory_source_verification(id,*directory,*fingerprint):
+            const auto review=upgrade_dicom?project->review_dicom_wsi_upgrade(id,*fingerprint):
+                              directory?project->review_directory_source_verification(id,*directory,*fingerprint):
                                         project->review_source_verification(id,*fingerprint);
             input.verify(false,&cancelled);
             auto report=source_review_report(input,*review);

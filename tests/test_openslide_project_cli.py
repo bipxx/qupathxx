@@ -1,10 +1,12 @@
 """Opt-in native whole-slide project CLI regressions."""
 
+from contextlib import closing
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import struct
 import subprocess
 import zipfile
@@ -323,17 +325,23 @@ def test_configured_dicom_provider_is_used_automatically(tmp_path, dicom_project
     assert project.read_bytes() == original
 
 
-def test_qupath_migration_automatically_guards_dicom_companions(tmp_path, dicom_project_cli):
-    importer, region, plugin, primary = dicom_project_cli
-    source = tmp_path / "study.qpproj"
+def write_qupath_dicom(source, primary):
     source.write_text(json.dumps({
         "version": "0.7.0",
         "images": [{"entryID": 1, "imageName": "DICOM WSI", "serverBuilder": {
             "builderType": "uri", "providerClassName": "qupath.lib.images.servers.bioformats.BioFormatsServerBuilder",
             "uri": primary.as_uri(), "args": ["--series", "0"],
-            "metadata": {"width": 27, "height": 16, "sizeZ": 1, "sizeT": 1},
+            "metadata": {"width": 27, "height": 16, "sizeZ": 1, "sizeT": 1,
+                         "pixelCalibration": {"pixelWidth": {"value": 0.42, "unit": "µm"},
+                                              "pixelHeight": {"value": 0.63, "unit": "µm"}}},
         }}],
     }), encoding="utf-8")
+
+
+def test_qupath_migration_automatically_guards_dicom_companions(tmp_path, dicom_project_cli):
+    importer, region, plugin, primary = dicom_project_cli
+    source = tmp_path / "study.qpproj"
+    write_qupath_dicom(source, primary)
     original = source.read_bytes()
     assert report(importer, "qupath-project-preview", source)["images"][0]["reader"] == "openslide"
     args = (*plugin, "qupath-project-preview", source)
@@ -366,3 +374,57 @@ def test_qupath_migration_automatically_guards_dicom_companions(tmp_path, dicom_
     assert direct.returncode == 0, direct.stderr
     assert output.read_bytes() == reference.read_bytes()
     assert source.read_bytes() == original
+
+
+def test_legacy_dicom_link_can_be_upgraded_in_place_in_a_saved_copy(tmp_path, dicom_project_cli):
+    importer, region, plugin, primary = dicom_project_cli
+    source = tmp_path / "study.qpproj"
+    write_qupath_dicom(source, primary)
+    legacy = tmp_path / "legacy.qpx"
+    report(importer, "qupath-project-import", source, legacy)
+    annotations = tmp_path / "annotation.geojson"
+    annotations.write_text(json.dumps({"type": "FeatureCollection", "features": [{
+        "type": "Feature", "geometry": {"type": "Point", "coordinates": [14, 7]},
+        "properties": {"objectType": "annotation", "name": "Retained point"},
+    }]}), encoding="utf-8")
+    original = tmp_path / "with-annotation.qpx"
+    report(importer, "geojson-import", legacy, 1, annotations, original, "--assume-pixels")
+    retained_bytes = original.read_bytes()
+
+    flags = (*plugin, "project-review-source", original, 1, primary)
+    ordinary = report(importer, *flags)
+    review = report(importer, *flags, "--upgrade-dicom-wsi")
+    assert review["comparison"] == "changed_implementation" and review["requires_acceptance"]
+    assert review["scope"] == "compound_files" and ordinary["scope"] == "primary_file"
+    assert review["primary_sha256"] == ordinary["primary_sha256"]
+    assert [Path(member["path"]).name for member in review["companions"]] == ["a_part2.dcm"]
+
+    updated = tmp_path / "upgraded.qpx"
+    adopt = (*plugin, "project-adopt-source", original, 1, primary, review["review_sha256"], updated)
+    wrong_mode = run(importer, *adopt, "--accept-changed")
+    assert wrong_mode.returncode == 2 and "review changed" in wrong_mode.stderr, wrong_mode.stderr
+    unaccepted = run(importer, *adopt, "--upgrade-dicom-wsi")
+    assert unaccepted.returncode == 2 and "explicit accept_changed" in unaccepted.stderr, unaccepted.stderr
+    assert not updated.exists()
+    report(importer, *adopt, "--upgrade-dicom-wsi", "--accept-changed")
+
+    before_crop, after_crop = tmp_path / "before.pam", tmp_path / "after.pam"
+    crop = (13, 4, 0, 12, 6)
+    report(region, "--project-region", original, 1, *crop, before_crop, "--receipt")
+    reopened = report(region, *plugin, "--project-region", updated, 1, *crop, after_crop, "--receipt")
+    assert reopened["reader"] == "org.qupathxx.dicom-wsi"
+    assert before_crop.read_bytes() == after_crop.read_bytes()
+    with (closing(sqlite3.connect(original.as_uri() + "?mode=ro", uri=True)) as previous,
+          closing(sqlite3.connect(updated.as_uri() + "?mode=ro", uri=True)) as upgraded):
+        image = "SELECT id,server_x,server_y,cal_x,cal_y FROM images"
+        assert previous.execute(image).fetchall() == upgraded.execute(image).fetchall()
+        assert upgraded.execute("SELECT cal_x,cal_y FROM images").fetchone() == (0.42, 0.63)
+        assert previous.execute("SELECT * FROM objects").fetchall() == upgraded.execute("SELECT * FROM objects").fetchall()
+
+    companion = primary.with_name("a_part2.dcm")
+    shutil.copyfile(companion.rename(tmp_path / "old-companion.dcm"), companion)
+    refused = tmp_path / "refused.pam"
+    stale = run(region, *plugin, "--project-region", updated, 1, *crop, refused, "--receipt")
+    assert stale.returncode == 1 and "source files changed" in stale.stderr, stale.stderr
+    assert not refused.exists()
+    assert original.read_bytes() == retained_bytes

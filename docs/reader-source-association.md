@@ -259,6 +259,14 @@ commands. `PRIMARY_FILE` must be the metadata file selected by the reader
 inside that root. The review digest binds the proposed root and the observed
 directory inventory. The primary checksum covers the metadata file.
 
+To upgrade a saved OpenSlide DICOM link, configure the DICOM WSI plugin and
+pass `--upgrade-dicom-wsi` to both commands. The review reports
+`changed_implementation`, binds the new provider and its observed companion
+files, and requires `--accept-changed` on adoption. The provider must match
+the saved geometry and acquisition XY spacing. The new project retains the
+image and its annotations and effective calibration. Native callers can use
+`Project::review_dicom_wsi_upgrade` and the usual apply operation.
+
 ### SDK review
 
 ```python

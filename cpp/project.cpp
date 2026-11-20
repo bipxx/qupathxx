@@ -561,6 +561,9 @@ void Project::clear_source_verification(std::uint64_t id) {
 std::shared_ptr<ProjectSourceReview> Project::review_source_verification(std::uint64_t id,const FileFingerprint& fingerprint) const {
     return review_source_verification_at(id,fingerprint,{});
 }
+std::shared_ptr<ProjectSourceReview> Project::review_dicom_wsi_upgrade(std::uint64_t id,const FileFingerprint& fingerprint) const {
+    return review_source_verification_at(id,fingerprint,{},true);
+}
 std::shared_ptr<ProjectSourceReview> Project::review_directory_source_verification(
     std::uint64_t id,const std::string& directory,const FileFingerprint& fingerprint) const {
     const auto& old=entry(id);
@@ -569,9 +572,11 @@ std::shared_ptr<ProjectSourceReview> Project::review_directory_source_verificati
     return review_source_verification_at(id,fingerprint,absolute(directory));
 }
 std::shared_ptr<ProjectSourceReview> Project::review_source_verification_at(
-    std::uint64_t id,const FileFingerprint& fingerprint,const std::string& directory_override) const {
+    std::uint64_t id,const FileFingerprint& fingerprint,const std::string& directory_override,bool upgrade_dicom) const {
     if(!has_project())throw std::runtime_error("source verification requires project storage");
     const auto& old=entry(id);if(old.info.embedded)throw std::invalid_argument("embedded images have no source file verification");
+    if(upgrade_dicom && (old.info.reader!="openslide" || old.document->metadata().vendor!="dicom"))
+        throw std::invalid_argument("DICOM WSI upgrade requires a saved OpenSlide DICOM link");
     fingerprint.validate();
     const auto previous=old.document->server()->reader_source();
     const auto plugin=detail::plugin_link_of(*old.document->server());
@@ -583,11 +588,20 @@ std::shared_ptr<ProjectSourceReview> Project::review_source_verification_at(
     std::shared_ptr<ImageServer> linked;std::vector<std::unique_ptr<detail::ReaderFileGuard>> guards;
     bool matches_live=false;
     if(previous && previous->primary) {const auto status=associate_source_file(*previous,fingerprint).status;matches_live=status=="matching_metadata" || status=="matching_primary_metadata";}
-    if(old.native_lifetime && !old.document->server()->closed() && path==old.info.source_path && matches_live && (!plugin || detail::reader_plugin_cached_available(*plugin))) {
+    if(!upgrade_dicom && old.native_lifetime && !old.document->server()->closed() && path==old.info.source_path && matches_live && (!plugin || detail::reader_plugin_cached_available(*plugin))) {
         try {guards=detail::lock_source_verification_files(associate_source_file(*previous,fingerprint),*old.document->server());linked=old.document->server();}
         catch(const std::runtime_error&) { /* Changed/missing native inputs need a fresh candidate; opening errors propagate below. */ }
     }
-    if(!linked) {
+    if(upgrade_dicom) {
+        auto candidate=read_image(path,"org.qupathxx.dicom-wsi");
+        const auto link=detail::plugin_link_of(*candidate);
+        const auto& before=old.document->metadata();
+        const auto& after=candidate->metadata();
+        compatible(before,after);
+        if(!link || link->raw || before.pixel_width_um!=after.pixel_width_um || before.pixel_height_um!=after.pixel_height_um)
+            throw std::invalid_argument("DICOM WSI provider differs from the saved display or calibration contract");
+        linked=detail::project_plugin_server(after,path,link,candidate);
+    } else if(!linked) {
         auto candidate=plugin?detail::reopen_reader_plugin(path,*plugin,detail::ReaderPluginOpenPolicy::Review):read_image(path,old.info.reader,old.document->server()->raw_view(),nullptr,old.document->server()->tiff_options(),detail::unbound_zarr_link(zarr));
         if(plugin)compatible(old.document->metadata(),candidate->metadata());
         const auto view=candidate->raw_view();const auto budgets=candidate->tiff_options();
@@ -602,7 +616,7 @@ std::shared_ptr<ProjectSourceReview> Project::review_source_verification_at(
     review->baseline=source_verification(id);review->association=std::move(association);review->candidate=std::move(linked);review->path=path;
     review->previous_plugin_link=plugin;
     const auto candidate_plugin=detail::plugin_link_of(*review->candidate);
-    if(plugin && (!candidate_plugin || plugin->implementation.sha256()!=candidate_plugin->implementation.sha256()))review->comparison="changed_implementation";
+    if(upgrade_dicom || (plugin && (!candidate_plugin || plugin->implementation.sha256()!=candidate_plugin->implementation.sha256())))review->comparison="changed_implementation";
     else if(plugin && !review->baseline && !detail::same_reader_files(plugin->observed,*observed))review->comparison=(plugin->observed.scope=="compound_files" || observed->scope=="compound_files")?"changed_dependencies":"changed_observed_source";
     else if(zarr && !review->baseline && zarr->expected!=observed->directory_sha256)review->comparison="changed_dependencies";
     else if(!review->baseline)review->comparison=previous && previous->primary && (!matches_live || !detail::same_reader_files(*previous,*observed))?"changed_observed_source":"unverified";
@@ -626,14 +640,15 @@ void Project::apply_source_review(const std::shared_ptr<ProjectSourceReview>& re
         throw std::runtime_error("source review is stale; review the current image again");
     if(bool(current_plugin)!=bool(r.previous_plugin_link) || (current_plugin && current_plugin->implementation.sha256()!=r.previous_plugin_link->implementation.sha256()))throw std::runtime_error("source review is stale; review the current image again");
     if(review->requires_acceptance() && !accept_changed)throw std::invalid_argument("source or dependency facts changed; explicit accept_changed is required");
-    auto path=r.path;const auto guards=detail::lock_source_verification_files(*r.association,*r.candidate);
+    auto path=r.path;auto reader=r.candidate->reader_id();
+    const auto guards=detail::lock_source_verification_files(*r.association,*r.candidate);
     if((r.comparison=="matching_bytes" || r.comparison=="matching_observed_directory") && old.info.source_path==r.path && old.document->server()==r.candidate) {r.consumed=true;return;}
     if(old.document->server()!=r.candidate) {old.document->validate_axis_source(*r.candidate);compatible_object_planes(*old.document,*r.candidate);}
     advance(revision_);
     // A matching-byte relink retains the historical baseline. Replacement starts
     // a new baseline; old analysis provenance and previously returned facts stay immutable.
     source_verifications_.insert_or_assign(r.image,(r.comparison=="matching_bytes" || r.comparison=="matching_observed_directory")?r.baseline:r.association);
-    auto& target=entries_.at(r.image);target.info.source_path.swap(path);target.document->server_=r.candidate;
+    auto& target=entries_.at(r.image);target.info.source_path.swap(path);target.info.reader.swap(reader);target.document->server_=r.candidate;
     ++revision_;r.consumed=true;
 }
 bool Project::dirty() const {

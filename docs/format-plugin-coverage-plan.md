@@ -363,8 +363,8 @@ source adoption. Other layouts need their own qualification evidence.
 
 For W02, [automatic `.dcm` project and region selection](current-task.md#verified-locally---use-the-configured-dicom-provider-for-automatic-project-links)
 and [QuPath migration](current-task.md#verified-locally---retain-dicom-companions-in-automatic-qupath-migration)
-use the admitted optional provider when configured. Existing saved links retain
-their recorded reader.
+use the admitted optional provider when configured. Existing saved OpenSlide
+links can [upgrade through explicit source review and adoption](current-task.md#verified-locally---upgrade-saved-openslide-dicom-links-through-source-review).
 
 Candidate discovery must use current primary sources: QuPath's
 [format guide](https://qupath.readthedocs.io/en/stable/docs/intro/formats.html)

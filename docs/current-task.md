@@ -8,6 +8,25 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - upgrade saved OpenSlide DICOM links through source review
+
+`--upgrade-dicom-wsi` reviews and adopts the admitted DICOM provider for an
+existing OpenSlide DICOM project. The candidate binds the companion files
+and must match the saved geometry and acquisition spacing. Review reports a
+changed implementation. Adoption requires the upgrade flag and explicit
+acceptance and writes a new project. On the authored annotated fixture, the
+new copy retained image and annotation IDs, acquisition calibration, edited
+0.42 × 0.63 µm spacing and the exact 12 × 6 crop. Later replacement of a
+companion refused export, and the original project stayed byte-identical.
+
+One cached native build and all eight CLI checks plus the native project
+suite passed without retries. The public native declaration refreshed some
+dependent objects. No binding build was needed. Carry the reviewed upgrade
+into the next Windows handoff.
+[Original primary-only review](../build/dicom-source-upgrade/baseline-default.log) ·
+[CLI replay](../build/dicom-source-upgrade/replay-01.log) ·
+[Native project checks](../build/dicom-source-upgrade/native-project.log)
+
 ## Verified locally - retain DICOM companions in automatic QuPath migration
 
 QuPath `.dcm` entries now use the configured DICOM WSI plugin through the

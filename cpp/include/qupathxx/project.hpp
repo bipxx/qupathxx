@@ -102,6 +102,7 @@ public:
     void relink(std::uint64_t id,const std::string& path);
     std::shared_ptr<const SourceFileAssociation> source_verification(std::uint64_t id) const;
     std::shared_ptr<ProjectSourceReview> review_source_verification(std::uint64_t id,const FileFingerprint&) const;
+    std::shared_ptr<ProjectSourceReview> review_dicom_wsi_upgrade(std::uint64_t id,const FileFingerprint&) const;
     // Directory plugin primary metadata can be nested. Moving a verified store
     // names its new root explicitly; a metadata filename cannot imply that root.
     std::shared_ptr<ProjectSourceReview> review_directory_source_verification(
@@ -158,7 +159,7 @@ private:
     struct Entry { ProjectImage info; std::shared_ptr<Document> document; bool native_lifetime=false; };
     const Entry& entry(std::uint64_t id) const;
     std::shared_ptr<ProjectSourceReview> review_source_verification_at(
-        std::uint64_t,const FileFingerprint&,const std::string& directory_override) const;
+        std::uint64_t,const FileFingerprint&,const std::string& directory_override,bool upgrade_dicom=false) const;
     std::map<std::string,ObjectClass> class_registry_;
     std::vector<std::string> class_defaults_;
     std::map<std::string,std::string> metadata_;
