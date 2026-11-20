@@ -130,9 +130,29 @@ replay needed the retained roifile oracle added to the test path.
 [ImageJ regression](../build/gui-aggregation/catalogue-closure/wkt-polygon-exchange/imagej-regression.json) ·
 [Native tests](../build/gui-aggregation/catalogue-closure/wkt-polygon-exchange/ctest.log)
 
-Next, check the published NGFF/SpatialData shapes contracts for sharing polygon
-regions with their image frame and named axes. Select only an admitted schema
-with a concrete producer and replay case.
+## Verified locally - import registered SpatialData shapes
+
+SpatialData 0.8.0 generated a Shapes 0.3 Zarr group with sibling `zarr.json`
+and `shapes.parquet`, named affines, negative source coordinates, and UInt64
+feature IDs. The optional native provider reuses the GeoParquet decoder and
+maps the selected named coordinate system into the saved image frame. The
+CLI guards both files and records the metadata digest in the receipt and objects.
+
+All 13 Windows checks passed on the Python-disabled host. The native stored
+geometry matched the independent mapping, including swapped axis order, a
+hole and multipart regions. Exact UInt64 IDs replayed. Missing registration,
+invalid metadata, singular transforms and unsupported units refused. Both ordinary
+and projected GeoParquet replays passed. The existing Parquet SDK was reused.
+The producer ran in an isolated development target. The initial Python lacked
+pip, and uv installed the producer there. The replay now decodes the canonical
+options string before checking its fields.
+
+[Producer probe](../build/geo-shapes-producer/probe.log) ·
+[Windows replay](../build/geo-shapes-producer/replay-03.log)
+
+Next, trace the default SpatialData row-index representation and explicit
+image registration for a saved shape element. Keep general NGFF tables and
+full-container discovery open.
 
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 

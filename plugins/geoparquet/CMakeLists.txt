@@ -10,10 +10,24 @@ set(qpx_provider_domain annotation)
 set(qpx_provider_abi 3)
 set(qpx_provider_name "GeoParquet image-pixel annotations")
 set(qpx_provider_contract geoparquet-image-pixels/4)
+option(QUPATHXX_READ_SPATIALDATA_SHAPES "Build the SpatialData Shapes 0.3 provider" OFF)
+if(QUPATHXX_READ_SPATIALDATA_SHAPES)
+  set(qpx_provider_version 1.0.0)
+  set(qpx_provider_target qpx_spatialdata_shapes_plugin)
+  set(qpx_provider_id org.qupathxx.spatialdata-shapes)
+  set(qpx_format_id spatialdata-shapes)
+  set(qpx_provider_name "SpatialData registered shapes")
+  set(qpx_provider_contract spatialdata-0.3-wkb-image-pixels/1)
+endif()
 include("../format-common/plugin_build.cmake")
 find_package(Parquet 26.0.1 EXACT CONFIG REQUIRED)
-target_compile_features(qpx_geoparquet_plugin PRIVATE cxx_std_20)
-target_compile_definitions(qpx_geoparquet_plugin PRIVATE
+target_compile_features(${qpx_provider_target} PRIVATE cxx_std_20)
+target_compile_definitions(${qpx_provider_target} PRIVATE
   QPX_GEOPARQUET_VERSION="${qpx_provider_version}"
-  QPX_GEOPARQUET_CONTRACT="${qpx_provider_contract}")
-target_link_libraries(qpx_geoparquet_plugin PRIVATE Parquet::parquet_static)
+  QPX_GEOPARQUET_CONTRACT="${qpx_provider_contract}"
+  QPX_GEOPARQUET_ID="${qpx_provider_id}" QPX_GEOPARQUET_FORMAT="${qpx_format_id}"
+  "QPX_GEOPARQUET_NAME=\"${qpx_provider_name}\"")
+if(QUPATHXX_READ_SPATIALDATA_SHAPES)
+  target_compile_definitions(${qpx_provider_target} PRIVATE QPX_SPATIALDATA_SHAPES)
+endif()
+target_link_libraries(${qpx_provider_target} PRIVATE Parquet::parquet_static)

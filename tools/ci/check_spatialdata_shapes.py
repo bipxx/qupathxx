@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Exercise an actual SpatialData-produced shape element through native import."""
+
+import argparse
+from contextlib import closing
+from hashlib import file_digest
+from importlib.metadata import version
+import json
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+
+from check_imagej_roi import qro
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+from shapely.affinity import affine_transform
+from shapely.geometry import MultiPolygon, Polygon
+from spatialdata import SpatialData
+from spatialdata.models import ShapesModel
+from spatialdata.transformations import Affine, Identity
+import tifffile
+
+
+PROVIDER = "org.qupathxx.spatialdata-shapes"
+
+
+def sha(path):
+    with path.open("rb") as source:
+        return file_digest(source, "sha256").hexdigest()
+
+
+def qro_polygon(shape):
+    parts = shape.geoms if isinstance(shape, MultiPolygon) else [shape]
+    polygon = [(list(part.exterior.coords)[:-1], [list(hole.coords)[:-1] for hole in part.interiors]) for part in parts]
+    return bytes.fromhex(qro(3 if len(parts) > 1 else 2, polygon))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("cli", "manifest", "legacy_manifest", "output"):
+        parser.add_argument(name, type=lambda value: Path(value).resolve())
+    args = parser.parse_args()
+    root = args.output
+    root.mkdir()
+    prefix = [args.cli, "--format-plugins", args.manifest, "--format-plugins", args.legacy_manifest]
+    checks = {}
+
+    def run(label, *command, refusal=None):
+        result = subprocess.run(list(map(str, [*prefix, *command])), capture_output=True, encoding="utf8", timeout=60)
+        (root / f"{label}.log").write_text(result.stdout + result.stderr, encoding="utf8")
+        assert result.returncode == (2 if refusal else 0), (label, result.stdout, result.stderr)
+        if refusal:
+            assert refusal in result.stderr, (label, result.stderr)
+        checks[label] = result.returncode
+        return json.loads(result.stdout) if result.stdout.startswith("{") else {}
+
+    geom = [Polygon([(-2, -1), (5, -1), (5, 4), (-2, 4)], holes=[[(0, 0), (1, 0), (1, 1), (0, 1)]]),
+            MultiPolygon([Polygon([(7, 5), (10, 5), (10, 8), (7, 8)]),
+                          Polygon([(12, 6), (13, 6), (13, 8), (12, 8)])])]
+    ids = [9007199254740993, 9007199254740995]
+    matrix = np.array([[0, 2, 28], [1, 0, 12], [0, 0, 1]])
+    reverse = [1, 0, 2]
+    frame = gpd.GeoDataFrame(geometry=geom, index=pd.Index(ids, dtype="uint64", name="region_id"))
+    shapes = ShapesModel.parse(frame, transformations={
+        "image": Affine(matrix, input_axes=("x", "y"), output_axes=("x", "y")),
+        "reordered": Affine(matrix[reverse, :][:, reverse], input_axes=("y", "x"), output_axes=("y", "x")),
+        "original": Identity(),
+    })
+    store = root / "regions.zarr"
+    SpatialData(shapes={"rois": shapes}).write(store)
+    element = store / "shapes" / "rois"
+    parquet, metadata = element / "shapes.parquet", element / "zarr.json"
+    original = json.loads(metadata.read_bytes())
+    assert original["attributes"]["spatialdata_attrs"]["version"] == "0.3"
+    written = gpd.read_parquet(parquet)
+    assert written.index.tolist() == ids and written.crs is None
+    assert [part.wkb for part in written.geometry] == [part.wkb for part in geom]
+
+    image, base = root / "image.tif", root / "base.qpx"
+    tifffile.imwrite(image, np.zeros((48, 72), np.uint8), photometric="minisblack")
+    run("project", "project-create", image, base, "--reader", "tiff")
+    known = {path: sha(path) for path in (parquet, metadata, image, base)}
+    catalog = run("catalogue", "catalog")
+    providers = {record["provider_id"]: record for record in catalog["providers"]}
+    assert not catalog["diagnostics"] and providers[PROVIDER]["abi"] == 3
+    options = {"geometry": "geometry", "id": "region_id"}
+
+    def command(name, sidecar, output, source=parquet):
+        return ("annotations-import", PROVIDER, base, 1, source, output,
+                "--plugin-options-json", json.dumps({**options, "coordinate_system": name}),
+                "--plugin-metadata-json", sidecar)
+
+    expected = [qro_polygon(affine_transform(part, [0, 2, 1, 0, 28, 12])) for part in geom]
+    for name in ("image", "reordered"):
+        output = root / f"{name}.qpx"
+        result = run(f"import-{name}", *command(name, metadata, output))
+        assert [row["source_id"] for row in result["objects"]] == list(map(str, ids))
+        receipt = result["receipt"]
+        assert receipt["source_sha256"] == known[parquet]
+        recorded = json.loads(receipt["options"])
+        assert recorded["companion_sha256"] == known[metadata]
+        assert recorded["coordinate_system"] == name
+        with closing(sqlite3.connect(output.as_uri()+"?mode=ro", uri=True)) as db:
+            assert [row[0] for row in db.execute("SELECT geometry FROM objects ORDER BY CAST(id AS INTEGER)")] == expected
+            assert all(known[metadata].encode("ascii") in row[0] for row in db.execute("SELECT payload FROM object_properties"))
+
+    refused = root / "refused.qpx"
+    run("absent-system", *command("unregistered", metadata, refused), refusal="coordinate system is absent")
+    run("nonsibling", *command("image", store / "zarr.json", refused), refusal="must be a sibling")
+    altered = root / "altered"
+    altered.mkdir()
+    source = altered / "shapes.parquet"
+    shutil.copyfile(parquet, source)
+    sidecar = altered / "zarr.json"
+    for label, edit, reason in (
+        ("axes", lambda row: row["output"]["axes"][0].update(name="z"), "must name x and y"),
+        ("singular", lambda row: row.update(affine=[[1, 0, 0], [1, 0, 0]]), "must be invertible"),
+        ("geographic", lambda row: row["output"]["axes"][0].update(unit="degree"), "unit-valued space"),
+    ):
+        changed = json.loads(metadata.read_bytes())
+        edit(changed["attributes"]["coordinateTransformations"][0])
+        sidecar.write_text(json.dumps(changed), encoding="utf8")
+        run(label, *command("image", sidecar, refused, source), refusal=reason)
+    sidecar.write_text('{"node_type":"group","node_type":"array"}', encoding="utf8")
+    run("duplicate-json", *command("image", sidecar, refused, source), refusal="duplicate JSON member")
+
+    # The regular GeoParquet provider keeps its signed-source and CRS rules.
+    run("ordinary-refuses-unregistered", "annotations-import", "org.qupathxx.geoparquet", base, 1, parquet, refused,
+        "--plugin-options-json", json.dumps({**options, "coordinate_space": "image-pixels"}), refusal="Invalid GeoParquet XY bbox")
+    plain = root / "plain.parquet"
+    gpd.GeoDataFrame(geometry=[affine_transform(geom[0], [0, 2, 1, 0, 28, 12])], index=written.index[:1]).to_parquet(plain)
+    normal = run("ordinary-replay", "annotations-import", "org.qupathxx.geoparquet", base, 1, plain, root / "plain.qpx",
+                 "--plugin-options-json", json.dumps({**options, "coordinate_space": "image-pixels"}))
+    assert normal["objects"][0]["source_id"] == str(ids[0])
+    projected, projected_project = root / "projected.parquet", root / "projected.qpx"
+    written.set_crs("EPSG:3857").to_parquet(projected)
+    projected_options = {**options, "coordinate_space": "projected-xy", "source_crs": "EPSG:3857",
+                         "source_to_pixels": [0, 2, 28, 1, 0, 12]}
+    run("projected-replay", "annotations-import", "org.qupathxx.geoparquet", base, 1, projected, projected_project,
+        "--plugin-options-json", json.dumps(projected_options))
+    with closing(sqlite3.connect(projected_project.as_uri()+"?mode=ro", uri=True)) as db:
+        assert [row[0] for row in db.execute("SELECT geometry FROM objects ORDER BY CAST(id AS INTEGER)")] == expected
+    assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
+    assert all(sha(path) == digest for path, digest in known.items())
+    print(json.dumps({"checks": checks, "producer": version("spatialdata"), "geopandas": version("geopandas"),
+                      "module_sha256": providers[PROVIDER]["module_sha256"], "cli_sha256": sha(args.cli),
+                      "shape_sha256": known[parquet], "shape_metadata_sha256": known[metadata]}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -4,6 +4,9 @@
 #include "../format-common/wkb_geometry.hpp"
 #include "format_plugin_profile.hpp"
 #include "geoarrow_geometry.hpp"
+#ifdef QPX_SPATIALDATA_SHAPES
+#include "spatialdata_transform.hpp"
+#endif
 #include "../../cpp/include/qupathxx/detail/affine_numeric.hpp"
 #include <arrow/table.h>
 #include <arrow/util/key_value_metadata.h>
@@ -16,12 +19,28 @@ using namespace qpx_wkb;
 using namespace qpx_parquet;
 namespace json = qpx_native_json;
 constexpr std::size_t pool_limit = 4 * 1024 * 1024;
+#ifdef QPX_SPATIALDATA_SHAPES
+constexpr bool spatialdata_provider=true;
+#else
+constexpr bool spatialdata_provider=false;
+#endif
 
 struct Options {
     std::string_view geometry, id, name, classification;
     std::string_view crs;
     std::array<double, 6> affine{};
+    std::string_view coordinate_system,metadata_sha256;
+    bool registered() const {return !crs.empty() || spatialdata_provider;}
 };
+
+void validate_affine(const std::array<double,6>& affine) {
+    try {
+        qpx::detail::affine_inverse_linear(affine);
+    } catch (const std::invalid_argument&) {
+        fail(spatialdata_provider?"SpatialData affine must be invertible and well-conditioned":
+             "GeoParquet affine must be invertible and well-conditioned", QPX_READER_INVALID_REQUEST);
+    }
+}
 
 std::string_view epsg_code(std::string_view code) {
     valid(!code.empty() && code.size() <= 9 && code.front() != '0' &&
@@ -32,10 +51,9 @@ std::string_view epsg_code(std::string_view code) {
 
 Options options(const json::Tree& tree, qpx_reader_cancel_v1 cancel) {
     const auto& root = tree.root();
-    tree.keys(root, {"coordinate_space", "geometry", "id", "name", "class", "source_crs", "source_to_pixels"});
-    const auto space = json::string(tree.get(root, "coordinate_space"));
-    require(space == "image-pixels" || space == "projected-xy",
-            "GeoParquet requires explicit image-pixels or projected-xy");
+    if constexpr(spatialdata_provider)
+        tree.keys(root,{"coordinate_system","geometry","id","name","class","companion_metadata","companion_sha256","companion_name"});
+    else tree.keys(root, {"coordinate_space", "geometry", "id", "name", "class", "source_crs", "source_to_pixels"});
 
     auto name = [&](std::string_view key, bool required) -> std::string_view {
         const auto* field = tree.find(root, key);
@@ -47,10 +65,21 @@ Options options(const json::Tree& tree, qpx_reader_cancel_v1 cancel) {
         utf8(value, cancel);
         return value;
     };
-    Options out{name("geometry", true), name("id", true), name("name", false), name("class", false), {}};
+    Options out{name("geometry", true), name("id", true), name("name", false), name("class", false), {}, {}, {}, {}};
     const std::array selected{out.geometry, out.id, out.name, out.classification};
     for (auto at = selected.begin(); at != selected.end(); ++at)
         require(at->empty() || std::find(selected.begin(), at, *at) == at, "GeoParquet columns must be distinct");
+#ifdef QPX_SPATIALDATA_SHAPES
+    require(json::string(tree.get(root,"companion_name"))=="zarr.json","SpatialData requires the sibling zarr.json");
+    out.coordinate_system=name("coordinate_system",true);
+    out.metadata_sha256=json::string(tree.get(root,"companion_sha256"));
+    require(out.metadata_sha256.size()==64 && out.metadata_sha256.find_first_not_of("0123456789abcdef")==std::string_view::npos,
+            "Invalid SpatialData metadata SHA-256");
+    out.affine=qpx_spatialdata::pixel_transform(tree,tree.get(root,"companion_metadata"),out.coordinate_system);
+#else
+    const auto space = json::string(tree.get(root, "coordinate_space"));
+    require(space == "image-pixels" || space == "projected-xy",
+            "GeoParquet requires explicit image-pixels or projected-xy");
     const auto* crs = tree.find(root, "source_crs");
     const auto* affine = tree.find(root, "source_to_pixels");
     if (space == "image-pixels") {
@@ -65,11 +94,8 @@ Options options(const json::Tree& tree, qpx_reader_cancel_v1 cancel) {
     require(coefficients.size() == out.affine.size(), "GeoParquet affine requires six row-major coefficients");
     for (std::size_t i = 0; i < coefficients.size(); ++i)
         out.affine[i] = json::real(tree.nodes[coefficients[i]]);
-    try {
-        qpx::detail::affine_inverse_linear(out.affine);
-    } catch (const std::invalid_argument&) {
-        fail("GeoParquet affine must be invertible and well-conditioned", QPX_READER_INVALID_REQUEST);
-    }
+#endif
+    validate_affine(out.affine);
     return out;
 }
 
@@ -123,6 +149,8 @@ GeometryMetadata geometry_metadata(const json::Tree& tree, const Options& option
     valid(!primary.empty() && tree.find(columns, primary), "GeoParquet primary geometry has no column metadata");
     const auto& field = tree.get(columns, options.geometry);
     const auto encoding = json::string(tree.get(field, "encoding"));
+    if constexpr(spatialdata_provider)
+        valid(primary==options.geometry && encoding=="WKB","SpatialData requires its primary WKB geometry column");
     constexpr std::array<std::string_view, 6> native_encodings = {
         "point", "linestring", "polygon", "multipoint", "multilinestring", "multipolygon"};
     check_crs(tree, tree.find(field, "crs"), options.crs);
@@ -156,7 +184,7 @@ GeometryMetadata geometry_metadata(const json::Tree& tree, const Options& option
         valid(dimensions.size() == 4, "GeoParquet XY bbox must have four bounds");
         for (std::size_t i = 0; i < dimensions.size(); ++i)
             out.bbox[i] = json::real(tree.nodes[dimensions[i]]);
-        valid((!options.crs.empty() || (out.bbox[0] >= 0 && out.bbox[1] >= 0)) &&
+        valid((options.registered() || (out.bbox[0] >= 0 && out.bbox[1] >= 0)) &&
                   out.bbox[0] <= out.bbox[2] && out.bbox[1] <= out.bbox[3],
               "Invalid GeoParquet XY bbox");
         out.has_bbox = true;
@@ -193,11 +221,13 @@ struct GeometryImport {
     }
 
     void append(Node& node, std::string_view source_id, std::string_view name, std::string_view classification) {
+        if constexpr(spatialdata_provider)
+            valid(node.type==3 || node.type==6,"SpatialData Shapes profile requires Polygon or MultiPolygon rows");
         valid(!metadata.types || (metadata.types & (1u << node.type)),
               "Geometry type is absent from GeoParquet geometry_types");
         if (metadata.has_bbox)
             bounds.include(node, cancel);
-        if (!selection.crs.empty()) {
+        if (selection.registered()) {
             auto project = [&](Point& source) {
                 const auto xy = qpx::detail::affine_map_xy(selection.affine, source.x, source.y);
                 source = {xy[0], xy[1]};
@@ -215,6 +245,11 @@ struct GeometryImport {
         if (!id_type.empty())
             fact(facts, "geoparquet.source_id_type", id_type);
         fact(facts, "geoparquet.crs", selection.crs.empty() ? "null" : selection.crs);
+        if constexpr(spatialdata_provider) {
+            fact(facts,"spatialdata.version","0.3");
+            fact(facts,"spatialdata.coordinate_system",selection.coordinate_system);
+            fact(facts,"spatialdata.metadata_sha256",selection.metadata_sha256);
+        }
         const auto first = handle.rows.size();
         emit(handle, node, "", facts, name, cancel, source_id);
         for (auto i = first; i < handle.rows.size(); ++i)
@@ -263,7 +298,7 @@ void decode_wkb(File& source, GeometryImport& output) {
             });
         group.read<parquet::ByteArrayType>(geometry, false, [&](std::size_t row, const parquet::ByteArray* value) {
             valid(value->ptr && value->len >= 5 && value->len <= 1024 * 1024, "Invalid GeoParquet WKB byte length");
-            Wkb parser{{value->ptr, value->len}, 0, memory, {0, 0, cancel, !selection.crs.empty()}};
+            Wkb parser{{value->ptr, value->len}, 0, memory, {0, 0, cancel, selection.registered()}};
             auto node = parser.value();
             valid(parser.at == value->len, "Trailing GeoParquet WKB bytes");
             const auto& label = labels[row];
@@ -383,7 +418,7 @@ void decode_native(File& source, GeometryImport& output) {
                 const auto id = projection.integer_id
                     ? integer_ids.at(offset + std::size_t(row))
                     : output.id(text_at(ids.get(), row, 256, false, output.cancel));
-                Limits limits{0, 0, output.cancel, !selected.crs.empty()};
+                Limits limits{0, 0, output.cancel, selected.registered()};
                 auto node = qpx_geoarrow::geometry(geometry, row, kind, memory, limits);
                 output.append(node, id, text_at(name.get(), row, 4096, true, output.cancel),
                               text_at(classification.get(), row, 256, true, output.cancel));
@@ -409,15 +444,20 @@ void decode_geometries(Handle& handle, Bytes bytes, const Options& selection, qp
 
 inline constexpr char provider_version[] = QPX_GEOPARQUET_VERSION;
 struct Definition {
-    static constexpr const char *id = "org.qupathxx.geoparquet", *format = "geoparquet",
-        *name = "GeoParquet image-pixel annotations", *contract = QPX_GEOPARQUET_CONTRACT,
+    static constexpr const char *id = QPX_GEOPARQUET_ID, *format = QPX_GEOPARQUET_FORMAT,
+        *name = QPX_GEOPARQUET_NAME, *contract = QPX_GEOPARQUET_CONTRACT,
         *profile = QPX_FORMAT_PLUGIN_PROFILE_ID;
     static void validate_options(qpx_reader_string_v1 options) {
         require(options.size && options.size <= 4096, "GeoParquet requires explicit columns and image-pixel options");
     }
     static void decode(Handle& handle, Bytes file, const qpx_reader_open_v1& request) {
+        if constexpr(spatialdata_provider) {
+            const std::string_view path(request.path.data,std::size_t(request.path.size));
+            valid(std::filesystem::u8path(path).filename()=="shapes.parquet","SpatialData requires the selected shapes.parquet member");
+        }
         const json::Tree tree({request.options.data, std::size_t(request.options.size)},
-                              &handle.arena.memory, request.cancel, 7, 14, 3);
+                              &handle.arena.memory, request.cancel, spatialdata_provider?64:7,
+                              spatialdata_provider?512:14, spatialdata_provider?16:3);
         try {
             decode_geometries(handle, file, options(tree, request.cancel), request.cancel);
         } catch (const parquet::ParquetException&) {

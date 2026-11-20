@@ -62,3 +62,30 @@ QuPathxx source is AGPL-3.0-only. The statically linked decoder uses the
 component licenses in `source/plugins/parquet_matrix/decoder-sources.json`.
 GeoPandas and Shapely are development fixture producers.
 [GeoParquet 1.1.0 specification](https://geoparquet.org/releases/v1.1.0/)
+
+## SpatialData Shapes 0.3
+
+The separate `org.qupathxx.spatialdata-shapes` provider imports one selected
+SpatialData Zarr 3 shapes element with WKB Polygon or MultiPolygon rows.
+Supply the element's sibling `shapes.parquet` and `zarr.json`, its geometry
+and materialized ID columns, and the named output coordinate system that
+corresponds to the target image's level-zero pixels. The adapter uses the
+selected direct two-axis identity or affine and interprets rows and columns by
+their declared `x` and `y` axes. Native import checks the mapped geometry
+against the saved image. [SpatialData Shapes 0.3 producer](https://github.com/scverse/spatialdata/blob/v0.8.0/src/spatialdata/_io/io_shapes.py)
+
+```powershell
+qupathxx_format_import --format-plugins ABS_MANIFEST annotations-import org.qupathxx.spatialdata-shapes study.qpx 1 study.zarr/shapes/regions/shapes.parquet new.qpx --plugin-options-json '{"geometry":"geometry","id":"region_id","coordinate_system":"image"}' --plugin-metadata-json study.zarr/shapes/regions/zarr.json
+```
+
+The CLI guards both files through project publication. The receipt stores the
+exact Parquet and metadata digests and the selected transform document. Imported
+objects retain their exact source IDs and metadata digest. Select Z and time
+explicitly for target images with multiple planes. This profile covers a known
+pixel coordinate system. Raster registration, implicit row indices, dataset
+discovery and linked tables require their own contracts.
+
+Enable `-DQUPATHXX_READ_SPATIALDATA_SHAPES=ON` with the shared offline Parquet
+build inputs above, then build `qpx_spatialdata_shapes_plugin`. The standalone
+adapter is AGPL-3.0-only and reuses the same static Parquet SDK and notices.
+SpatialData is a BSD-3-Clause development fixture producer. [Producer license](https://github.com/scverse/spatialdata/blob/v0.8.0/LICENSE)
