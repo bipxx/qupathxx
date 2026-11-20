@@ -8,6 +8,24 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - replay TIFF pyramid transparency masks on their stored grids
+
+The prior quantitative reader refused a plain TIFF pyramid with a marked
+transparency SubIFD for each level. The reader now matches one stored mask to
+each level by grid, orientation and level flag. The authored two-level file
+stores its masks out of level order. Reopened RGBA crops match the independent
+expected bytes at both levels, including rotated storage, edge padding and
+display block boundaries. Raw RGB codes and validity match the stored image
+at both levels. Missing, duplicate and unmatched masks refuse publication.
+
+All 124 TIFF CLI checks passed with one cached build. The first test treated
+the structured NumPy array as a context manager. Removing that assumption and
+supplying the admitted OME ROI manifest let the same binaries pass every case.
+Carry the pyramid replay into the next Windows handoff.
+[Baseline](../build/tiff-pyramid-masks/baseline.log) ·
+[First test](../build/tiff-pyramid-masks/replay-01.log) ·
+[CLI checks](../build/tiff-pyramid-masks/replay-02.log)
+
 ## Verified locally - upgrade saved OpenSlide DICOM links through source review
 
 `--upgrade-dicom-wsi` reviews and adopts the admitted DICOM provider for an

@@ -952,7 +952,64 @@ def test_tiff_subifd_mask_refuses_a_different_grid(tmp_path):
         writer.write(np.ones((3, 5), dtype='u1'), subifds=1, metadata=None)
         writer.write(np.ones((3, 4), dtype=bool), photometric=4, subfiletype=4, metadata=None)
     result = run('--raw', source, raw)
-    assert result.returncode == 2 and 'transparency SubIFD requires one mask on the main image grid' in result.stderr
+    assert result.returncode == 2 and 'require matching image grids' in result.stderr
+    assert not raw.exists()
+
+
+@pytest.mark.parametrize('orientation', [1, 6])
+def test_tiff_pyramid_masks_follow_their_stored_levels(tmp_path, orientation):
+    source = tmp_path / 'pyramid.tif'
+    base = np.arange(9 * 515 * 3, dtype='u2').astype('u1').reshape(9, 515, 3)
+    reduced = base[::2, ::2].copy()
+    base_mask = np.indices(base.shape[:2]).sum(axis=0) % 2 == 0
+    reduced_mask = np.indices(reduced.shape[:2]).sum(axis=0) % 3 == 0
+    tags = [(274, 'H', 1, orientation, False)]
+    with tifffile.TiffWriter(source) as writer:
+        writer.write(base, photometric='rgb', subifds=3, metadata=None, extratags=tags)
+        writer.write(reduced_mask, photometric=4, subfiletype=5, metadata=None, extratags=tags)
+        writer.write(reduced, photometric='rgb', subfiletype=1, metadata=None, extratags=tags)
+        writer.write(base_mask, photometric=4, subfiletype=4, metadata=None, extratags=tags)
+    original = source.read_bytes()
+    project = tmp_path / 'pyramid.qpx'
+    result = run_format_import('project-create', source, project, '--reader', 'tiff')
+    assert result.returncode == 0, result.stderr
+
+    for level, (pixels, mask) in enumerate(((base, base_mask), (reduced, reduced_mask))):
+        if orientation == 6:
+            pixels, mask = np.rot90(pixels, -1), np.rot90(mask, -1)
+        raw, output = tmp_path / f'raw-{level}.npy', tmp_path / f'display-{level}.pam'
+        result = run('--raw-project', project, 1, raw, '--level', level, '--channels', 3, '--with-validity')
+        assert result.returncode == 0, result.stderr
+        samples = np.load(raw)
+        assert samples['valid'].all()
+        np.testing.assert_array_equal(samples['values'], pixels)
+
+        h, w = mask.shape
+        result = run('--project-region', project, 1, -(2 ** level), 0, level, w + 1, h, output)
+        assert result.returncode == 0, result.stderr
+        rgba = np.zeros((h, w + 1, 4), dtype='u1')
+        rgba[:, 1:, :3] = np.where(mask[..., None], pixels, 0)
+        rgba[:, 1:, 3] = 255 * mask
+        assert output.read_bytes().split(b'ENDHDR\n', 1)[1] == rgba.tobytes()
+    assert source.read_bytes() == original
+
+
+@pytest.mark.parametrize(('duplicate', 'diagnostic'), [
+    (False, 'require one matching mask per image grid'),
+    (True, 'Duplicate TIFF transparency SubIFDs'),
+])
+def test_tiff_pyramid_masks_refuse_incomplete_or_ambiguous_coverage(tmp_path, duplicate, diagnostic):
+    source, raw = tmp_path / 'ambiguous.tif', tmp_path / 'never.npy'
+    image = np.arange(35, dtype='u1').reshape(5, 7)
+    mask = np.ones(image.shape, dtype=bool)
+    with tifffile.TiffWriter(source) as writer:
+        writer.write(image, subifds=3 if duplicate else 2, metadata=None)
+        writer.write(image[::2, ::2], subfiletype=1, metadata=None)
+        writer.write(mask, photometric=4, subfiletype=4, metadata=None)
+        if duplicate:
+            writer.write(~mask, photometric=4, subfiletype=4, metadata=None)
+    result = run('--raw', source, raw)
+    assert result.returncode == 2 and diagnostic in result.stderr, result.stderr
     assert not raw.exists()
 
 

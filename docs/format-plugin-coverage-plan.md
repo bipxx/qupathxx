@@ -335,6 +335,11 @@ one-bit mask subfile, MSB fill order, and either no compression or PackBits.
 Raw output preserves UInt8 0/1, and the mask page has its own black-and-white
 preview. This profile was verified locally after Windows candidate 10.
 
+[Plain TIFF pyramid transparency](current-task.md#verified-locally---replay-tiff-pyramid-transparency-masks-on-their-stored-grids)
+also accepts one marked mask SubIFD per image level. Exact grid and orientation
+matching preserves RGBA coverage without resampling. Raw sample codes and
+validity follow the stored image levels.
+
 ### Whole-slide and vendor-format coverage
 
 The current [OpenSlide upstream index](https://openslide.org/formats/) names

@@ -588,13 +588,14 @@ class TiffData final {
                 throw std::invalid_argument("Packed grayscale OME-TIFF is outside the native pixel type profile");
             validate_color_map(root);
             Ifd base=root;base.sub.clear();root.levels.push_back(std::move(base));
+            std::map<std::pair<std::uint32_t,std::uint32_t>,std::shared_ptr<const Ifd>> masks;
             for(auto offset:root.sub) {if(++count>131072) throw std::length_error("TIFF directory catalog exceeds limit");select(root.file,offset);auto level=inspect();level.validate();
                 if(level.packed_mask() && !root.packed_mask()) {
-                    if(raw_->dimension_order!="XYC" || root.sub.size()!=1 || root.alpha ||
-                       !level.sub.empty() || level.width!=root.width || level.height!=root.height ||
-                       level.orientation!=root.orientation || (level.subfile_type&FILETYPE_REDUCEDIMAGE))
-                        throw std::invalid_argument("TIFF transparency SubIFD requires one mask on the main image grid without a pyramid or alpha channel");
-                    root.levels.front().transparency_mask=std::make_shared<const Ifd>(std::move(level));
+                    if(raw_->dimension_order!="XYC" || !level.sub.empty() || level.orientation!=root.orientation)
+                        throw std::invalid_argument("TIFF transparency SubIFD requires plain TIFF and matching orientation");
+                    const auto grid=std::make_pair(level.width,level.height);
+                    if(!masks.emplace(grid,std::make_shared<const Ifd>(std::move(level))).second)
+                        throw std::invalid_argument("Duplicate TIFF transparency SubIFDs on the same grid");
                     continue;
                 }
                 if(level.orientation!=root.orientation) throw std::invalid_argument("TIFF pyramid orientations differ");
@@ -604,6 +605,17 @@ class TiffData final {
                     throw std::invalid_argument("incompatible TIFF subresolution samples");
                 validate_color_map(level);
                 root.levels.push_back(std::move(level));}
+            if(!masks.empty()) {
+                if(masks.size()!=root.levels.size())
+                    throw std::invalid_argument("TIFF transparency SubIFDs require one matching mask per image grid");
+                for(std::size_t i=0;i<root.levels.size();++i) {
+                    auto& image=root.levels[i];
+                    const auto mask=masks.find({image.width,image.height});
+                    if(mask==masks.end() || image.alpha || bool(mask->second->subfile_type&FILETYPE_REDUCEDIMAGE)!=(i!=0))
+                        throw std::invalid_argument("TIFF transparency SubIFDs require matching image grids and level flags without alpha");
+                    image.transparency_mask=mask->second;
+                }
+            }
         }
         const auto& reference=roots_[mapping_.front().ifd];raw_->sample_type=reference.type();
         for(std::size_t level=0;level<reference.levels.size();++level) {const auto& d=reference.levels[level];double scale=1;
@@ -837,7 +849,7 @@ public:
             auto& self=*const_cast<TiffData*>(this);
             for(std::int64_t y=0;y<r.height;y+=256) for(std::int64_t x=0;x<r.width;x+=256) {
                 RawRegionRequest request;
-                request.region={r.x+x,r.y+y,0,std::min<std::int64_t>(256,r.width-x),
+                request.region={r.x+x*scale,r.y+y*scale,r.level,std::min<std::int64_t>(256,r.width-x),
                                 std::min<std::int64_t>(256,r.height-y)};
                 const auto mask=self.raw_locked(request,nullptr,true,root.transparency_mask.get());
                 const auto& codes=std::get<std::vector<std::uint8_t>>(mask.storage());
