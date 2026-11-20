@@ -11,6 +11,25 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - export distinct OME-TIFF timestamps by plane
+
+Classic TIFF and BigTIFF writers 1.3.0 use an optional ABI8 callback for complete
+T/Z/C timestamp tables. The host advertises the callback through the writer
+catalogue and keeps the original ABI8 route for common times. Incomplete OME
+timing and distinct times sent to an unsupported writer refuse before output.
+
+The 36 classic and 39 BigTIFF Windows checks and native region-export CTest
+passed with Python disabled. The exact 18 `DeltaT` entries and pixels matched
+through project reopen and re-export. The previous TIFF and OME-Zarr writers
+refused the distinct table. A retained host encoded common times through the
+new module's original ABI8 callback. A local-variable rename required one
+cached CLI relink. Local CLI SHA-256
+`6b7095631331ac2b476786d5cefaf0eb5875195136e6e9e2ee8ec71f948bae8c`.
+
+[Classic replay](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/plane-times-ome-tiff.json) ·
+[BigTIFF replay](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/plane-times-ome-bigtiff.json) ·
+[Retained ABI8 refusal](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/plane-times-old-writer.log)
+
 ## Verified locally - keep OME-TIFF timestamps for stack selections
 
 The retained conflicting-time fixture had 18 `DeltaT` entries. The baseline

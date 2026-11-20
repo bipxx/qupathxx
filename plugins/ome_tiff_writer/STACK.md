@@ -28,11 +28,11 @@ retains exact values. Readers that convert the XML value to float32 may round.
 Explicit timing must fit the finite float32 magnitude range and the generated
 OME-XML must fit the native reader's 1 MiB description limit. Each timepoint
 must agree across all channels and Z planes for native acquisition readback.
-When TIFF acquisition times vary across channels or Z planes, the host checks
-the selected planes. A subset with complete timestamps that agree at each time
-index can be exported. Missing or differing timestamps in that selection cause
-the export to fail. Earlier stack modules require regular saved timestamps for
-a multi-time export.
+When TIFF acquisition times vary across channels or Z planes, writers 1.3.0
+preserve a complete table of selected `DeltaT` values through the optional ABI8
+plane-timestamp extension. The format catalogue reports `export_plane_times`
+when the callback is available. A selection with missing timestamps fails.
+Earlier writers can export a subset with a common timestamp per time index.
 [OME-XML plane example](https://docs.openmicroscopy.org/ome-model/6.1.0/specifications/index.html)
 
 ## Export as OME-BigTIFF

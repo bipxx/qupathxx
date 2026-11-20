@@ -371,7 +371,7 @@ Json source_grid_json(const RawRegionExportGrid& grid) {
 struct StackAxes {
     double pitch_z=0,time_interval=0;
     std::optional<double> origin_z,origin_time;
-    std::vector<double> timepoints_seconds;
+    std::vector<double> timepoints_seconds,plane_times_seconds;
     const double* timestamps() const {return timepoints_seconds.empty()?nullptr:timepoints_seconds.data();}
 };
 
@@ -584,6 +584,7 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
         provenance["source_time_count"]=report.time_count;
         if(axes.origin_z)provenance["source_z_origin_um"]=*axes.origin_z;
         if(axes.origin_time)provenance["source_time_origin_seconds"]=*axes.origin_time;
+        if(!axes.plane_times_seconds.empty())provenance["source_plane_time_count"]=axes.plane_times_seconds.size();
     }
     const auto text=provenance.dump();
     std::vector<qpx_reader_string_v1> names(raw.channels());
@@ -628,7 +629,12 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
                     const qpx_image_timed_stack_request_v5 timed{sizeof(timed),0,stack_request,axes.timestamps()};
                     const qpx_image_file_pyramid_request_v8 pyramid{sizeof(pyramid),std::uint32_t(levels.size()),timed,
                         levels.data(),ImageWriterOutput::pyramid_samples};
-                    status=writer.image_file_pyramid.encode(&pyramid,&error);
+                    if(axes.plane_times_seconds.empty())status=writer.image_file_pyramid.encode(&pyramid,&error);
+                    else {
+                        const qpx_image_file_plane_times_request_v1 plane_timing{sizeof(plane_timing),0,pyramid,
+                            axes.plane_times_seconds.data(),axes.plane_times_seconds.size()};
+                        status=writer.image_file_plane_times(&plane_timing,&error);
+                    }
                 } else if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V5) {
                     const qpx_image_timed_stack_request_v5 timed{sizeof(timed),0,stack_request,axes.timestamps()};
                     status=writer.image_timed_stack.encode(&timed,&error);
@@ -788,10 +794,17 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         if(!stack && (options.z_count>1 || options.time_count>1))
             throw std::invalid_argument("Selected image writer supports one Z/time plane");
         if(stack) {
-            const auto selected_times=!calibration && metadata->timepoints_seconds.empty()?
-                detail::ome_tiff_selected_times(*server,request,options.z_count,options.time_count,cancelled):std::vector<double>{};
+            auto selected_times=!calibration && metadata->timepoints_seconds.empty()?
+                detail::ome_tiff_selected_times(*server,request,options.z_count,options.time_count,cancelled):detail::OmeTiffSelectedTimes{};
+            if(!selected_times.planes.empty() && !writer->image_file_plane_times)
+                throw std::invalid_argument("Selected OME-TIFF planes have different timestamps at one time index and the writer does not support per-plane times");
             axes=stack_axes(*metadata,request,options.time_count,calibration,report.output_grid,
-                            selected_times,detail::image_writer_explicit_time_abi(writer->info.abi),cancelled);
+                            selected_times.uniform,detail::image_writer_explicit_time_abi(writer->info.abi),cancelled);
+            if(!selected_times.planes.empty()) {
+                axes.time_interval=0;
+                axes.origin_time.reset();
+                axes.plane_times_seconds=std::move(selected_times.planes);
+            }
             report.z_count=options.z_count;
             report.time_count=options.time_count;
             const auto planes=std::size_t(report.z_count)*report.time_count;

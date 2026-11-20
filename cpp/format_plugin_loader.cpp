@@ -171,6 +171,10 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
         returned(error,errors.data(),errors.size(),status);
         if(api.struct_size!=sizeof(api) || api.abi_version!=info.abi)refuse("Image file pyramid writer API table mismatch");
         result->module->callback(api.describe);result->module->callback(api.encode);
+        if(const auto address=result->module->optional_symbol("qpx_image_file_plane_times_encode_v1")) {
+            result->image_file_plane_times=reinterpret_cast<decltype(result->image_file_plane_times)>(address);
+            result->module->callback(result->image_file_plane_times);
+        }
     } else if(info.domain==FormatPluginDomain::ImageWriter && info.abi==QPX_IMAGE_WRITER_ABI_V7) {
         auto entry=reinterpret_cast<decltype(&qpx_image_pyramid_entry_v7)>(result->module->symbol("qpx_image_pyramid_entry_v7"));
         auto& api=result->image_pyramid;api.struct_size=sizeof(api);

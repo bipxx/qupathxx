@@ -56,6 +56,7 @@ def main():
     if args.legacy_manifest:
         row, = run("timing-capability", region, *manifest, "--formats")["image_writers"]
         assert provider["abi"] in (5, 8) and row["export_file"] and row["export_stack"] and row["export_explicit_time"]
+        plane_times = row.get("export_plane_times", False)
     source = root / "source.ome.tif"
     names = ["Unused", "DNA & μ", "Antibody β"]
     shape = (4, 4, 3, 108, 132)
@@ -181,9 +182,31 @@ def main():
                          description=etree.tostring(timed_xml).decode("ascii"))
         incompatible = run("timed-conflict", region, "--raw", conflict, root / "conflicting-times.npy")
         assert "acquisition_timepoint_seconds" not in incompatible
-        run("timed-conflicting-stack", region, *manifest, "--raw", conflict, refused,
-            "--time-count", 3, "--z-count", 3, "--channels", 2, "--writer", writer,
-            expected="Selected OME-TIFF planes have different timestamps")
+        stack_selection = ("--time-count", 3, "--z-count", 3, "--channels", 2, "--writer", writer)
+        if plane_times:
+            distinct = root / "distinct-plane-times.ome.tif"
+            run("timed-distinct-stack", region, *manifest, "--raw", conflict, distinct, *stack_selection)
+            expected_times = [(int(p.get("TheT")), int(p.get("TheZ")), int(p.get("TheC")), float(p.get("DeltaT")))
+                              for p in pixels.findall(f"{OME}Plane")]
+
+            def check_distinct(path):
+                with tifffile.TiffFile(path) as doc:
+                    info = etree.fromstring(doc.ome_metadata.encode("utf8"))
+                    schema.assertValid(info)
+                    assert [(int(p.get("TheT")), int(p.get("TheZ")), int(p.get("TheC")), float(p.get("DeltaT")))
+                            for p in info.findall(f".//{OME}Plane")] == expected_times
+                    np.testing.assert_array_equal(doc.asarray(), planes.reshape(3, 3, 2, 91, 101))
+
+            check_distinct(distinct)
+            distinct_project = root / "distinct-plane-times.qpx"
+            run("timed-distinct-link", host, "project-create", distinct, distinct_project, "--reader", "tiff")
+            distinct_copy = root / "distinct-plane-times-copy.ome.tif"
+            run("timed-distinct-replay", region, *manifest, "--raw-project", distinct_project, 1,
+                distinct_copy, *stack_selection)
+            check_distinct(distinct_copy)
+        else:
+            run("timed-conflicting-stack", region, *manifest, "--raw", conflict, refused,
+                *stack_selection, expected="Selected OME-TIFF planes have different timestamps")
         selected_output = root / "selected-plane-times.ome.tif"
         selected_plane = ("--time-count", 3, "--width", 2, "--height", 2, "--writer", writer)
         run("timed-selected-plane", region, *manifest, "--raw", conflict, selected_output, *selected_plane)

@@ -26,7 +26,8 @@ std::string format_family_catalog_json() {
             {"import_text",value.import_text},{"import_file",value.import_file},
             {"export_text",value.export_text},{"export_file",value.export_file},
             {"clipboard",value.clipboard},{"class_context",value.class_context}});
-    for(const auto& value:format_plugin_infos()) {
+    for(const auto& provider:format_plugin_catalog().providers) {
+        const auto& value=provider->info;
         Json row{{"provider_id",value.provider_id},{"display_name",value.display_name},
             {"available",true},{"unavailable_reason",""},{"format_id",value.format_id},
             {"version",value.version},{"contract",value.contract},{"implementation_sha256",value.implementation_sha256}};
@@ -46,6 +47,7 @@ std::string format_family_catalog_json() {
             row["export_stack"]=image_writer_stack_abi(value.abi);
             row["export_explicit_time"]=image_writer_explicit_time_abi(value.abi);
             row["export_pyramid"]=image_writer_pyramid_abi(value.abi);
+            if(provider->image_file_plane_times)row["export_plane_times"]=true;
             if(value.abi==QPX_IMAGE_WRITER_ABI_V9)row["export_icc_profile"]=true;
             if(value.abi==QPX_IMAGE_WRITER_ABI_V10)row["export_preview"]=true;
             images.push_back(std::move(row));

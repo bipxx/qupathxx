@@ -37,6 +37,7 @@ struct PlaneGrid {
     std::uint32_t z=1,time=1;
     double pitch_z=0,time_interval=0;
     const double* timepoints_seconds=nullptr;
+    const double* plane_times_seconds=nullptr;
 };
 
 PixelType pixel_type(std::uint32_t sample) {
@@ -132,16 +133,17 @@ std::string ome_xml(const Request& request,PixelType type,const PlaneGrid& grid,
     xml += "<TiffData IFD=\"0\"";
     attribute(xml,"PlaneCount",ifds);
     xml += "/>";
-    if(grid.timepoints_seconds) {
+    if(grid.timepoints_seconds || grid.plane_times_seconds) {
         for(std::uint32_t t=0;t<grid.time;++t) {
             poll(request.cancel);
-            const auto time=grid.timepoints_seconds[t];
-            require(std::isfinite(time) && std::abs(time)<=std::numeric_limits<float>::max() &&
-                    (time==0 || std::abs(time)>=std::numeric_limits<float>::denorm_min()),
-                    "OME-TIFF DeltaT exceeds the finite OME-XML time range");
             for(std::uint32_t z=0;z<grid.z;++z)
                 for(std::uint32_t c=0;c<request.channels;++c) {
                     if((c&31)==0)poll(request.cancel);
+                    const auto index=(std::size_t(t)*grid.z+z)*request.channels+c;
+                    const auto time=grid.plane_times_seconds?grid.plane_times_seconds[index]:grid.timepoints_seconds[t];
+                    require(std::isfinite(time) && std::abs(time)<=std::numeric_limits<float>::max() &&
+                            (time==0 || std::abs(time)>=std::numeric_limits<float>::denorm_min()),
+                            "OME-TIFF DeltaT exceeds the finite OME-XML time range");
                     xml += "<Plane";
                     attribute(xml,"TheC",c);
                     attribute(xml,"TheZ",z);
@@ -354,23 +356,31 @@ void encode_image(const Request* request,const PlaneGrid& grid,Read read,
 #if QPX_TIFF_WRITER_ABI == 8
 using WriterApi=qpx_image_file_pyramid_api_v8;
 #define QPX_TIFF_ENTRY qpx_image_file_pyramid_entry_v8
+void encode_pyramid(const qpx_image_file_pyramid_request_v8* pyramid,const double* plane_times,std::uint64_t count) {
+    require(pyramid && pyramid->struct_size==sizeof(*pyramid) && pyramid->levels && pyramid->samples,
+            "Invalid OME-TIFF pyramid request");
+    const auto* request=&pyramid->file;
+    require(request->struct_size==sizeof(*request) && !request->reserved,
+            "Invalid OME-TIFF timed stack request");
+    const auto& stack=request->stack;
+    require(stack.struct_size==sizeof(stack) && !stack.reserved && !stack.samples && !stack.image.samples &&
+            (!request->timepoints_seconds || stack.time_interval==0),"Invalid OME-TIFF file stack request");
+    if(plane_times)require(!request->timepoints_seconds && !stack.time_interval && stack.image.channels &&
+        std::uint64_t(stack.z_count)*stack.time_count<=65534/stack.image.channels &&
+        count==std::uint64_t(stack.z_count)*stack.time_count*stack.image.channels,
+        "Invalid OME-TIFF per-plane timestamp table");
+    const PlaneGrid grid{stack.z_count,stack.time_count,stack.pitch_z,stack.time_interval,request->timepoints_seconds,plane_times};
+    encode_image(&stack.image,grid,[&](auto level,auto t,auto z,auto c,auto first,auto count,char* bytes){
+        return pyramid->samples(stack.image.context,level,t,z,c,first,count,bytes);
+    },pyramid->levels,pyramid->level_count);
+}
 qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_file_pyramid_request_v8* pyramid,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
-        require(pyramid && pyramid->struct_size==sizeof(*pyramid) && pyramid->levels && pyramid->samples,
-                "Invalid OME-TIFF pyramid request");
-        const auto* request=&pyramid->file;
-        require(request->struct_size==sizeof(*request) && !request->reserved,
-                "Invalid OME-TIFF timed stack request");
-        const auto& stack=request->stack;
-        require(stack.struct_size==sizeof(stack) && !stack.reserved && !stack.samples && !stack.image.samples &&
-                (!request->timepoints_seconds || stack.time_interval==0),"Invalid OME-TIFF file stack request");
-        const PlaneGrid grid{stack.z_count,stack.time_count,stack.pitch_z,stack.time_interval,request->timepoints_seconds};
-        encode_image(&stack.image,grid,[&](auto level,auto t,auto z,auto c,auto first,auto count,char* bytes){
-            return pyramid->samples(stack.image.context,level,t,z,c,first,count,bytes);
-        },pyramid->levels,pyramid->level_count);
+        encode_pyramid(pyramid,nullptr,0);
         return QPX_READER_OK;
     });
 }
+
 #else
 using WriterApi=qpx_image_writer_api_v1;
 #define QPX_TIFF_ENTRY qpx_image_writer_entry_v1
@@ -411,3 +421,16 @@ QPX_TIFF_ENTRY(std::uint32_t abi,WriterApi* out,qpx_reader_text_v1* error) {
         return QPX_READER_OK;
     });
 }
+
+
+#if QPX_TIFF_WRITER_ABI == 8
+extern "C" QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_image_file_plane_times_encode_v1(const qpx_image_file_plane_times_request_v1* request,qpx_reader_text_v1* error) {
+    return boundary(error,[&]() -> qpx_reader_status_v1 {
+        require(request && request->struct_size==sizeof(*request) && !request->reserved && request->plane_times_seconds,
+                "Invalid OME-TIFF per-plane time request");
+        encode_pyramid(&request->pyramid,request->plane_times_seconds,request->plane_count);
+        return QPX_READER_OK;
+    });
+}
+#endif
