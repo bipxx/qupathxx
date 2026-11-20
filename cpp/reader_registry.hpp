@@ -45,7 +45,7 @@ ReaderRoute desktop_add_selection(const std::string& path,const std::string& req
 ReaderRoute desktop_startup_selection(const std::string& path,const std::string& requested,
     ReaderFeatures features=reader_features());
 // Opt-in probe for the admitted Huron single-file brightfield TIFF route.
-std::shared_ptr<ImageServer> open_huron_tiff_if_recognized(const std::string&);
+std::shared_ptr<ImageServer> open_scanner_tiff_for_nominal_rgb(const std::string&);
 std::shared_ptr<ImageServer> open_reader(const std::string& path,const ReaderSelection&,
     const ReaderOpenOptions& options={},const std::atomic<bool>* cancelled=nullptr);
 // Invocation options replace the selected plugin's manifest defaults for this open.

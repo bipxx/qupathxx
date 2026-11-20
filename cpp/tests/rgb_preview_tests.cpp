@@ -46,7 +46,7 @@ int main(int argc,char** argv){try {
     check(source->read_region({0,0,0,17,13}).bytes()==dense_image_server(Image(17,13,rgb))->read_region({0,0,0,17,13}).bytes());
     source->close();rejects([&]{open_rgb_nominal_source(path.u8string(),"unknown");});rejects([&]{open_rgb_nominal_source("");});
     std::cout<<"Native nominal preview: owned exact RGB, calibration/unknown/overflow, pre/post-read cancel, closed/null source and native reader selection passed\n";
-    if(argc==2) {
+    if(argc>=2) {
         const auto automatic=open_rgb_nominal_source(argv[1]);
         const auto explicit_slide=open_rgb_nominal_source(argv[1],"openslide");
         check(automatic->reader_id()=="openslide" && automatic->metadata().vendor=="huron");
@@ -58,5 +58,18 @@ int main(int argc,char** argv){try {
         const RegionRequest region{0,0,0,128,96};
         check(display->server()->read_region(region).bytes()==read_rgb_nominal_region(*explicit_slide,crop).bytes());
         std::cout<<"Pinned Huron TIFF selected OpenSlide and preserved nominal preview pixels and calibration\n";
+    }
+    if(argc==3) {
+        const auto automatic=open_rgb_nominal_source(argv[2]);
+        const auto explicit_slide=open_rgb_nominal_source(argv[2],"openslide");
+        const auto& metadata=automatic->metadata();
+        check(automatic->reader_id()=="openslide" && metadata.vendor=="trestle");
+        check(metadata.width==40000 && metadata.height==27712 && metadata.levels.size()==7);
+        check(metadata.pixel_width_um==0.57469189167022705 && metadata.pixel_height_um==0.57506245374679565);
+        const RgbNominalRequest crop(19904,13856,128,96,1);
+        const auto display=make_rgb_nominal_preview(Document(automatic),crop);
+        check(display->pixel_width_um()==metadata.pixel_width_um && display->pixel_height_um()==metadata.pixel_height_um);
+        check(display->server()->read_region({0,0,0,128,96}).bytes()==read_rgb_nominal_region(*explicit_slide,crop).bytes());
+        std::cout<<"Pinned Trestle TIFF selected OpenSlide and preserved stitched pixels and per-axis calibration\n";
     }
 }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}}

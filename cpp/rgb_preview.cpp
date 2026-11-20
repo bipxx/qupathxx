@@ -15,7 +15,7 @@ std::shared_ptr<ImageServer> open_rgb_nominal_source(const std::string& path,con
     detail::bounded_utf8(path,32768);if(path.empty())throw std::invalid_argument("Source path must not be empty");
     const auto selection=detail::select_reader(path,requested,detail::ReaderPolicy::RgbNominal,detail::reader_features());
     if(requested=="auto" && selection.provider_id=="tiff" && !is_ome_tiff_path(path))
-        if(auto source=detail::open_huron_tiff_if_recognized(path))
+        if(auto source=detail::open_scanner_tiff_for_nominal_rgb(path))
             return source;
     return detail::open_reader(path,selection,{},nullptr);
 }

@@ -8,6 +8,25 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - select the Trestle scanner geometry in native nominal preview
+
+The automatic nominal SDK refused the pinned CC0 Trestle CMU-1 TIFF after
+choosing the quantitative decoder. The guarded selector now recognizes the
+Trestle scanner in OpenSlide and opens its stitched 40,000 × 27,712 image.
+The native preview preserved all seven levels on the source and its separate
+X/Y pitches of 0.57469189167022705 and 0.57506245374679565 µm. A 128 × 96 crop
+across a tile seam matched the explicit OpenSlide path sample for sample.
+
+One cached build passed the native preview and reader registry suites and the
+explicit Huron/Trestle fixture run. Only the TIFF needed to be extracted from
+the pinned archive. The observed preview uses the scanner's standard tile
+overlap metadata and does not claim per-tile overrides or raw access. Carry
+the scoped native preview checks into the next consolidated handoff.
+[Baseline](../build/openslide-trestle-coverage/preview-baseline.log) ·
+[OpenSlide properties](../build/openslide-trestle-coverage/native-properties.log) ·
+[Preview](../build/openslide-trestle-coverage/preview.log) ·
+[Native suites](../build/openslide-trestle-coverage/native-tests.log)
+
 ## Verified locally - bind MIRAX slide companions to project verification
 
 The frozen Windows CLI opened the pinned CC0 MIRAX JPEG slide and reported

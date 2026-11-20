@@ -151,14 +151,15 @@ private:
 bool has_openslide() { return true; }
 std::shared_ptr<ImageServer> open_slide(const std::string& path) { return std::make_shared<OpenSlideServer>(path); }
 namespace detail {
-std::shared_ptr<ImageServer> open_huron_tiff_if_recognized(const std::string& path) {
+std::shared_ptr<ImageServer> open_scanner_tiff_for_nominal_rgb(const std::string& path) {
     const auto absolute=std::filesystem::absolute(std::filesystem::u8path(path)).lexically_normal().u8string();
     const ReaderFileGuard guard(absolute);
-    const char* vendor=openslide_detect_vendor(absolute.c_str());
-    auto server=vendor && std::string_view(vendor)=="huron"?open_slide(absolute):nullptr;
+    const char* detected=openslide_detect_vendor(absolute.c_str());
+    const std::string_view vendor=detected?detected:"";
+    auto server=(vendor=="huron" || vendor=="trestle")?open_slide(absolute):nullptr;
     guard.verify();
-    if(server && server->metadata().vendor!="huron")
-        throw std::runtime_error("TIFF reader changed during Huron source selection");
+    if(server && server->metadata().vendor!=vendor)
+        throw WorkflowInputChanged("TIFF vendor changed during nominal RGB source selection");
     return server;
 }
 }
@@ -168,7 +169,7 @@ namespace qpx {
 bool has_openslide() { return false; }
 std::shared_ptr<ImageServer> open_slide(const std::string&) { throw std::runtime_error("rebuild with QUPATHXX_BUILD_OPENSLIDE=ON and OpenSlide_ROOT pointing to an SDK"); }
 namespace detail {
-std::shared_ptr<ImageServer> open_huron_tiff_if_recognized(const std::string&) {return {};}
+std::shared_ptr<ImageServer> open_scanner_tiff_for_nominal_rgb(const std::string&) {return {};}
 }
 }
 #endif

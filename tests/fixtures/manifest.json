@@ -52,6 +52,28 @@
       "source_ids": []
     }
   },
+  "trestle_w01": {
+    "filename": "CMU-1.zip",
+    "source": "https://openslide.cs.cmu.edu/download/openslide-testdata/Trestle/CMU-1.zip",
+    "bytes": 166582923,
+    "sha256": "d52070d474de8cdaf3a6e2934dff077b0aee6e957c7883b101388770b6910b39",
+    "purpose": "W01 OpenSlide Trestle brightfield overlap geometry and native nominal preview",
+    "members": {
+      "CMU-1.tif": {
+        "bytes": 163649046,
+        "sha256": "dcb9b4ffc324334561eb744923dd4b3e8072fee369266b8b89e7deecc23dc216"
+      }
+    },
+    "material": {
+      "id": "openslide-trestle-cmu-1-cc0",
+      "category": "admitted_open",
+      "kind": "evaluation_data",
+      "license_id": "CC0-1.0",
+      "license_evidence": "https://openslide.cs.cmu.edu/download/openslide-testdata/Trestle/index.yaml",
+      "attribution": "OpenSlide test-data contributors",
+      "source_ids": []
+    }
+  },
   "h5ad_schema2": {
     "filename": "h5ad/schema2.qmx",
     "bytes": 32768,
