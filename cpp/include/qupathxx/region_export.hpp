@@ -35,11 +35,17 @@ struct RawRegionExportGrid {
 struct RawRegionProjectAxes {
     std::optional<double> z_spacing_um, z_position_um, timepoint_seconds;
 };
+struct RawRegionProjectXY {
+    std::optional<double> base_pixel_width_um, base_pixel_height_um;
+};
 struct RawRegionProjectSource {
     std::string project_id, project_sha256;
     std::uint64_t generation = 0, image_id = 0;
     // Effective positions for the requested plane when the document has an override.
     std::optional<RawRegionProjectAxes> axes = std::nullopt;
+    // Effective document spacing if it differs from acquisition calibration.
+    // An empty quantity records an unknown axis, including a cleared override.
+    std::optional<RawRegionProjectXY> xy = std::nullopt;
 };
 struct RawRegionExportReport {
     std::string reader;

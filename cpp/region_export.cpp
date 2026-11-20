@@ -127,6 +127,10 @@ Json project_axes_json(const RawRegionProjectAxes& axes) {
     return {{"z_spacing_um",quantity(axes.z_spacing_um)},{"z_position_um",quantity(axes.z_position_um)},
             {"timepoint_seconds",quantity(axes.timepoint_seconds)}};
 }
+Json project_xy_json(const RawRegionProjectXY& xy) {
+    return {{"base_pixel_width_um",xy.base_pixel_width_um?Json(*xy.base_pixel_width_um):Json(nullptr)},
+            {"base_pixel_height_um",xy.base_pixel_height_um?Json(*xy.base_pixel_height_um):Json(nullptr)}};
+}
 Json bundle_receipt(const RawRegionExportReport& report) {
     const auto& meta=*report.metadata;
     const auto& level=meta.levels.at(std::size_t(report.request.region.level));
@@ -179,6 +183,15 @@ void verify_bundle_project_axes(const Json& region) {
        (!spacing.is_null() && (spacing.get<double>()<=0 ||
          position.get<double>()!=spacing.get<double>()*z.get<std::uint32_t>())))
         invalid_bundle("inconsistent project Z calibration");
+}
+void verify_bundle_project_xy(const Json& xy) {
+    if(!xy.is_object() || xy.size()!=2 || !xy.contains("base_pixel_width_um") ||
+       !xy.contains("base_pixel_height_um"))
+        invalid_bundle("invalid project XY calibration");
+    for(const auto& value:xy)
+        if(!value.is_null() && (!value.is_number() || !std::isfinite(value.get<double>()) ||
+                                value.get<double>()<=0))
+            invalid_bundle("invalid project XY calibration");
 }
 std::uint64_t bundle_integer(const Json& region,const char* key) {
     const auto& number=region.at(key);
@@ -336,6 +349,9 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         throw std::invalid_argument("Plugin NumPy array export requires complete valid samples; "
                                     "choose an in-bounds region without missing pixels");
     }
+    if(project && project->xy && project->xy->base_pixel_width_um==metadata->pixel_width_um &&
+       project->xy->base_pixel_height_um==metadata->pixel_height_um)
+        project->xy.reset();
     RawRegionExportReport report{server->reader_id(),
                                  request,
                                  metadata,
@@ -429,6 +445,7 @@ RawRegionExportReport export_project_raw_region(const std::string& path,std::uin
     const auto server=detail::open_project_image_reader(*document,cancelled);
     const auto verified_source=project->source_verification(image);
     RawRegionProjectSource project_source{project->identity(),input.sha256(),project->generation(),image};
+    project_source.xy=RawRegionProjectXY{document->pixel_width_um(),document->pixel_height_um()};
     if(document->image_axis_calibration())
         project_source.axes=RawRegionProjectAxes{document->z_spacing_um(),
             document->z_position_um(options.request.z),document->timepoint_seconds(options.request.t)};
@@ -454,6 +471,8 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
             out << ",\"project\":" << project_source_json(*r.project).dump();
             if(r.project->axes)
                 out << ",\"project_axes\":" << project_axes_json(*r.project->axes).dump();
+            if(r.project->xy)
+                out << ",\"project_xy\":" << project_xy_json(*r.project->xy).dump();
         }
         out << "}\n";
         return out.str();
@@ -479,6 +498,8 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
         result["project"]=project_source_json(*r.project);
         if(r.project->axes)
             result["project_axes"]=project_axes_json(*r.project->axes);
+        if(r.project->xy)
+            result["project_xy"]=project_xy_json(*r.project->xy);
     }
     if (r.reader == "ome-zarr") {
         if (!r.output_grid)
@@ -545,6 +566,10 @@ std::string inspect_raw_region_bundle(const std::string& zip,const std::string* 
     if(region.contains("project_axes")) {
         if(!project_bound)invalid_bundle("unexpected project axis calibration");
         verify_bundle_project_axes(region);
+    }
+    if(region.contains("project_xy")) {
+        if(!project_bound)invalid_bundle("unexpected project XY calibration");
+        verify_bundle_project_xy(region.at("project_xy"));
     }
     const auto& source=receipt.at("reader_source");
     if((region.contains("reader_source") && region.at("reader_source")!=source) ||

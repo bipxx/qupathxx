@@ -8,6 +8,23 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - retain effective project XY calibration in raw exports
+
+A calibrated TIFF project with edited or cleared XY spacing exported only
+the acquisition spacing. The native receipt and bundle now retain effective
+document spacing when it differs, including null for a cleared axis. Existing
+acquisition fields and sample bytes are preserved. Offline extraction verifies
+the new field and refuses invalid spacing before writing output.
+
+All 115 TIFF CLI checks and the native region export suite passed. The first
+test run attempted to resize a stored ZIP member with the in-place mutation
+helper. Equal-length invalid values kept the required refusal assertion and
+passed with the same binaries. [Prior failure](../build/project-raw-xy/baseline.log) ·
+[CLI checks](../build/project-raw-xy/retry.log) ·
+[Native export checks](../build/project-raw-xy/region-export.log)
+
+Use these checks for the next consolidated native handoff.
+
 ## Verified locally - import explicitly selected TIFF label pages
 
 The prior CLI rejected explicit series selection for a multipage mask.

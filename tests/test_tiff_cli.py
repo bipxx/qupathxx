@@ -1441,6 +1441,58 @@ def test_project_region_renders_saved_channel_view_and_guards_sources(tmp_path):
     assert not refused.exists() and not list(tmp_path.glob('*.qpx-tmp-*'))
 
 
+@pytest.mark.parametrize('cleared', [False, True])
+def test_raw_project_retains_effective_xy_calibration(tmp_path, cleared):
+    if not q.has_project:
+        pytest.skip('project storage is unavailable')
+    source, saved, archive = (tmp_path / name for name in ('source.tif', 'saved.qpx', 'raw.zip'))
+    pixels = np.arange(15, dtype='u2').reshape(3, 5)
+    tifffile.imwrite(source, pixels, resolution=(10000, 5000), resolutionunit='CENTIMETER',
+                     metadata=None)
+    project = q.Project()
+    image = project.add_tiff_image(str(source))
+    document = project.document(image)
+    if cleared:
+        document.clear_calibration()
+        expected = (None, None)
+    else:
+        document.set_calibration(0.625, 1.25)
+        expected = (0.625, 1.25)
+    project.save(str(saved))
+    del document, project
+    result = run('--raw-project', saved, image, archive, '--bundle',
+                 *(['--with-validity'] if cleared else []))
+    assert result.returncode == 0, result.stderr
+    region = json.loads(result.stdout)
+    assert region['project_xy'] == dict(zip(('base_pixel_width_um', 'base_pixel_height_um'), expected))
+    source.rename(tmp_path / 'offline.tif')
+    saved.rename(tmp_path / 'offline.qpx')
+    output = tmp_path / 'raw.npy'
+    result = run('--extract-raw-bundle', archive, output)
+    assert result.returncode == 0, result.stderr
+    receipt = json.loads(result.stdout)
+    assert receipt['region'] == region
+    assert receipt['calibration'] == {'base_pixel_width_um': 1, 'base_pixel_height_um': 2,
+                                      'level_downsample': 1}
+    raw = np.load(output)
+    if cleared:
+        assert raw['valid'].all()
+        raw = raw['values']
+    np.testing.assert_array_equal(raw[..., 0], pixels)
+
+    # The byte-level archive helper replaces a stored member in place.
+    receipt['region']['project_xy']['base_pixel_width_um'] = -1.0 if cleared else -1.25
+    receipt.pop('receipt_sha256')
+    canonical = lambda data: json.dumps(data, sort_keys=True, separators=(',', ':')).encode()
+    receipt['receipt_sha256'] = hashlib.sha256(canonical(receipt)).hexdigest()
+    bad = tmp_path / 'bad-calibration.zip'
+    bad.write_bytes(change_member(archive.read_bytes(), 'receipt.json', lambda _: canonical(receipt) + b'\n'))
+    refused = tmp_path / 'refused.npy'
+    result = run('--extract-raw-bundle', bad, refused)
+    assert result.returncode == 2 and 'invalid project XY calibration' in result.stderr
+    assert not refused.exists()
+
+
 def test_raw_project_uses_saved_view_and_protects_links(tmp_path):
     if not q.has_project:
         pytest.skip('project storage is unavailable')
@@ -1482,6 +1534,7 @@ def test_raw_project_uses_saved_view_and_protects_links(tmp_path):
     receipt = export(default, '--channel', 1)
     assert (receipt['z'], receipt['time'], receipt['series']) == (2, 1, 0)
     assert receipt['project'] == expected_project
+    assert 'project_xy' not in receipt
     assert receipt['project_axes'] == {'z_spacing_um': 4.5, 'z_position_um': 9, 'timepoint_seconds': None}
     np.testing.assert_array_equal(np.load(default)[..., 0], values[1, 2, 1])
     explicit = tmp_path / 'explicit.zip'

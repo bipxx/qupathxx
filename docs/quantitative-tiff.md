@@ -203,6 +203,11 @@ bundle include `project_axes` for the actual Z and time indices exported.
 It records document Z spacing, Z position and the timestamp in seconds.
 Unknown positions are explicitly null. The reader's acquisition calibration
 and the array bytes retain their original meaning.
+When document XY calibration differs from acquisition, `project_xy` records
+the effective base-level pixel width and height in micrometres. Null values
+preserve cleared or unknown axes. The bundle keeps acquisition values in
+`calibration`. At reduced levels, multiply base spacing by the bundle's
+`calibration.level_downsample` to get output sample spacing.
 
 `--project-region` uses the saved reader's display view, including its
 channels and contrast ranges, to write RGBA8 PAM. Supply level-zero X and Y,
