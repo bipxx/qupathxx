@@ -20,6 +20,7 @@ import subprocess
 import stat
 import struct
 import zipfile
+import zlib
 import check_material_staging as admission
 
 
@@ -188,12 +189,17 @@ def published_bundle(source, expected_digest):
             if hashlib.file_digest(module, 'sha256').hexdigest() != validation.get('ome_roi_provider_sha256'):
                 raise ValueError('OME ROI module differs from the verified provider')
         checks.add('ome_tiff_roi')
-    for key in ('tiff_two_bit_labels', 'ome_bigtiff_routes', 'tiff_project_mask_replay'):
+    for key in ('tiff_two_bit_labels', 'ome_bigtiff_routes', 'tiff_project_mask_replay', 'tiff_pyramid_replay'):
         enabled = validation.get(key, False)
         if type(enabled) is not bool:
             raise ValueError('Invalid TIFF verification flag: ' + key)
         if enabled:
             checks.add(key)
+    dicom_review = validation.get('dicom_project_review', False)
+    if type(dicom_review) is not bool or (dicom_review and 'dicom' not in archives):
+        raise ValueError('DICOM project review verification requires the DICOM provider archive')
+    if dicom_review:
+        checks.add('dicom_project_review')
     return source_id, archives, None, None, checks
 
 
@@ -305,6 +311,67 @@ def check_dicom(run, native, root, manifest):
         raise ValueError('DICOM replay changed the saved project or primary instance')
     return {'project_sha256': before, 'crop_sha256': expected, 'changed_crop_sha256': changed_expected,
             'changed_companion_refused': True}
+
+
+def check_dicom_project_review(run, native, root, manifest):
+    fixture = Path(__file__).resolve().parent/'dicom-wsi-fixture'
+    series = root/'series'
+    series.mkdir(parents=True)
+    primary, companion = series/'z_part1.dcm', series/'a_part2.dcm'
+    for path in (primary, companion):
+        shutil.copyfile(fixture/path.name, path)
+    importer, region = (native/name for name in ('qupathxx_format_import.exe', 'qupathxx_region.exe'))
+    plugin = ['--reader-plugins', manifest]
+    provider = 'org.qupathxx.dicom-wsi'
+    auto, legacy, upgraded, migrated = (root/name for name in ('auto.qpx', 'legacy.qpx', 'upgraded.qpx', 'migrated.qpx'))
+    automatic = json.loads(run('dicom-review-auto-create', [importer, *plugin, 'project-create', primary, auto]).read_bytes())
+    old = json.loads(run('dicom-review-legacy-create', [importer, 'project-create', primary, legacy]).read_bytes())
+    if (automatic['reader'], old['reader']) != (provider, 'openslide'):
+        raise ValueError('Automatic DICOM creation differs with or without the configured provider')
+    legacy_digest = sha(legacy)
+
+    foreign = root/'study.qpproj'
+    foreign.write_text(json.dumps({'version': '0.7.0', 'images': [{'entryID': 1, 'imageName': 'DICOM',
+        'serverBuilder': {'builderType': 'uri', 'providerClassName': 'qupath.lib.images.servers.bioformats.BioFormatsServerBuilder',
+                          'uri': primary.as_uri(), 'args': ['--series', '0'], 'metadata': {'width': 27, 'height': 16}}}]}),
+        encoding='utf8')
+    preview_args = [importer, *plugin, 'qupath-project-preview', foreign]
+    preview = json.loads(run('dicom-review-preview', preview_args).read_bytes())
+    if preview['issues'] or [image['reader'] for image in preview['images']] != [provider]:
+        raise ValueError('QuPath migration did not select the guarded DICOM provider')
+    original = companion.rename(root/'old-companion.dcm')
+    shutil.copyfile(original, companion)
+    import_args = [importer, *plugin, 'qupath-project-import', foreign, migrated, '--expect-review']
+    stale = run('dicom-review-reject-stale', [*import_args, preview['review_sha256']], expected_exit=2)
+    if migrated.exists() or 'review changed' not in json.loads(stale.read_bytes())['error']:
+        raise ValueError('DICOM migration reused a stale companion review')
+    fresh = json.loads(run('dicom-review-refresh', preview_args).read_bytes())
+    run('dicom-review-migrate', [*import_args, fresh['review_sha256']])
+
+    review = json.loads(run('dicom-review-upgrade', [importer, *plugin, 'project-review-source', legacy,
+                            old['image_id'], primary, '--upgrade-dicom-wsi']).read_bytes())
+    if (review['comparison'] != 'changed_implementation' or not review['requires_acceptance']
+            or review['scope'] != 'compound_files'
+            or [Path(item['path']) for item in review['companions']] != [companion]):
+        raise ValueError('DICOM upgrade review did not bind the new implementation and companion')
+    adopt = [importer, *plugin, 'project-adopt-source', legacy, old['image_id'], primary,
+             review['review_sha256'], upgraded, '--upgrade-dicom-wsi']
+    refused = run('dicom-review-reject-unaccepted', adopt, expected_exit=2)
+    if upgraded.exists() or 'explicit accept_changed' not in json.loads(refused.read_bytes())['error']:
+        raise ValueError('DICOM upgrade adopted a new implementation without acceptance')
+    run('dicom-review-adopt', [*adopt, '--accept-changed'])
+    expected = '0acd09b59e5c345d2965262bf4aa10205dde048f4653f07df15111d49e649df1'
+    for name, project in [('migrated', migrated), ('upgraded', upgraded)]:
+        output = root/(name+'.pam')
+        replay = json.loads(run('dicom-review-'+name+'-crop', [region, *plugin, '--project-region',
+                                project, 1, 13, 4, 0, 12, 6, output, '--receipt']).read_bytes())
+        if (replay['reader'] != provider or replay['sha256'] != expected or sha(output) != expected
+                or [Path(item['path']) for item in replay['reader_source']['companions']] != [companion]):
+            raise ValueError('DICOM migration or upgrade changed guarded crop replay')
+    if sha(legacy) != legacy_digest:
+        raise ValueError('DICOM upgrade changed the input project')
+    return {'crop_sha256': expected, 'migrated_sha256': sha(migrated), 'upgraded_sha256': sha(upgraded),
+            'changed_review_refused': True, 'unaccepted_upgrade_refused': True}
 
 
 def check_spatial_deflate_index(run, cli, root, names):
@@ -767,6 +834,84 @@ def check_tiff_project_mask_replay(run, native, root):
     return {'record': reopened['record'], 'measurements_sha256': sha(measurements), 'bundle_sha256': sha(bundle)}
 
 
+def check_tiff_pyramid_replay(run, native, root):
+    root.mkdir()
+    source = root/'pyramid.tif'
+    grids = [(17, 513), (2, 33)]
+
+    def sample(level, x, y):
+        return (7*x + 31*y + 43*level) % 256
+
+    def covered(level, x, y):
+        return (x + 2*y + level) % 3 != 0
+
+    # Masks precede/follow the corresponding raster, so child position cannot
+    # supply the association. Store both Deflate compression tags.
+    directories, payloads = [], []
+    for level, mask, compression in [(0, False, 1), (1, True, 8), (1, False, 1), (0, True, 32946)]:
+        width, height = grids[level]
+        if mask:
+            packed = bytes(sum(int(covered(level, x, y)) << (7-x%8)
+                               for x in range(start, min(width, start+8)))
+                           for y in range(height) for start in range(0, width, 8))
+            data = zlib.compress(packed)
+        else:
+            data = bytes(sample(level, x, y) for y in range(height) for x in range(width))
+        directories.append([(254, 4, 1, 4*mask+level), (256, 4, 1, width), (257, 4, 1, height),
+                            (258, 3, 1, 1 if mask else 8), (259, 3, 1, compression),
+                            (262, 3, 1, 4 if mask else 1), (277, 3, 1, 1), (278, 4, 1, height),
+                            (279, 4, 1, len(data))])
+        payloads.append(data)
+    end = 8
+    offsets = []
+    for index, tags in enumerate(directories):
+        offsets.append(end)
+        end += 6 + 12*(len(tags) + 1 + (4 if index == 0 else 0))
+    directories[0].extend([(330, 4, 3, end), (282, 5, 1, end+12), (283, 5, 1, end+20), (296, 3, 1, 3)])
+    position = end + 28
+    contents = bytearray(struct.pack('<2sHI', b'II', 42, 8))
+    for tags, data in zip(directories, payloads):
+        tags.append((273, 4, 1, position))
+        position += len(data)
+        contents.extend(struct.pack('<H', len(tags)))
+        contents.extend(b''.join(struct.pack('<HHII', *tag) for tag in sorted(tags)))
+        contents.extend(bytes(4))
+    contents.extend(struct.pack('<7I', *offsets[1:], 10000, 1, 5000, 1))
+    contents.extend(b''.join(payloads))
+    source.write_bytes(contents)
+    source_digest = sha(source)
+
+    importer, region = (native/name for name in ('qupathxx_format_import.exe', 'qupathxx_region.exe'))
+    project = root/'pyramid.qpx'
+    run('tiff-pyramid-create', [importer, 'project-create', source, project, '--reader', 'tiff'])
+    project_digest = sha(project)
+    crops = {}
+    for level, scale, x, y, width, height in [(0, 1, 2, 3, 3, 2), (1, 16, 1, 2, 1, 4)]:
+        output = root/f'level-{level}.pam'
+        run(f'tiff-pyramid-level-{level}', [region, '--project-region', project, 1, x*scale, y*scale,
+                                          level, width, height, output])
+        expected = bytearray()
+        for row in range(y, y+height):
+            for col in range(x, x+width):
+                value = sample(level, col, row)
+                expected.extend((value, value, value, 255) if covered(level, col, row) else (0, 0, 0, 0))
+        header = f'P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n'.encode('ascii')
+        if output.read_bytes() != header + expected:
+            raise ValueError('TIFF pyramid did not apply its exact per-level coverage')
+        crops[str(level)] = sha(output)
+
+    bundle, raw = root/'overview.zip', root/'overview.npy'
+    run('tiff-pyramid-raw-bundle', [region, '--raw-project', project, 1, bundle, '--bundle',
+                                  '--level', 1, '--x', 16, '--y', 32, '--width', 1, '--height', 4])
+    receipt = json.loads(run('tiff-pyramid-raw-extract', [region, '--extract-raw-bundle', bundle, raw]).read_bytes())
+    if (receipt['calibration'] != {'base_pixel_width_um': 1, 'base_pixel_height_um': 2, 'level_downsample': 16}
+            or sha(source) != source_digest or sha(project) != project_digest):
+        raise ValueError('TIFF pyramid calibration, source or saved project changed')
+    check_raw_samples(raw, bytes(sample(1, 1, y) for y in range(2, 6)),
+                      'masked TIFF pyramid', dtype='|u1', shape=(4, 1, 1))
+    return {'fixture_sha256': source_digest, 'crop_sha256': crops, 'raw_sha256': sha(raw)}
+
+
 def add_bigtiff_probe(consumer):
     shutil.copy2(Path(__file__).with_name('native_tiff_route_probe.cpp'), consumer)
     with (consumer/'CMakeLists.txt').open('a', encoding='utf8') as cmake:
@@ -937,6 +1082,8 @@ def main():
     ome_roi = check_ome_tiff_roi(run, native, user/'ome annotations', manifests['ome_roi']) if 'ome_tiff_roi' in checks else None
     two_bit = check_two_bit_labels(run, native, user/'two-bit labels') if 'tiff_two_bit_labels' in checks else None
     mask_replay = check_tiff_project_mask_replay(run, native, user/'TIFF mask and calibration') if 'tiff_project_mask_replay' in checks else None
+    tiff_pyramid = check_tiff_pyramid_replay(run, native, user/'TIFF pyramid masks') if 'tiff_pyramid_replay' in checks else None
+    dicom_review = check_dicom_project_review(run, native, user/'DICOM project review', manifests['dicom']) if 'dicom_project_review' in checks else None
     bigtiff = check_bigtiff_routes(run, build/'Release/native_tiff_route_probe.exe', user/'OME BigTIFF') if 'ome_bigtiff_routes' in checks else None
     run('gui-project-open',[native/'qupathxx_app.exe','--project',project,'--layout',user/'preferences.ini','--smoke'])
     if sha(project)!=before_project:raise ValueError('Read-only GUI/CLI changed saved project')
@@ -976,6 +1123,10 @@ def main():
         receipt['tiff_two_bit_labels'] = two_bit
     if mask_replay:
         receipt['tiff_project_mask_replay'] = mask_replay
+    if tiff_pyramid:
+        receipt['tiff_pyramid_replay'] = tiff_pyramid
+    if dicom_review:
+        receipt['dicom_project_review'] = dicom_review
     if bigtiff:
         receipt['ome_bigtiff_routes'] = bigtiff
     (report/'handoff.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf8')

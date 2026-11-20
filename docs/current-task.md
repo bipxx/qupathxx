@@ -8,6 +8,26 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - verify recent TIFF and DICOM replay in the Windows handoff
+
+The native handoff verifier now recognizes `tiff_pyramid_replay` and
+`dicom_project_review` in an authenticated receipt. The TIFF check compares
+complete masked PAM crops at both levels of a narrow Deflate pyramid, then
+verifies the 16× raw crop and its acquisition calibration. The DICOM check
+verifies automatic opening, a stale migration refusal, explicit upgrade
+acceptance and exact reopened crops from both adopted projects.
+
+All 16 commands passed with the current cached executables, admitted provider
+and Windows-only PATH. Older runtimes failed the relevant new checks as
+expected, and all eight candidate 11 archives authenticated with their original
+flags. Flag preflight refused missing provider and invalid flag type. The final
+TIFF check also verifies PAM headers, using the same executables. No engine
+build or archive restaging was needed. Enable both flags in the next applicable
+handoff and run them against its pinned archives.
+[Exact replay](../build/native-handoff-recent-replay/results.json) ·
+[PAM check](../build/native-handoff-recent-replay/tiff-final.log) ·
+[Flag preflight](../build/native-handoff-recent-replay/flag-preflight.log)
+
 ## Verified locally - read lossless Deflate TIFF transparency masks
 
 The prior reader refused a marked one-bit Deflate mask page. The native TIFF
