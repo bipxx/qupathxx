@@ -36,7 +36,7 @@ constexpr std::size_t json_workspace = 4u * mib;
 
 inline bool same_metadata(const json::Tree &left, const json::Node &a,
                           const json::Tree &right, const json::Node &b,
-                          qpx_reader_cancel_v1 cancel) {
+                          qpx_reader_cancel_v1 cancel, std::string_view ignored = {}) {
   poll(cancel);
   if (a.kind != b.kind) return false;
   switch (a.kind) {
@@ -51,9 +51,11 @@ inline bool same_metadata(const json::Tree &left, const json::Node &a,
                          right.nodes[b.children[at]], cancel)) return false;
     return true;
   case json::Kind::Object:
-    if (a.children.size() != b.children.size()) return false;
+    if (a.children.size() - bool(!ignored.empty() && left.find(a, ignored)) !=
+        b.children.size() - bool(!ignored.empty() && right.find(b, ignored))) return false;
     for (const auto child : a.children) {
       const auto &source = left.nodes[child];
+      if (!ignored.empty() && source.key == ignored) continue;
       const auto *other = right.find(b, source.key);
       if (!other || !same_metadata(left, source, right, *other, cancel)) return false;
     }
@@ -61,6 +63,23 @@ inline bool same_metadata(const json::Tree &left, const json::Node &a,
   }
   return false;
 }
+
+#ifdef QPX_ANNDATA_ZARR3
+inline constexpr std::string_view consolidation_key = "consolidated_metadata";
+inline const json::Node *inline_metadata(const json::Tree &tree, const json::Node &root) {
+  const auto *inline_group = tree.find(root, consolidation_key);
+  if (!inline_group || inline_group->kind == json::Kind::Null) return nullptr;
+  valid(json::string(tree.get(root, "node_type")) == "group", "Only Zarr3 groups can consolidate metadata");
+  tree.keys(*inline_group, {"kind", "must_understand", "metadata"});
+  const auto &required = tree.get(*inline_group, "must_understand");
+  valid(json::string(tree.get(*inline_group, "kind")) == "inline" &&
+            required.kind == json::Kind::Boolean && required.raw == "false",
+        "Unsupported Zarr3 inline consolidated metadata envelope");
+  const auto &members = tree.get(*inline_group, "metadata");
+  valid(members.kind == json::Kind::Object, "Zarr3 inline consolidated metadata must map member keys");
+  return &members;
+}
+#endif
 
 struct Buffer {
   std::unique_ptr<std::uint8_t[]> data;
@@ -216,7 +235,10 @@ public:
                                   F &&action) const {
     const auto bytes = read(relative, metadata_limit, cancel);
     Arena arena(json_workspace);
-    json::Tree tree(bytes.bytes().view(), &arena.memory, cancel, 4096, 8192, 16);
+    json::Tree tree(bytes.bytes().view(), &arena.memory, cancel, 4096, 8192, version3 ? 18 : 16);
+#ifdef QPX_ANNDATA_ZARR3
+    if (version3) verify_inline_metadata(relative, tree, cancel);
+#endif
     if (!version3 && relative != ".zmetadata" && exists(".zmetadata", cancel)) {
       // Two bounded parse trees coexist only during this comparison. The
       // provider reserves12MiB fixed workspace before any sparse-index storage.
@@ -236,6 +258,34 @@ public:
     }
     return action(tree, tree.root());
   }
+#ifdef QPX_ANNDATA_ZARR3
+  void verify_inline_metadata(std::string_view relative, const json::Tree &physical,
+                              qpx_reader_cancel_v1 cancel) const {
+    (void)inline_metadata(physical, physical.root());
+    if (relative == "zarr.json") return;
+    constexpr std::string_view suffix = "/zarr.json";
+    valid(relative.size() > suffix.size() && relative.substr(relative.size() - suffix.size()) == suffix,
+          "Requires a physical Zarr3 metadata member");
+    const auto element = relative.substr(0, relative.size() - suffix.size());
+    for (std::size_t at = 0; at != std::string_view::npos; at = element.find('/', at ? at + 1 : 0)) {
+      poll(cancel);
+      const auto ancestor_key = at ? std::string(element.substr(0, at)) + std::string(suffix) : "zarr.json";
+      const auto ancestor = read(ancestor_key, metadata_limit, cancel);
+      Arena comparison(json_workspace);
+      const json::Tree tree(ancestor.bytes().view(), &comparison.memory, cancel, 4096, 8192, 18);
+      const auto *members = inline_metadata(tree, tree.root());
+      if (!members) continue;
+      const auto *selected = tree.find(*members, element.substr(at ? at + 1 : 0));
+      valid(selected, "Selected member is absent from Zarr3 inline consolidated metadata");
+      const auto *nested = inline_metadata(tree, *selected);
+      // Zarr-Python leaves an empty inline marker on copied groups after
+      // flattening their children into the ancestor's relative-key catalogue.
+      const auto ignored = nested && nested->children.empty() ? consolidation_key : std::string_view{};
+      valid(same_metadata(physical, physical.root(), tree, *selected, cancel, ignored),
+            "Selected Zarr3 inline consolidated metadata disagrees with physical member");
+    }
+  }
+#endif
   std::string member(const std::string &prefix, std::string_view v2_key) const {
     return (prefix.empty() ? std::string{} : prefix + "/") + std::string(version3 ? "zarr.json" : v2_key);
   }

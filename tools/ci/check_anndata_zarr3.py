@@ -62,6 +62,42 @@ def main():
     assert reference[2] == expected_counts
 
     resumed = read_zarr(table)
+    consolidated = args.output / "producer-consolidated.zarr"
+    with settings.override(zarr_write_format=3, allow_write_nullable_strings=True):
+        resumed.write_zarr(consolidated)
+    root_metadata = consolidated / "zarr.json"
+    original_root = root_metadata.read_bytes()
+    assert json.loads(original_root)["consolidated_metadata"]["kind"] == "inline"
+    consolidated_result = catalog_and_values(index("consolidated-default", consolidated))
+    assert consolidated_result == reference
+
+    for label, mutate, reason in (
+        ("root-stale-dtype", lambda group: group["metadata"]["X"].update(data_type="int64"),
+         "disagrees with physical member"),
+        ("root-missing-selected", lambda group: group["metadata"].pop("obs/_index/mask"),
+         "absent from Zarr3 inline consolidated metadata"),
+        ("root-invalid-envelope", lambda group: group.update(must_understand=True),
+         "Unsupported Zarr3 inline consolidated metadata envelope"),
+    ):
+        metadata = json.loads(original_root)
+        mutate(metadata["consolidated_metadata"])
+        root_metadata.write_text(json.dumps(metadata), encoding="utf8")
+        index(label, consolidated, refusal=reason)
+    root_metadata.write_bytes(original_root)
+    physical = consolidated / "X/zarr.json"
+    held = args.output / "held-matrix-metadata.json"
+    physical.rename(held)
+    index("missing-physical-metadata", consolidated, refusal="Cannot lease ordinary Zarr member")
+    held.rename(physical)
+
+    zarr.consolidate_metadata(consolidated / "obs")
+    assert catalog_and_values(index("consolidated-nested", consolidated)) == consolidated_result
+    nested_path = consolidated / "obs/zarr.json"
+    nested = json.loads(nested_path.read_bytes())
+    nested["consolidated_metadata"]["metadata"]["_index/mask"]["fill_value"] = True
+    nested_path.write_text(json.dumps(nested), encoding="utf8")
+    index("nested-stale-fill", consolidated, refusal="disagrees with physical member")
+
     resumed.var["feature_name"] = pd.array(["Marker β", pd.NA], dtype="string")
     nullable_options = dict(options, feature_names="var/feature_name")
     for version, primary in ((2, ".zattrs"), (3, "zarr.json")):

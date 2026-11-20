@@ -52,7 +52,7 @@ arbitrary object decoders remain outside this profile.
 ## Optional Zarr 3 build
 
 Supply `QUPATHXX_ANNDATA_ZARR_ZSTD_ARCHIVE` with the source-locked Zstandard
-1.5.7 archive to build provider 1.5.0 with contract `anndata-zarr-typed/2`.
+1.5.7 archive to build provider 1.6.0 with contract `anndata-zarr-typed/2`.
 Pass `zarr.json` as the primary key and select the physical table directory.
 The same matrix and axis options apply. The old `.zattrs` route remains
 available. Building without the archive keeps the Zarr 2-only product.
@@ -85,10 +85,14 @@ bytes or VLenUTF8 serializer, and optional Zstandard. Indexed shards use a
 bytes index, with optional CRC32C, at either end. The reader holds one lease
 for the index and selected range, checks ranges and overlap, and reads at
 most 1 MiB of decoded data per inner chunk. Variable-length compressed
-strings need a frame content size. Storage transformers, inline consolidated
-metadata, and other codec chains are outside this profile. The existing
+strings need a frame content size. For Zarr 3 inline consolidation, each
+selected physical metadata file must agree with all applicable ancestor
+catalogues. The reader recognizes the empty group markers produced by
+Zarr-Python when it flattens a hierarchy. Storage transformers and other
+codec chains remain outside this profile. The existing
 positions-based matrix import uses the AnnData indices.
 [Zarr sharding specification](https://zarr-specs.readthedocs.io/en/latest/v3/codecs/sharding-indexed/index.html)
+[Zarr-Python consolidated metadata](https://zarr.readthedocs.io/en/latest/user-guide/consolidated_metadata/)
 
 With `"spatialdata_links": true`, the optional ABI4 link callback reads
 SpatialData table 0.2 categorical region names and signed or unsigned integer

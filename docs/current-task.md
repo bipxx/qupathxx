@@ -331,6 +331,27 @@ is `fcf401f4443eefdc4a56875e66cad9000ee30df1628302413da1d999238e9d70`.
 [Nullable Zarr 3 replay](../build/geo-shapes-producer/nullable-catalogue-replay/nullable-v3.log) ·
 [Offline linked project replay](../build/geo-shapes-producer/nullable-linked-replay/offline-page-0.log)
 
+## Verified locally - import standalone AnnData with inline Zarr 3 metadata
+
+The default consolidated AnnData 0.13.4 Zarr 3 export failed in the retained
+provider. Version 1.6.0 reads the same physical array and group metadata and
+checks selected members against any inline catalogue on their ancestors. It
+recognizes the empty group markers that Zarr-Python puts in its flattened
+catalogue. Stale, absent or unsupported metadata refuses before indexing.
+
+All 28 matrix commands and 18 resaved SpatialData regressions passed. The
+standalone export and the store with an independently consolidated `obs` group
+preserved exact axes and UInt64 counts. Root and nested disagreement, a missing
+physical file and an unsupported envelope refused. The first test added a
+synthetic feature-name column that the producer converted to categorical.
+The standalone check now uses the original producer axes. Categorical feature
+label selection remains a separate encoding gap. The test still verifies
+nullable feature labels through the physical Zarr 2 and Zarr 3 routes.
+Only the optional module relinked. Its local SHA-256 is
+`da8162ea7bc700d2220ce8637e70f4d9599b63ee11108e6c2a7c102167684db2`.
+[Frozen provider refusal](../build/geo-shapes-producer/consolidated-ann-baseline/failure.log) ·
+[Standalone replay](../build/geo-shapes-producer/consolidated-ann-replay-02/consolidated-default.log)
+
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 
 Stack writer 1.3.0 copies an aligned level-zero crop across selected stored

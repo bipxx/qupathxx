@@ -106,9 +106,6 @@ void group(zarr::Store &store, const std::string &prefix, qpx_reader_cancel_v1 c
           tree.keys(root, {"zarr_format", "node_type", "attributes", "consolidated_metadata"});
           valid(json::integer(tree.get(root, "zarr_format")) == 3 &&
                     json::string(tree.get(root, "node_type")) == "group", "Requires a Zarr3 group");
-          const auto *consolidated = tree.find(root, "consolidated_metadata");
-          valid(!consolidated || consolidated->kind == json::Kind::Null,
-                "Select a physical Zarr3 group without inline consolidated metadata");
         } else {
           tree.keys(root, {"zarr_format"});
           valid(json::integer(tree.get(root, "zarr_format")) == 2, "Requires a Zarr2 group");
