@@ -8,6 +8,40 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - stage the native truecolor PNG crop writer
+
+Select X02's RGB exchange route for a brightfield crop with explicitly
+named Red, Green and Blue channels. Preserve exact UInt8/UInt16 samples and
+the existing PNG crop calibration and provenance. Reject other channel
+names and permutations. Keep the output untagged for color, since explicit
+channel roles alone do not prove an sRGB transfer curve or profile.
+
+Reuse the grayscale encoder's PNG framing, image writer ABI and frozen
+region host. The channel-major ABI requires buffering the first two planes
+for row-wise RGB output. Set a 128 MiB bound on those planes and test both
+sample depths, multiblock color order, an ambiguous fluorescence triplet and
+preservation of the grayscale route.
+
+The 94-member Windows x64 package has SHA-256
+`816f46a67c65a84c12fac6f9a38d276e36e0caf5cc20a15a80fa5526d1406b50`.
+The relocated package and standalone offline rebuild each passed all 12
+checks. The recompiled grayscale module passed its own 12 checks. The
+relocated catalogue admitted the packaged grayscale and RGB modules together.
+Selective removal deleted 91 owned files and preserved 16 protected files,
+including the grayscale writer, PNG reader, shared DLLs, project and crops.
+
+The first staging assertion caught an incorrect contract string in the
+staging recipe. Correcting it reused the original DLL. This package reuses
+the matching native host binaries, source overlay, dependency notices and
+offline host evidence.
+
+[Archive admission](../build/gui-aggregation/catalogue-closure/png-rgb-writer/handoff/qupathxx-png-rgb-writer-1.0.0-windows-x64.admission.json) ·
+[Relocated replay](../build/gui-aggregation/catalogue-closure/png-rgb-writer/handoff/relocated-replay.json) ·
+[Offline writer replay](../build/gui-aggregation/catalogue-closure/png-rgb-writer/handoff/rebuilt-replay.json) ·
+[Grayscale regression](../build/gui-aggregation/catalogue-closure/png-rgb-writer/gray-check.json) ·
+[Coexistence](../build/gui-aggregation/catalogue-closure/png-rgb-writer/handoff/coexistence.json) ·
+[Selective removal](../build/gui-aggregation/catalogue-closure/png-rgb-writer/handoff/removal/receipt.json)
+
 ## Verified locally - stage the native grayscale PNG crop writer
 
 Select X02's single-channel PNG exchange route for an unsigned 8- or 16-bit

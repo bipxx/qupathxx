@@ -1,5 +1,7 @@
 # Native grayscale PNG crop writer
 
+See the [truecolor profile](RGB.md) for explicit Red, Green and Blue channels.
+
 The optional Windows x64 writer exports one unsigned 8- or 16-bit channel
 from a complete level-zero crop at one Z/T position. Select the channel
 and a new output file. Keep the native executable, writer DLL and manifest

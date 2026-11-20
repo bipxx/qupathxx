@@ -10,6 +10,69 @@ using Request = qpx_image_writer_request_v1;
 constexpr std::uint64_t maximum_bytes = 512ull * 1024 * 1024;
 constexpr std::uint32_t maximum_dimension = 0x7fffffffu;
 constexpr std::size_t block_bytes = 32768;
+constexpr bool rgb = QPX_PNG_COLOR_TYPE == 2;
+constexpr std::uint32_t channels = rgb ? 3 : 1;
+constexpr std::uint64_t plane_buffer_limit = 128ull * 1024 * 1024;
+constexpr std::uint64_t page_samples = 8192;
+
+void request_samples(const Request& request,std::uint32_t channel,std::uint64_t first,
+                     std::uint64_t count,char* data) {
+    poll(request.cancel);
+    const auto status=request.samples(request.context,channel,first,count,data);
+    if (status!=QPX_READER_OK) fail("PNG sample source refused",status);
+}
+
+void require_rgb_names(const Request& request) {
+    constexpr std::array<std::string_view,3> names{"Red","Green","Blue"};
+    for (std::size_t c=0;c<names.size();++c) {
+        const auto& label=request.channel_names[c];
+        require(label.data && label.size==names[c].size() &&
+                std::string_view(label.data,std::size_t(label.size))==names[c],
+                "PNG truecolor writer requires ordered Red, Green and Blue channels");
+    }
+}
+
+class RasterSamples {
+    const Request& request_;
+    std::size_t sample_bytes_;
+    std::vector<char> earlier_;
+    std::array<char,rgb ? page_samples*2 : 0> tail_;
+    const std::uint64_t pixels_;
+
+public:
+    RasterSamples(const Request& request,std::size_t sample_bytes)
+        :request_(request),sample_bytes_(sample_bytes),pixels_(request.width*request.height) {
+        if constexpr (rgb) {
+            const auto bytes_per_plane=pixels_*sample_bytes_;
+            require(bytes_per_plane<=plane_buffer_limit/2,"PNG RGB plane buffers exceed 128 MiB");
+            earlier_.resize(std::size_t(2*bytes_per_plane));
+            for (std::uint32_t c=0;c<2;++c)
+                for (std::uint64_t first=0;first<pixels_;) {
+                    const auto count=std::min(page_samples,pixels_-first);
+                    request_samples(request_,c,first,count,earlier_.data()+(c*pixels_+first)*sample_bytes_);
+                    first+=count;
+                }
+        }
+    }
+
+    void write(std::uint64_t first,std::uint64_t count,char* dest) {
+        if constexpr (rgb) {
+            request_samples(request_,2,first,count,tail_.data());
+            const auto* red=earlier_.data()+first*sample_bytes_;
+            const auto* green=red+pixels_*sample_bytes_;
+            const auto* blue=tail_.data();
+            for (std::size_t i=0;i<count;++i)
+                for (const auto* plane : {red,green,blue})
+                    for (std::size_t b=sample_bytes_;b>0;--b)
+                        *dest++=plane[i*sample_bytes_+b-1];
+        } else {
+            request_samples(request_,0,first,count,dest);
+            if (sample_bytes_==2)
+                for (std::size_t i=0;i<count;++i)
+                    std::swap(dest[2*i],dest[2*i+1]);
+        }
+    }
+};
 
 void big(char* dest, std::uint32_t number) {
     for (unsigned i=0; i<4; ++i)
@@ -88,6 +151,8 @@ void calibration(PngOutput& png) {
 // changing any sample values. The IDAT sequence is one zlib stream.
 void raster(PngOutput& png, std::size_t sample_bytes) {
     const auto& request=png.request;
+    const auto pixel_bytes=channels*sample_bytes;
+    RasterSamples samples(request,sample_bytes);
     const std::array<char,2> zlib_header{0x78,0x01};
     png.chunk("IDAT",{zlib_header.data(),zlib_header.size()});
     std::array<char,5+block_bytes> block{};
@@ -109,15 +174,10 @@ void raster(PngOutput& png, std::size_t sample_bytes) {
         if (used==block_bytes) flush(false);
         payload[used++]=0; // PNG filter None.
         for (std::uint64_t x=0;x<request.width;) {
-            if (block_bytes-used<sample_bytes) flush(false);
-            poll(request.cancel);
-            const auto count=std::min({request.width-x,std::uint64_t((block_bytes-used)/sample_bytes),8192ull});
-            const auto status=request.samples(request.context,0,y*request.width+x,count,payload+used);
-            if (status!=QPX_READER_OK) fail("PNG sample source refused",status);
-            if (sample_bytes==2)
-                for (std::size_t i=0;i<count;++i)
-                    std::swap(payload[used+2*i],payload[used+2*i+1]);
-            used+=std::size_t(count)*sample_bytes;
+            if (block_bytes-used<pixel_bytes) flush(false);
+            const auto count=std::min({request.width-x,std::uint64_t((block_bytes-used)/pixel_bytes),page_samples});
+            samples.write(y*request.width+x,count,payload+used);
+            used+=std::size_t(count)*pixel_bytes;
             x+=count;
         }
     }
@@ -134,11 +194,16 @@ qpx_reader_status_v1 QPX_FORMAT_CALL encode(const Request* request,qpx_reader_te
                 request->width && request->width<=maximum_dimension &&
                 request->height && request->height<=maximum_dimension && request->max_output_bytes &&
                 request->max_output_bytes<=maximum_bytes,"Invalid PNG writer request");
-        require(request->channels==1,"PNG grayscale writer requires exactly one channel");
+        if constexpr (rgb) {
+            require(request->channels==channels,"PNG truecolor writer requires exactly three channels");
+            require_rgb_names(*request);
+        } else {
+            require(request->channels==channels,"PNG grayscale writer requires exactly one channel");
+        }
         if (request->sample_type!=QPX_READER_UINT8 && request->sample_type!=QPX_READER_UINT16)
             fail("PNG grayscale writer requires UInt8 or UInt16 samples",QPX_READER_UNSUPPORTED);
         const auto sample_bytes=request->sample_type==QPX_READER_UINT16 ? 2u : 1u;
-        require((request->width*sample_bytes+1)*request->height<=request->max_output_bytes,
+        require((request->width*sample_bytes*channels+1)<=request->max_output_bytes/request->height,
                 "PNG raster exceeds the output byte limit");
         require(request->provenance_json.size>=2,"PNG requires raw crop provenance");
         PngOutput png{*request};
@@ -147,9 +212,10 @@ qpx_reader_status_v1 QPX_FORMAT_CALL encode(const Request* request,qpx_reader_te
         big(ihdr.data(),std::uint32_t(request->width));
         big(ihdr.data()+4,std::uint32_t(request->height));
         ihdr[8]=static_cast<char>(8*sample_bytes);
+        ihdr[9]=QPX_PNG_COLOR_TYPE;
         png.chunk("IHDR",{ihdr.data(),ihdr.size()});
         calibration(png);
-        png.international_text("QuPathxx channel",request->channel_names[0],1024);
+        if constexpr (!rgb) png.international_text("QuPathxx channel",request->channel_names[0],1024);
         png.international_text("QuPathxx raw crop",request->provenance_json,128u*1024);
         raster(png,sample_bytes);
         png.chunk("IEND",{});
@@ -163,11 +229,11 @@ qpx_reader_status_v1 QPX_FORMAT_CALL describe(qpx_format_info_v1* out,qpx_reader
         out->abi_version=QPX_IMAGE_WRITER_ABI_V1;
         out->domain=QPX_FORMAT_IMAGE_WRITER;
         out->reserved=0;
-        bool fit=text(out->provider_id,"org.qupathxx.png-gray-writer");
-        fit=text(out->format_id,"png-gray") && fit;
-        fit=text(out->display_name,"PNG grayscale raw crop writer") && fit;
+        bool fit=text(out->provider_id,QPX_PNG_PROVIDER);
+        fit=text(out->format_id,QPX_PNG_FORMAT) && fit;
+        fit=text(out->display_name,QPX_PNG_DISPLAY_NAME) && fit;
         fit=text(out->version,"1.0.0") && fit;
-        fit=text(out->contract,"png-grayscale-raw/1") && fit;
+        fit=text(out->contract,QPX_PNG_CONTRACT) && fit;
         fit=text(out->profile,"windows-x64-msvc1944-release-md") && fit;
         return fit ? QPX_READER_OK : QPX_READER_BUFFER_TOO_SMALL;
     });
