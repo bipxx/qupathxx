@@ -137,6 +137,11 @@ Json project_xy_json(const RawRegionProjectXY& xy) {
     return {{"base_pixel_width_um",xy.base_pixel_width_um?Json(*xy.base_pixel_width_um):Json(nullptr)},
             {"base_pixel_height_um",xy.base_pixel_height_um?Json(*xy.base_pixel_height_um):Json(nullptr)}};
 }
+Json acquisition_channel_times_json(const std::vector<std::optional<double>>& times) {
+    auto result=Json::array();
+    for(const auto time:times)result.push_back(time?Json(*time):Json(nullptr));
+    return result;
+}
 Json bundle_receipt(const RawRegionExportReport& report) {
     const auto& meta=*report.metadata;
     const auto& level=meta.levels.at(std::size_t(report.request.region.level));
@@ -235,8 +240,9 @@ void verify_bundle_array(detail::stored_zip::Input& input,const detail::stored_z
         const auto& times=region.at("acquisition_channel_times_seconds");
         if(!bound || region.contains("acquisition_timepoint_seconds") || !times.is_array() ||
            times.size()!=channels || channels>65536 ||
+           std::all_of(times.begin(),times.end(),[](const Json& value){return value.is_null();}) ||
            std::any_of(times.begin(),times.end(),[](const Json& value){
-               return !value.is_number() || !std::isfinite(value.get<double>());
+               return !value.is_null() && (!value.is_number() || !std::isfinite(value.get<double>()));
            }))
             invalid_bundle("invalid acquisition channel timestamp table");
     }
@@ -751,10 +757,11 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
                                  output_grid,
                                  std::move(project)};
     if(options.image_writer.empty() && metadata->timepoints_seconds.empty() && !options.level_coordinates) {
-        auto timing=detail::ome_tiff_raw_crop_times(*server,request,cancelled);
-        if(!timing.uniform.empty())report.acquisition_channel_times_seconds.assign(request.channels,timing.uniform.front());
-        else if(!timing.planes.empty())report.acquisition_channel_times_seconds=std::move(timing.planes);
-        else report.acquisition_channel_times_seconds=detail::capture_native_reader_plugin_plane_times(*server,request,1,1,cancelled);
+        report.acquisition_channel_times_seconds=detail::ome_tiff_raw_crop_times(*server,request,cancelled);
+        if(report.acquisition_channel_times_seconds.empty()) {
+            const auto times=detail::capture_native_reader_plugin_plane_times(*server,request,1,1,cancelled);
+            report.acquisition_channel_times_seconds.assign(times.begin(),times.end());
+        }
     }
     if (detail::valid_reader_plugin_id(options.reader)) {
         const auto link = detail::capture_native_reader_plugin_link(*server);
@@ -964,7 +971,7 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
         if(p.t<r.metadata->timepoints_seconds.size())
             out << ",\"acquisition_timepoint_seconds\":" << Json(r.metadata->timepoints_seconds[p.t]).dump();
         else if(!r.acquisition_channel_times_seconds.empty())
-            out << ",\"acquisition_channel_times_seconds\":" << Json(r.acquisition_channel_times_seconds).dump();
+            out << ",\"acquisition_channel_times_seconds\":" << acquisition_channel_times_json(r.acquisition_channel_times_seconds).dump();
         if(r.project) {
             out << ",\"project\":" << project_source_json(*r.project).dump();
             if(r.project->axes)
@@ -993,7 +1000,7 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
     if(p.t<r.metadata->timepoints_seconds.size())
         result["acquisition_timepoint_seconds"]=r.metadata->timepoints_seconds[p.t];
     else if(!r.acquisition_channel_times_seconds.empty())
-        result["acquisition_channel_times_seconds"]=r.acquisition_channel_times_seconds;
+        result["acquisition_channel_times_seconds"]=acquisition_channel_times_json(r.acquisition_channel_times_seconds);
     if (r.with_validity)
         result["array_layout"] = "values-valid";
     if(!r.image_writer.empty()) {

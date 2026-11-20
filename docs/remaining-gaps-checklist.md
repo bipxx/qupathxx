@@ -13,6 +13,14 @@ roadmaps retain individual profiles and acceptance criteria. G01–G05 below
 and all 22 selected fluorescence and spatial-omics contracts are complete.
 [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
 
+### Confirmed gap
+
+| Status | Gap | Acceptance |
+| --- | --- | --- |
+| Blocked on a live fixture | Public OMERO mask exchange remains unverified. IDR returned HTTP 403 for mask rendering. Local mask fixtures and live raw and point exchange passed. | Replay mask exchange against a public endpoint that serves the exact-size render. [OMERO verification](omero-integration.md#original-coordinate-roi-and-result-exchange) |
+
+The format and application candidates below need a named workflow before selection.
+
 **Latest local verification.** SpatialData table 0.2 expression rows attach to
 saved polygons by exact `(region, instance)` identity. The join preserves both
 integer and UTF-8 string IDs, including distinct values such as `001` and `1`,
@@ -72,6 +80,11 @@ timestamps. [Plane replay](current-task.md#verified-locally---export-distinct-om
 OME-Zarr 0.5 exports and native reopen retain complete distinct plane times
 through a versioned QuPathxx time attribute.
 [OME-Zarr replay](current-task.md#verified-locally---round-trip-distinct-ome-zarr-plane-timestamps)
+Raw TIFF and OME-Zarr crop reports also retain complete selected channel timing
+in verified ZIP receipts. [Raw crop replay](current-task.md#verified-locally---report-exact-times-on-selected-raw-crop-channels)
+Raw OME-TIFF crops preserve known times with a `null` for each missing channel.
+The ZIP retains the table on offline verification and extracts exact NPY bytes.
+[Partial timing replay](current-task.md#verified-locally---keep-known-raw-crop-timestamps-with-missing-tiff-timing)
 
 The optional OME-Zarr stack writer accepts an explicit
 budget up to 8 GiB. The native project route reopened a 1,025-plane directory
@@ -126,7 +139,7 @@ implementation, dependencies and fixtures meet the admission rules.
 | Scientific image readers | Review HEIF/HEIC codec obligations, a defined raw-binary sidecar, CellH5 and other published HDF5 image schemas, and additional TIFF acquisition metadata and image collections. Named extensions to existing readers include general BDV affine/tile/angle mapping, further NGFF codecs/layouts, and volume geometry or encodings outside the supported subsets. [I01–I26](format-plugin-coverage-plan.md#image-and-scientific-array-candidates) |
 | Whole-slide and medical imaging | More scanner-specific OpenSlide layouts, companion sets and calibration evidence. Philips iSyntax and further vendor microscopy variants require admission review. General medical DICOM and DICOM SEG/SR require separate coordinate, identity and data contracts. [W01–W06](format-plugin-coverage-plan.md#whole-slide-and-vendor-format-coverage) · [A10](format-plugin-coverage-plan.md#matrix-spatial-data-and-annotation-candidates) |
 | Matrix, annotation and project exchange | Additional AnnData/Loom encodings, multimodal H5MU composition, NGFF tables and shapes beyond the selected SpatialData polygon element, additional ROI/XML and label profiles, and named QuPath project or saved-data cases. WKT/WKB beyond image-pixel polygons and additional SVG profiles need explicit geometry or rendering contracts. The 10x feature-barcode HDF5 row is deferred on schema terms. Vendor spatial bundles can use admitted generic exports. [M/A rows](format-plugin-coverage-plan.md#matrix-spatial-data-and-annotation-candidates) · [X01/X03](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |
-| Remote integration | Live OMERO mask exchange needs a public endpoint that serves the exact-size render. IDR returned HTTP 403, while local mask fixture checks and public raw and point exchange passed. Authenticated private OMERO, write-back, DICOMweb, IIIF and HTTP/object-store/S3 providers each need a concrete workflow and their own contract. [X04](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) · [OMERO evidence](omero-integration.md#original-coordinate-roi-and-result-exchange) |
+| Remote integration | Authenticated private OMERO, write-back, DICOMweb, IIIF and HTTP/object-store/S3 providers each need a concrete workflow and their own contract. [X04](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |
 | Long-tail intake | Camera RAW/DNG, video, PDF/EPS/full SVG, spreadsheets and R/Seurat exchange remain unreviewed candidates. [X05](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |
 
 ### Application and qualification candidates

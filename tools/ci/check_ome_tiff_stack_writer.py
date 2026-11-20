@@ -228,8 +228,21 @@ def main():
         del pixels.find(f"{OME}Plane").attrib["DeltaT"]
         tifffile.imwrite(missing, planes, photometric="minisblack", metadata=None,
                          description=etree.tostring(timed_xml).decode("ascii"))
-        partial = run("timed-partial-raw", region, "--raw", missing, root / "incomplete-times.npy", "--channels", 2)
-        assert "acquisition_channel_times_seconds" not in partial
+        partial_output = root / "incomplete-times.npy"
+        partial_options = ("--channels", 2, "--width", 2, "--height", 2)
+        partial = run("timed-partial-raw", region, "--raw", missing, partial_output, *partial_options)
+        assert partial["acquisition_channel_times_seconds"] == [None, times[1]]
+        np.testing.assert_array_equal(np.load(partial_output), np.load(channel_crop), strict=True)
+        no_time = run("timed-missing-channel", region, "--raw", missing, root / "missing-channel.npy",
+                      "--width", 2, "--height", 2)
+        assert "acquisition_channel_times_seconds" not in no_time
+        partial_bundle = root / "incomplete-times.zip"
+        run("timed-partial-bundle", region, "--raw", missing, partial_bundle, *partial_options, "--bundle")
+        receipt = run("timed-partial-verify", region, "--verify-raw-bundle", partial_bundle)
+        assert receipt["region"]["acquisition_channel_times_seconds"] == [None, times[1]]
+        extracted = root / "incomplete-times-extracted.npy"
+        run("timed-partial-extract", region, "--extract-raw-bundle", partial_bundle, extracted)
+        assert extracted.read_bytes() == partial_output.read_bytes()
         run("timed-partial-selection", region, *manifest, "--raw", missing, refused, *selected_plane,
             expected="Selected OME-TIFF timestamps are incomplete")
         recrop = root / "timed-recrops.ome.tif"

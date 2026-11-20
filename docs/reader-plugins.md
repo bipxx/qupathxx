@@ -184,7 +184,10 @@ uses only the archive.
 
 For a single Z/T crop from a source with channel-specific acquisition timing,
 `region.acquisition_channel_times_seconds` records one value for each output
-channel, in order. The verifier checks the table length and finite values.
+channel, in order. OME-TIFF crops with partial timing use `null` for channels
+without a timestamp. Crops with no known channel times omit the field. The
+verifier requires the exact channel count, at least one known time, and finite
+numeric values for all known times.
 Sources with a common acquisition time still use `acquisition_timepoint_seconds`.
 
 Run `qupathxx_region --extract-raw-bundle CROP.zip CROP.npy` to recover the

@@ -30,10 +30,11 @@ struct OmeTiffRoiFrame {
 std::optional<OmeTiffRoiFrame> ome_tiff_roi_frame(const ImageServer&,const std::string& xml_sha256);
 struct OmeTiffSelectedTimes {
     std::vector<double> uniform,planes;
+    std::vector<std::optional<double>> crop_channels;
 };
 OmeTiffSelectedTimes ome_tiff_selected_times(const ImageServer&,const RawRegionRequest&,
     std::uint32_t z_count,std::uint32_t time_count,const std::atomic<bool>* cancelled);
-OmeTiffSelectedTimes ome_tiff_raw_crop_times(const ImageServer&,const RawRegionRequest&,
+std::vector<std::optional<double>> ome_tiff_raw_crop_times(const ImageServer&,const RawRegionRequest&,
     const std::atomic<bool>* cancelled);
 }
 }

@@ -11,6 +11,25 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - keep known raw crop timestamps with missing TIFF timing
+
+Raw OME-TIFF NPY and ZIP reports preserve selected channel timing as
+`[null,-1.125]` on the incomplete fixture. Crops with no selected times omit
+the field. ZIP verification retains the same channel table and extracts the
+exact NPY bytes. Stack writers still refuse an incomplete timing selection.
+
+All 35 classic TIFF CLI checks, 21 OME-Zarr CLI checks and the native
+region-export CTest passed on the cached build with Python disabled. The
+current verifier also accepted the retained ZIP containing two known times.
+Build and replay passed on the first run using the existing plugins.
+Local region CLI SHA-256 `95f9b9d1680a333fb9601eb5e081adf2118f1821bb3dc89f5554e176e564c787`.
+
+[TIFF replay](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/partial-crop-times.json) ·
+[OME-Zarr replay](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/partial-crop-times.json)
+
+The remaining confirmed integration check is live OMERO mask replay with a
+public endpoint that serves the exact-size mask.
+
 ## Verified locally - report exact times on selected raw crop channels
 
 Raw TIFF and OME-Zarr crop reports bind complete selected acquisition times

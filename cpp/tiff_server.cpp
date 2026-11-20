@@ -51,7 +51,7 @@ detail::OmeTiffXmlExport detail::export_ome_tiff_xml(const std::string&,const st
 std::optional<detail::OmeTiffRoiFrame> detail::ome_tiff_roi_frame(const ImageServer&,const std::string&) {return {};}
 detail::OmeTiffSelectedTimes detail::ome_tiff_selected_times(const ImageServer&,const RawRegionRequest&,
     std::uint32_t,std::uint32_t,const std::atomic<bool>*) {return {};}
-detail::OmeTiffSelectedTimes detail::ome_tiff_raw_crop_times(const ImageServer&,const RawRegionRequest&,
+std::vector<std::optional<double>> detail::ome_tiff_raw_crop_times(const ImageServer&,const RawRegionRequest&,
     const std::atomic<bool>*) {return {};}
 #else
 namespace {
@@ -261,7 +261,7 @@ public:
 
 detail::OmeTiffSelectedTimes selected_plane_times(const tinyxml2::XMLElement& pixels,const RawImageMetadata& metadata,
     const std::vector<std::uint32_t>& groups,const RawRegionRequest& request,
-    std::uint32_t z_count,std::uint32_t time_count,const std::atomic<bool>* cancelled) {
+    std::uint32_t z_count,std::uint32_t time_count,bool raw_crop,const std::atomic<bool>* cancelled) {
     const auto first=std::upper_bound(groups.begin(),groups.end(),request.first_channel)-1;
     const auto end=std::lower_bound(first,groups.end(),request.first_channel+request.channels);
     const auto group_count=std::size_t(end-first);
@@ -289,27 +289,32 @@ detail::OmeTiffSelectedTimes selected_plane_times(const tinyxml2::XMLElement& pi
         ++count;
     }
     if(!count)return {};
-    if(count!=seen.size())throw InvalidPlaneTiming("Selected OME-TIFF timestamps are incomplete");
     detail::OmeTiffSelectedTimes result;
-    const auto planes_per_time=group_count*z_count;
-    bool uniform=true;
-    for(std::size_t index=0;index<group_times.size();index+=planes_per_time) {
-        const auto time=group_times[index];
-        result.uniform.push_back(time);
-        uniform=std::all_of(group_times.begin()+index,group_times.begin()+index+planes_per_time,
-                            [time](double value){return value==time;}) && uniform;
-    }
-    if(uniform)return result;
-    result.uniform.clear();
     const auto plane_count=std::uint64_t(z_count)*time_count*request.channels;
-    if(plane_count>65534)throw std::length_error("OME-TIFF timestamp plane count exceeds the writer limit");
-    result.planes.reserve(std::size_t(plane_count));
+    if(raw_crop)result.crop_channels.reserve(request.channels);
+    else {
+        if(count!=seen.size())throw InvalidPlaneTiming("Selected OME-TIFF timestamps are incomplete");
+        const auto planes_per_time=group_count*z_count;
+        bool uniform=true;
+        for(std::size_t index=0;index<group_times.size();index+=planes_per_time) {
+            const auto time=group_times[index];
+            result.uniform.push_back(time);
+            uniform=std::all_of(group_times.begin()+index,group_times.begin()+index+planes_per_time,
+                                [time](double value){return value==time;}) && uniform;
+        }
+        if(uniform)return result;
+        result.uniform.clear();
+        if(plane_count>65534)throw std::length_error("OME-TIFF timestamp plane count exceeds the writer limit");
+        result.planes.reserve(std::size_t(plane_count));
+    }
     for(std::size_t index=0;index<group_times.size();index+=group_count) {
         detail::export_checkpoint(cancelled);
         auto group=first;
         for(auto channel=request.first_channel;channel<request.first_channel+request.channels;++channel) {
             if(group+1!=end && channel==*(group+1))++group;
-            result.planes.push_back(group_times[index+std::size_t(group-first)]);
+            const auto slot=index+std::size_t(group-first);
+            if(raw_crop)result.crop_channels.push_back(seen[slot]?std::optional<double>(group_times[slot]):std::nullopt);
+            else result.planes.push_back(group_times[slot]);
         }
     }
     return result;
@@ -888,7 +893,7 @@ public:
                                       axes.transpose,axes.reverse_x,axes.reverse_y};
     }
     detail::OmeTiffSelectedTimes selected_times(const RawRegionRequest& request,std::uint32_t z_count,
-                                       std::uint32_t time_count,const std::atomic<bool>* cancelled) const {
+                                       std::uint32_t time_count,bool raw_crop,const std::atomic<bool>* cancelled) const {
         if(ome_time_metadata_.empty())return {};
         request.validate(*raw_);
         if(!z_count || z_count>raw_->z_planes-request.z || !time_count || time_count>raw_->timepoints-request.t)
@@ -907,8 +912,9 @@ public:
                 }
             }
             if(!pixels)throw std::invalid_argument("OME-TIFF timestamp series metadata is unavailable");
-            auto selected=selected_plane_times(*pixels,*raw_,ome_channel_groups_,request,z_count,time_count,cancelled);
-            if(times && (times->uniform!=selected.uniform || times->planes!=selected.planes))
+            auto selected=selected_plane_times(*pixels,*raw_,ome_channel_groups_,request,z_count,time_count,raw_crop,cancelled);
+            if(times && (times->uniform!=selected.uniform || times->planes!=selected.planes ||
+                         times->crop_channels!=selected.crop_channels))
                 throw InvalidPlaneTiming("Selected OME-TIFF timestamps differ between companion files");
             times=std::move(selected);
         }
@@ -1006,10 +1012,10 @@ public:
         return data_?data_->roi_frame(sha256):std::nullopt;
     }
     detail::OmeTiffSelectedTimes selected_times(const RawRegionRequest& request,std::uint32_t z_count,
-                                       std::uint32_t time_count,const std::atomic<bool>* cancelled) const {
+                                       std::uint32_t time_count,bool raw_crop,const std::atomic<bool>* cancelled) const {
         std::lock_guard<std::mutex> lock(mutex_);
         if(!data_)throw std::runtime_error("TIFF view is closed");
-        return data_->selected_times(request,z_count,time_count,cancelled);
+        return data_->selected_times(request,z_count,time_count,raw_crop,cancelled);
     }
     std::shared_ptr<const RawImageMetadata> raw_metadata(const std::atomic<bool>* cancelled=nullptr) const override {detail::export_checkpoint(cancelled);return raw_;}
     std::shared_ptr<const TiffView> tiff_view() const override {return view_;}
@@ -1036,11 +1042,13 @@ std::optional<detail::OmeTiffRoiFrame> detail::ome_tiff_roi_frame(const ImageSer
 detail::OmeTiffSelectedTimes detail::ome_tiff_selected_times(const ImageServer& server,const RawRegionRequest& request,
     std::uint32_t z_count,std::uint32_t time_count,const std::atomic<bool>* cancelled) {
     const auto* tiff=dynamic_cast<const TiffServer*>(&server);
-    return tiff?tiff->selected_times(request,z_count,time_count,cancelled):OmeTiffSelectedTimes{};
+    return tiff?tiff->selected_times(request,z_count,time_count,false,cancelled):OmeTiffSelectedTimes{};
 }
-detail::OmeTiffSelectedTimes detail::ome_tiff_raw_crop_times(const ImageServer& server,const RawRegionRequest& request,
+std::vector<std::optional<double>> detail::ome_tiff_raw_crop_times(const ImageServer& server,const RawRegionRequest& request,
     const std::atomic<bool>* cancelled) {
-    try {return ome_tiff_selected_times(server,request,1,1,cancelled);}
+    const auto* tiff=dynamic_cast<const TiffServer*>(&server);
+    if(!tiff)return {};
+    try {return tiff->selected_times(request,1,1,true,cancelled).crop_channels;}
     catch(const InvalidPlaneTiming&) {return {};}
 }
 #endif

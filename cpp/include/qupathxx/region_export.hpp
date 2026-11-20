@@ -71,8 +71,8 @@ struct RawRegionExportReport {
     std::uint32_t z_count=1,time_count=1;
     std::uint32_t pyramid_levels=1;
     // Exact acquisition seconds in output channel order for the selected Z/T.
-    // Empty when there is no complete channel-specific timing table.
-    std::vector<double> acquisition_channel_times_seconds;
+    // Missing TIFF channels are null. Empty when no channel timing is known.
+    std::vector<std::optional<double>> acquisition_channel_times_seconds;
 };
 // New-only atomic NumPy array or ZIP bundle export through the native readers.
 // Observed primary/companion files or an identified native directory store
