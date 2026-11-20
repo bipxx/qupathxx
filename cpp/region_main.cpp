@@ -84,8 +84,9 @@ static int launch(int argc, char** argv) {
     }
     if(argc>1 && std::string_view(argv[1])=="--project-region") {
         const bool receipt=argc==11 && std::string_view(argv[10])=="--receipt";
-        if((argc!=10 && !receipt) || explicit_reader) {
-            std::cerr<<"Usage: qupathxx_region --project-region INPUT_PROJECT IMAGE_ID X Y LEVEL WIDTH HEIGHT OUTPUT.pam [--receipt]\n";
+        const bool writer=argc==12 && std::string_view(argv[10])=="--writer" && argv[11][0];
+        if((argc!=10 && !receipt && !writer) || explicit_reader) {
+            std::cerr<<"Usage: qupathxx_region --project-region INPUT_PROJECT IMAGE_ID X Y LEVEL WIDTH HEIGHT OUTPUT [--receipt | --writer ID]\n";
             return 2;
         }
         try {
@@ -99,7 +100,9 @@ static int launch(int argc, char** argv) {
                 throw std::out_of_range("invalid level");
             const qpx::RegionRequest request{number(argv[4]),number(argv[5]),static_cast<std::int32_t>(level),
                                              number(argv[7]),number(argv[8])};
-            if(receipt)
+            if(writer)
+                std::cout<<qpx::export_project_display_region_with_writer(argv[2],image,request,argv[9],argv[11]);
+            else if(receipt)
                 std::cout<<qpx::export_project_display_region_with_receipt(argv[2],image,request,argv[9]);
             else
                 qpx::export_project_display_region(argv[2],image,request,argv[9]);
@@ -126,7 +129,7 @@ static int launch(int argc, char** argv) {
                      "       qupathxx_region --verify-raw-bundle ARCHIVE.zip\n"
                      "       qupathxx_region --extract-raw-bundle ARCHIVE.zip OUTPUT.npy\n"
                      "       qupathxx_region --raw-project INPUT_PROJECT IMAGE_ID OUTPUT.npy|OUTPUT.zip [raw region options]\n"
-                     "       qupathxx_region --project-region INPUT_PROJECT IMAGE_ID X Y LEVEL WIDTH HEIGHT OUTPUT.pam [--receipt]\n"
+                     "       qupathxx_region --project-region INPUT_PROJECT IMAGE_ID X Y LEVEL WIDTH HEIGHT OUTPUT [--receipt | --writer ID]\n"
                      "       qupathxx_region --reader ID [--reader-options JSON_OBJECT] [display region mode or --raw IMAGE OUTPUT.npy OPTIONS]\n"
                      "       qupathxx_region --reader-plugins ABS_MANIFEST [--readers | display region arguments]\n"
                      "Level-zero X/Y; output WIDTH/HEIGHT at LEVEL. PPM uses dense reader.\n";

@@ -494,6 +494,15 @@ std::uint32_t image_writer_sample_type(SampleType type) {
     throw std::invalid_argument("Unknown raw image sample type");
 }
 
+const detail::AdmittedFormatPlugin& image_writer(const std::string& provider) {
+    const auto& providers=detail::format_plugin_catalog().providers;
+    const auto found=std::find_if(providers.begin(),providers.end(),[&](const auto& entry) {
+        return entry->info.provider_id==provider && entry->info.domain==FormatPluginDomain::ImageWriter;
+    });
+    if(found==providers.end())throw std::invalid_argument("Image writer provider is not admitted: "+provider);
+    return **found;
+}
+
 void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuffer raw,
     RawRegionExportReport& report,detail::AtomicExportFile* file,detail::AtomicExportDirectory* directory,
     std::size_t max_output_bytes,const std::atomic<bool>* cancelled,const PlaneReader& read_plane,const StackAxes& axes,
@@ -683,7 +692,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         capture.protect(destination);
         if(protect_project)protect_project();
     };
-    std::shared_ptr<detail::AdmittedFormatPlugin> writer;
+    const detail::AdmittedFormatPlugin* writer=nullptr;
     const auto writer_bytes=std::size_t(options.writer_max_bytes.value_or(default_writer_bytes));
     StackAxes axes;
     PyramidLevels levels;
@@ -698,12 +707,9 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         return server->read_raw(plane,cancelled);
     };
     if(!options.image_writer.empty()) {
-        const auto& providers=detail::format_plugin_catalog().providers;
-        const auto found=std::find_if(providers.begin(),providers.end(),[&](const auto& entry) {
-            return entry->info.provider_id==options.image_writer && entry->info.domain==FormatPluginDomain::ImageWriter;
-        });
-        if(found==providers.end())throw std::invalid_argument("Image writer provider is not admitted: "+options.image_writer);
-        writer=*found;
+        writer=&image_writer(options.image_writer);
+        if(writer->info.abi==QPX_IMAGE_WRITER_ABI_V10)
+            throw std::invalid_argument("Selected image writer requires the project display preview route");
         const auto& format=writer->info.format_id;
         const bool color_writer=writer->info.abi==QPX_IMAGE_WRITER_ABI_V9;
         if(color_writer || format=="png-gray" || format=="png-rgb" || format=="png-rgba") {
@@ -1025,12 +1031,79 @@ void publish_region_pam(const PixelBuffer& pixels, const std::string& destinatio
     if(before_commit)before_commit(header);
     detail::commit_export_output(file, destination, ExportWritePolicy::CreateNew, protected_paths);
 }
+struct PreviewOutput {
+    detail::AtomicExportFile& file;
+    const std::atomic<bool>* cancelled;
+    const std::thread::id thread=std::this_thread::get_id();
+    std::atomic<bool> wrong_thread{false};
+    std::exception_ptr error{};
+    Sha256 hash{};
+
+    static int QPX_READER_CALL cancel(void* context) noexcept {
+        const auto* flag=static_cast<const PreviewOutput*>(context)->cancelled;
+        return flag && flag->load();
+    }
+    static qpx_reader_status_v1 QPX_FORMAT_CALL sink(void* context,const char* data,std::uint64_t count) noexcept {
+        auto& out=*static_cast<PreviewOutput*>(context);
+        if(std::this_thread::get_id()!=out.thread) {
+            out.wrong_thread=true;
+            return QPX_READER_INVALID_REQUEST;
+        }
+        if(out.error || !data || !count || count>std::numeric_limits<std::size_t>::max())return QPX_READER_INVALID_REQUEST;
+        try {
+            out.file.write(data,std::size_t(count));
+            out.hash.update(data,std::size_t(count));
+            return QPX_READER_OK;
+        } catch(...) {
+            out.error=std::current_exception();
+            return QPX_READER_IO_ERROR;
+        }
+    }
+};
+
+std::string encode_display_preview(const detail::AdmittedFormatPlugin& writer,const PixelBuffer& pixels,
+        double pitch_x,double pitch_y,detail::AtomicExportFile& file,const std::atomic<bool>* cancelled) {
+    const auto& bytes=pixels.bytes();
+    if(bytes.size()!=region_byte_count(pixels.width(),pixels.height()))
+        throw std::invalid_argument("Preview export requires a complete RGBA8 display buffer");
+    for(std::size_t at=3;at<bytes.size();at+=4) {
+        if((at&65535)==3)workflow_checkpoint(cancelled);
+        if(bytes[at]!=255)throw std::invalid_argument("Preview export requires an opaque crop without padding");
+    }
+    PreviewOutput output{file,cancelled};
+    const qpx_image_preview_request_v10 request{sizeof(request),0,std::uint64_t(pixels.width()),
+        std::uint64_t(pixels.height()),default_writer_bytes,pitch_x,pitch_y,bytes.data(),bytes.size(),
+        {PreviewOutput::cancel,&output},&output,PreviewOutput::sink};
+    std::array<char,4096> buffer{};
+    qpx_reader_text_v1 error{buffer.data(),buffer.size(),0};
+    qpx_reader_status_v1 status;
+    {
+        std::lock_guard<std::mutex> lock(writer.calls);
+        workflow_checkpoint(cancelled);
+        try {status=writer.image_preview.encode(&request,&error);}
+        catch(...) {throw std::runtime_error("Preview writer threw across its C ABI");}
+    }
+    workflow_checkpoint(cancelled);
+    if(output.wrong_thread || error.data!=buffer.data() || error.capacity!=buffer.size() || error.size>buffer.size())
+        throw std::runtime_error("Preview writer violated the output ABI");
+    if(output.error)std::rethrow_exception(output.error);
+    if(status!=QPX_READER_OK) {
+        const std::string reason(buffer.data(),std::size_t(error.size));
+        detail::bounded_utf8(reason,buffer.size());
+        throw std::runtime_error("Preview writer refused output: "+reason);
+    }
+    if(!file.bytes())throw std::runtime_error("Preview writer produced an empty file");
+    return output.hash.finish();
+}
+
 std::string project_display_region(const std::string& path,std::uint64_t image,
                                   const RegionRequest& request,const std::string& output,
-                                  bool with_receipt,const std::atomic<bool>* cancelled) {
+                                  bool with_receipt,const std::atomic<bool>* cancelled,
+                                  const detail::AdmittedFormatPlugin* writer=nullptr) {
     const detail::WorkflowInput input(path,1024ull*1024*1024,true,cancelled);
     const auto project=Project::open_without_journal_recovery(input.path());
-    const auto server=project->document(image)->server();
+    const auto document=project->document(image);
+    const auto server=document->server();
     const auto catalog=project->images();
     const auto destination=detail::export_path(output);
     guard_project_region_output(input,*project,catalog,destination,cancelled);
@@ -1040,6 +1113,41 @@ std::string project_display_region(const std::string& path,std::uint64_t image,
     observed.protect(destination);
     const auto pixels=server->read_region(request);
     const auto source=server->reader_source();
+    const auto verify=[&] {
+        guard_project_region_output(input,*project,catalog,destination,cancelled);
+        observed.verify(cancelled);
+        observed.protect(destination);
+    };
+    const auto make_report=[&](const std::string& format,const std::string& sha,std::size_t bytes) {
+        Json report{{"schema","qpx.project-display-region/1"},{"format",format},
+                    {"output",destination},{"sha256",sha},{"bytes",bytes},
+                    {"project",project_source_json({project->identity(),input.sha256(),project->generation(),image})},
+                    {"reader",server->reader_id()},
+                    {"reader_source",Json::parse(reader_source_json(*source))},
+                    {"region",{{"x",request.x},{"y",request.y},{"level",request.level},
+                               {"width",pixels.width()},{"height",pixels.height()}}}};
+        if(const auto view=server->raw_view())
+            report["view"]={{"series",view->series},{"z",view->z},{"t",view->t},
+                            {"channels",view->channels},{"lower",view->lower},{"upper",view->upper}};
+        return report;
+    };
+    if(writer) {
+        const auto scale=server->metadata().levels.at(std::size_t(request.level)).downsample;
+        const auto pitch_x=output_spacing(document->pixel_width_um(),scale);
+        const auto pitch_y=output_spacing(document->pixel_height_um(),scale);
+        detail::AtomicExportFile file(destination,default_writer_bytes,cancelled);
+        const auto digest=encode_display_preview(*writer,pixels,pitch_x.value_or(0),pitch_y.value_or(0),file,cancelled);
+        auto report=make_report(writer->info.format_id,digest,file.bytes());
+        report["writer_id"]=writer->info.provider_id;
+        report["writer_sha256"]=writer->info.implementation_sha256;
+        report["calibration"]={{"level_downsample",scale},
+                               {"pixel_width_um",pitch_x?Json(*pitch_x):Json(nullptr)},
+                               {"pixel_height_um",pitch_y?Json(*pitch_y):Json(nullptr)}};
+        auto receipt=report.dump()+'\n';
+        verify();
+        file.commit(false);
+        return receipt;
+    }
     std::string receipt;
     publish_region_pam(pixels,destination,source,cancelled,[&](const std::string& header) {
         if(with_receipt) {
@@ -1052,23 +1160,9 @@ std::string project_display_region(const std::string& path,std::uint64_t image,
                 digest.update(bytes.data()+at,count);
                 at+=count;
             }
-            Json report{{"schema","qpx.project-display-region/1"},{"format","pam-rgba8"},
-                        {"output",destination},{"sha256",digest.finish()},
-                        {"bytes",header.size()+bytes.size()},
-                        {"project",project_source_json({project->identity(),input.sha256(),
-                                                       project->generation(),image})},
-                        {"reader",server->reader_id()},
-                        {"reader_source",Json::parse(reader_source_json(*source))},
-                        {"region",{{"x",request.x},{"y",request.y},{"level",request.level},
-                                   {"width",pixels.width()},{"height",pixels.height()}}}};
-            if(const auto view=server->raw_view())
-                report["view"]={{"series",view->series},{"z",view->z},{"t",view->t},
-                                {"channels",view->channels},{"lower",view->lower},{"upper",view->upper}};
-            receipt=report.dump()+'\n';
+            receipt=make_report("pam-rgba8",digest.finish(),header.size()+bytes.size()).dump()+'\n';
         }
-        guard_project_region_output(input,*project,catalog,destination,cancelled);
-        observed.verify(cancelled);
-        observed.protect(destination);
+        verify();
     });
     return receipt;
 }
@@ -1086,5 +1180,12 @@ void export_project_display_region(const std::string& path,std::uint64_t image,
 std::string export_project_display_region_with_receipt(const std::string& path,std::uint64_t image,
     const RegionRequest& request,const std::string& output,const std::atomic<bool>* cancelled) {
     return project_display_region(path,image,request,output,true,cancelled);
+}
+std::string export_project_display_region_with_writer(const std::string& path,std::uint64_t image,
+    const RegionRequest& request,const std::string& output,const std::string& provider,const std::atomic<bool>* cancelled) {
+    const auto& writer=image_writer(provider);
+    if(writer.info.abi!=QPX_IMAGE_WRITER_ABI_V10)
+        throw std::invalid_argument("Selected image writer does not support display previews");
+    return project_display_region(path,image,request,output,true,cancelled,&writer);
 }
 } // namespace qpx

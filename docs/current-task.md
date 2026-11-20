@@ -88,9 +88,30 @@ The common manifest generator now explicitly admits the new writer ABI.
 [Frozen profile-loss refusal](../build/gui-aggregation/catalogue-closure/png-icc-exchange/frozen-profile-loss.log) ·
 [Native tests](../build/gui-aggregation/catalogue-closure/png-icc-exchange/ctest.log)
 
-Next, trace the JPEG exchange candidate for an explicitly lossy RGB preview
-crop used by JPEG-only review tools. Check the existing display export and the
-admitted JPEG codec before selecting a new writer contract.
+## Verified locally - export a JPEG review crop from a saved project
+
+The optional ABI10 writer exports a saved opaque display crop as baseline
+8-bit JPEG at quality 95 and 4:4:4. It reuses the locked libjpeg-turbo 3.1.3
+source, native project guards and exact artifact receipt. The receipt retains
+output-level physical pitch. JFIF carries paired physical densities or pixel
+aspect when the fields can represent them.
+
+All 13 Windows checks passed on the Python-disabled host. The calibration
+checks cover the base and reduced levels and a fine-pitch aspect fallback. The
+first replay exposed an incorrect square aspect fallback. Relinking just the
+writer fixed it. Independent RGB readback on the fixed random-pattern fixture
+had mean absolute error 3.18 codes and maximum 22 against the unchanged saved
+PAM crop. The native JPEG reader matched the independent decoder within one
+code. Transparency, padding, raw-route and overwrite refusals left no new file.
+The three native contract tests and all 33 retained ICC-PNG checks passed.
+
+[JPEG replay](../build/gui-aggregation/catalogue-closure/jpeg-preview-exchange/replay-02.json) ·
+[Native tests](../build/gui-aggregation/catalogue-closure/jpeg-preview-exchange/ctest.log) ·
+[ICC-PNG regression](../build/gui-aggregation/catalogue-closure/jpeg-preview-exchange/png-icc-regression.json)
+
+Next, trace the WKT/WKB annotation candidate for spatial tools that exchange
+polygons as standalone geometry. Check coordinate-frame requirements and reuse
+the bounded geometry authorities used by GeoPackage.
 
 ## Verified locally - preserve stored levels in OME-Zarr pyramid exports
 

@@ -4,6 +4,7 @@ project(qupathxx_jpeg_reader_plugin VERSION 1.0.0 LANGUAGES C CXX)
 set(QUPATHXX_READER_PLUGIN_KIT_PREFIX "" CACHE PATH "Relocated ReaderPluginKit prefix")
 set(QUPATHXX_JPEG_SOURCE_DIR "" CACHE PATH "Verified libjpeg-turbo3.1.3 code selection")
 option(QUPATHXX_JPEG_BUILD_TESTS "Build independent ABI and installed-SDK checks" OFF)
+option(QUPATHXX_JPEG_WRITE_PREVIEW "Build the optional JPEG review crop writer" OFF)
 foreach(name QUPATHXX_READER_PLUGIN_KIT_PREFIX QUPATHXX_JPEG_SOURCE_DIR)
   if(NOT IS_DIRECTORY "${${name}}")
     message(FATAL_ERROR "Set ${name} to an existing admitted input directory; this build never downloads")
@@ -103,6 +104,27 @@ install(FILES "$<TARGET_FILE_DIR:qpx_jpeg_plugin>/reader-plugins.json" DESTINATI
 install(FILES "${QUPATHXX_JPEG_SOURCE_DIR}/LICENSE.md" "${QUPATHXX_JPEG_SOURCE_DIR}/README.ijg"
   DESTINATION licenses/libjpeg-turbo)
 install(FILES "${qpx_kit}/LICENSE" DESTINATION licenses/qupathxx)
+
+if(QUPATHXX_JPEG_WRITE_PREVIEW)
+  add_library(qpx_jpeg_preview_writer MODULE jpeg_preview_writer.c jpeg_memory_backend.c)
+  set_target_properties(qpx_jpeg_preview_writer PROPERTIES PREFIX "")
+  target_compile_definitions(qpx_jpeg_preview_writer PRIVATE QPX_FORMAT_PLUGIN_EXPORTS _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(qpx_jpeg_preview_writer PRIVATE /utf-8 /W4)
+  target_include_directories(qpx_jpeg_preview_writer PRIVATE ../../cpp/include
+    "${QUPATHXX_JPEG_SOURCE_DIR}/src" "${jpeg_binary}")
+  target_link_libraries(qpx_jpeg_preview_writer PRIVATE qpx_jpeg_codec)
+  add_custom_command(TARGET qpx_jpeg_preview_writer POST_BUILD COMMAND "${CMAKE_COMMAND}"
+    "-DMODULE_FILE=$<TARGET_FILE:qpx_jpeg_preview_writer>" "-DMODULE_NAME=qpx_jpeg_preview_writer.dll"
+    "-DPROVIDER_ID=org.qupathxx.jpeg-preview-writer" "-DFORMAT_ID=jpeg-preview"
+    "-DDOMAIN=image-write" "-DDISPLAY_NAME=JPEG review crop writer"
+    "-DCONTRACT=jpeg-jfif-rgb8-preview/1" "-DABI=10"
+    "-DPROFILE=windows-x64-msvc${QUPATHXX_READER_PLUGIN_MSVC_VERSION}-release-md"
+    "-DOUTPUT=$<TARGET_FILE_DIR:qpx_jpeg_preview_writer>/jpeg-preview-writer-plugins.json"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/../format-common/write_manifest.cmake" VERBATIM)
+  install(TARGETS qpx_jpeg_preview_writer RUNTIME DESTINATION . LIBRARY DESTINATION . CONFIGURATIONS Release)
+  install(FILES "$<TARGET_FILE_DIR:qpx_jpeg_preview_writer>/jpeg-preview-writer-plugins.json"
+    DESTINATION . CONFIGURATIONS Release)
+endif()
 
 if(QUPATHXX_JPEG_BUILD_TESTS)
   add_executable(jpeg_plugin_tests tests/jpeg_plugin_tests.cpp)

@@ -433,6 +433,11 @@ those state machines or use Python to consolidate its results.
 | X04 | OMERO, DICOMweb, IIIF, HTTP/object stores/S3 | [Native OMERO metadata/previews, explicitly linked NGFF raw blocks and ROI/result files](omero-integration.md) are locally verified in a separate optional service. Saved raw bundles now support offline verification and exact NPY extraction. Raw Blosc bytes reuse an optional existing-ABI provider; native Zarr/geometry authorities retain interpretation. Public raw/point exchange pass; IDR live masks, private/write-back OMERO and other remote providers remain separate selections. These services do not extend the path-only file ABI |
 | X05 | Camera RAW/DNG, AVI/MOV/video, PDF/EPS/full SVG, spreadsheets/R/Seurat serialized objects and remaining Bio-Formats entries | Unreviewed lower-priority intake. Identify native decoder/schema/terms and a representable research output before promotion. Demosaicing, frame timing, vector rasterization or model projection must be explicit; no executable object deserialization or language-runtime fallback is selected |
 
+The optional [JPEG review crop writer](../plugins/jpeg/README.md#jpeg-review-crop-writer)
+exports an opaque saved display crop as baseline JPEG with 4:4:4 sampling and
+a receipt containing view, artifact identity and effective pitch. Its typed
+preview route remains distinct from quantitative raw export.
+
 The optional [PNG ICC crop writer](../plugins/png_writer/README.md#embedded-icc-png-exchange)
 preserves complete RGB or straight RGBA samples and the original embedded
 ICC profile through the native reader and writer ABIs. Local checks cover

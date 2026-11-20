@@ -116,4 +116,8 @@ void export_project_display_region(const std::string& project, std::uint64_t ima
 std::string export_project_display_region_with_receipt(const std::string& project,
     std::uint64_t image_id,const RegionRequest&,const std::string& output,
     const std::atomic<bool>* cancelled = nullptr);
+// Encode the saved display view with an admitted opaque preview writer.
+std::string export_project_display_region_with_writer(const std::string& project,
+    std::uint64_t image_id,const RegionRequest&,const std::string& output,const std::string& writer,
+    const std::atomic<bool>* cancelled = nullptr);
 } // namespace qpx

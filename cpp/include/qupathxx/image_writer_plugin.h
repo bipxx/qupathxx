@@ -11,6 +11,7 @@
 #define QPX_IMAGE_WRITER_ABI_V7 7u
 #define QPX_IMAGE_WRITER_ABI_V8 8u
 #define QPX_IMAGE_WRITER_ABI_V9 9u
+#define QPX_IMAGE_WRITER_ABI_V10 10u
 #define QPX_FORMAT_IMAGE_WRITER 6u
 
 #ifdef __cplusplus
@@ -176,6 +177,27 @@ typedef struct qpx_image_color_api_v9 {
     qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_image_color_request_v9*,qpx_reader_text_v1*);
 } qpx_image_color_api_v9;
 
+typedef struct qpx_image_preview_request_v10 {
+    uint32_t struct_size,reserved;
+    uint64_t width,height,max_output_bytes;
+    /* Output-level micrometres per pixel, or zero for an unknown axis. */
+    double pitch_x,pitch_y;
+    /* Packed RGBA8 display snapshot. Every pixel must be opaque. The bytes
+     * are display codes, independent of the reader's native sample types. */
+    const uint8_t* rgba;
+    uint64_t rgba_bytes;
+    qpx_reader_cancel_v1 cancel;
+    void* context;
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *sink)(void*,const char*,uint64_t count);
+    /* Use borrowed buffers and callbacks only on the encode thread. */
+} qpx_image_preview_request_v10;
+
+typedef struct qpx_image_preview_api_v10 {
+    uint32_t struct_size,abi_version;
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *describe)(qpx_format_info_v1*,qpx_reader_text_v1*);
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_image_preview_request_v10*,qpx_reader_text_v1*);
+} qpx_image_preview_api_v10;
+
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_writer_entry_v1(uint32_t requested_abi,qpx_image_writer_api_v1*,qpx_reader_text_v1*);
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
@@ -194,6 +216,8 @@ QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_file_pyramid_entry_v8(uint32_t requested_abi,qpx_image_file_pyramid_api_v8*,qpx_reader_text_v1*);
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_color_entry_v9(uint32_t requested_abi,qpx_image_color_api_v9*,qpx_reader_text_v1*);
+QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_image_preview_entry_v10(uint32_t requested_abi,qpx_image_preview_api_v10*,qpx_reader_text_v1*);
 
 #ifdef __cplusplus
 }

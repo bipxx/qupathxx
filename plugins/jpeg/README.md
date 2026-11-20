@@ -103,3 +103,33 @@ This software is based in part on the work of the Independent JPEG Group.
 The [delivery receipt](../../docs/benchmarks/jpeg-reader-plugin/README.md)
 records exact tested artifacts and limits. No UI, Java/Groovy compatibility,
 wheel, publication, broader parity or biological/speed acceptance is implied.
+
+## JPEG review crop writer
+
+Use the optional `org.qupathxx.jpeg-preview-writer` module with an ABI10 native
+host to make a JPEG from the display pixels of a saved project region. It
+encodes baseline 8-bit JPEG at quality 95 with 4:4:4 sampling. Select a fully
+opaque rectangle. Transparency and out-of-bounds padding cause refusal before
+publication. JPEG is a lossy review artifact. Use the project's raw export for
+scientific samples.
+
+The JSON receipt reports the artifact SHA-256 and byte count, tool and source
+identities, display view, crop geometry and effective output-level pixel pitch.
+JFIF records paired pixels-per-centimetre densities when both fit as unsigned
+16-bit integers within 0.01% relative pitch error. Otherwise it records the
+known pixel aspect when representable. The receipt carries available physical
+calibration even when the JFIF fields cannot express it.
+[JFIF specification](https://www.ijg.org/files/T-REC-T.871-201105-I%21%21PDF-E.pdf)
+
+Add `-DQUPATHXX_JPEG_WRITE_PREVIEW=ON` to the offline configuration above
+and build target `qpx_jpeg_preview_writer`. It reuses the locked static JPEG
+source and bounded allocator. A complete build and install includes the separate
+writer DLL, hash-bound manifest, codec license texts and project license.
+
+```powershell
+$writer = (Resolve-Path ./INSTALL/jpeg-preview-writer-plugins.json).Path
+qupathxx_region.exe --format-plugins $writer --project-region study.qpx 1 20 30 0 128 128 crop.jpg --writer org.qupathxx.jpeg-preview-writer
+```
+
+For a project that uses an optional image reader, also supply its absolute
+`--reader-plugins` manifest before `--project-region`.
