@@ -1013,6 +1013,48 @@ def test_tiff_pyramid_masks_refuse_incomplete_or_ambiguous_coverage(tmp_path, du
     assert not raw.exists()
 
 
+@pytest.mark.parametrize(('width', 'height', 'scale', 'orientation'), [(17, 513, 16, 1), (17, 513, 16, 6), (1, 65, 4, 1)])
+def test_narrow_tiff_pyramid_recovers_unique_scale(tmp_path, width, height, scale, orientation):
+    source = tmp_path / 'narrow.tif'
+    base = (np.arange(width * height, dtype='u2') * 7).reshape(height, width)
+    reduced = base[::scale, ::scale].copy()
+    tags = [(274, 'H', 1, orientation, False)]
+    with tifffile.TiffWriter(source) as writer:
+        writer.write(base, subifds=1, metadata=None, resolution=(10000, 20000),
+                     resolutionunit='CENTIMETER', extratags=tags)
+        writer.write(reduced, subfiletype=1, metadata=None, extratags=tags)
+    project, bundle, raw = (tmp_path / name for name in ('narrow.qpx', 'crop.zip', 'crop.npy'))
+    result = run_format_import('project-create', source, project, '--reader', 'tiff')
+    assert result.returncode == 0, result.stderr
+    if orientation == 6:
+        reduced = np.rot90(reduced, -1)
+        x, y, w, h = 2, 1, 5, 1
+        pitch = (0.5, 1)
+    else:
+        x, y, w, h = int(width > 1), 2, 1, 5
+        pitch = (1, 0.5)
+    result = run('--raw-project', project, 1, bundle, '--bundle', '--level', 1,
+                 '--x', x * scale, '--y', y * scale, '--width', w, '--height', h)
+    assert result.returncode == 0, result.stderr
+    result = run('--extract-raw-bundle', bundle, raw)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)['calibration'] == {
+        'base_pixel_width_um': pitch[0], 'base_pixel_height_um': pitch[1], 'level_downsample': scale,
+    }
+    np.testing.assert_array_equal(np.load(raw)[..., 0], reduced[y:y + h, x:x + w])
+
+
+@pytest.mark.parametrize(('base_shape', 'overview_shape'), [((12, 2), (2, 1)), ((15, 9), (8, 3))])
+def test_tiff_pyramid_refuses_unresolved_integer_scale(tmp_path, base_shape, overview_shape):
+    source, raw = tmp_path / 'unresolved.tif', tmp_path / 'never.npy'
+    with tifffile.TiffWriter(source) as writer:
+        writer.write(np.zeros(base_shape, dtype='u1'), subifds=1, metadata=None)
+        writer.write(np.zeros(overview_shape, dtype='u1'), subfiletype=1, metadata=None)
+    result = run('--raw', source, raw)
+    assert result.returncode == 2 and 'require increasing integer isotropic scales' in result.stderr, result.stderr
+    assert not raw.exists()
+
+
 def test_tiff_transparency_mask_requires_mask_subfile_flag(tmp_path):
     source, raw = tmp_path / 'unmarked.tif', tmp_path / 'never.npy'
     write_packed_tiff(source, np.ones((3, 5), dtype='u1'), False, gray_photo=4, bits=1)

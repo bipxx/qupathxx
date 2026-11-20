@@ -8,6 +8,23 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## Verified locally - infer exact TIFF pyramid scale on narrow grids
+
+The prior reader refused a 17 × 513 TIFF with a 2 × 33 overview. Width-only
+rounding missed the 16× downsample. The reader now uses both ceil-rounded
+dimensions to infer a unique integer scale where the previous rule fails.
+Nonzero crops from normal, rotated and one-column inputs retained exact
+UInt16 values, base XY calibration and the recovered overview scales.
+Ambiguous and inconsistent new layouts refused before writing an output.
+
+A saved project created with the frozen Windows CLI retained its prior 6×
+scale and replayed byte-identically. One cached build and all 129 TIFF CLI
+checks passed without retries. Carry both the new narrow-grid and old-project
+checks into the next Windows handoff.
+[Baseline](../build/tiff-narrow-pyramid/baseline.log) ·
+[CLI checks](../build/tiff-narrow-pyramid/replay-01.log) ·
+[Frozen project replay](../build/tiff-narrow-pyramid/historical-after.log)
+
 ## Verified locally - replay TIFF pyramid transparency masks on their stored grids
 
 The prior quantitative reader refused a plain TIFF pyramid with a marked

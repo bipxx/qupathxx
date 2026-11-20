@@ -104,6 +104,22 @@ struct Ifd {
             throw std::invalid_argument("TIFF transparency mask requires a marked one-bit mask with MSB fill order and no compression or PackBits");
     }
 };
+
+std::uint64_t pyramid_scale(const Ifd& base,const Ifd& reduced,std::uint64_t previous) {
+    const auto width=std::uint64_t(base.width),height=std::uint64_t(base.height);
+    const auto lower=std::max({std::uint64_t(2),previous+1,
+        (width+reduced.width-1)/reduced.width,(height+reduced.height-1)/reduced.height});
+    const auto upper_bound=[](std::uint64_t full,std::uint32_t level) {
+        return level==1?std::numeric_limits<std::uint64_t>::max():(full-1)/(level-1);
+    };
+    const auto upper=std::min(upper_bound(width,reduced.width),upper_bound(height,reduced.height));
+    // Preserve the historical scale wherever it satisfies both ceil-rounded grids.
+    const auto historical=std::uint64_t(std::round(double(width)/reduced.width));
+    if(historical>=lower && historical<=upper) return historical;
+    if(lower==upper) return lower;
+    throw std::invalid_argument("TIFF subresolutions require increasing integer isotropic scales");
+}
+
 struct RasterAxes {
     bool transpose,reverse_x,reverse_y;
     std::int64_t last_x,last_y;
@@ -618,8 +634,8 @@ class TiffData final {
             }
         }
         const auto& reference=roots_[mapping_.front().ifd];raw_->sample_type=reference.type();
-        for(std::size_t level=0;level<reference.levels.size();++level) {const auto& d=reference.levels[level];double scale=1;
-            if(level) {scale=std::round(double(reference.width)/d.width);if(scale<=raw_->levels.back().downsample || scale<2 || (std::uint64_t(reference.width)+std::uint64_t(scale)-1)/std::uint64_t(scale)!=d.width || (std::uint64_t(reference.height)+std::uint64_t(scale)-1)/std::uint64_t(scale)!=d.height) throw std::invalid_argument("TIFF subresolutions require increasing integer isotropic scales");}
+        for(std::size_t level=0;level<reference.levels.size();++level) {const auto& d=reference.levels[level];
+            const double scale=level?double(pyramid_scale(reference,d,std::uint64_t(raw_->levels.back().downsample))):1.;
             raw_->levels.push_back({d.width,d.height,scale});
         }
         for(auto index:selected) {const auto& root=roots_[index];if(root.width!=raw_->width || root.height!=raw_->height || root.type()!=raw_->sample_type || root.levels.size()!=raw_->levels.size()) throw std::invalid_argument("OME plane geometry/type/pyramid differs");

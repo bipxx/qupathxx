@@ -45,7 +45,7 @@ libtiff/zlib/tinyxml2/libjpeg-turbo stack and excludes proprietary decoder depen
 | Orientation | Plain TIFF normalizes all eight TIFF orientations. OME-TIFF requires top-left. SubIFDs must use the base IFD's orientation |
 | Compression | Uncompressed, LZW, PackBits, Deflate. Verified CCITT Groups 3 and 4 for plain bilevel TIFF. 8-bit scalar/RGB JPEG with full streams or JPEGTables |
 | OME axes | All six Z/C/T orders, explicit TiffData mappings, grouped RGB samples |
-| Pyramid | Native SubIFDs with increasing integer isotropic scales |
+| Pyramid | Native SubIFDs with increasing integer isotropic scales. When width-based rounding fails, both stored axes must identify one scale |
 | Plain TIFF pages | Separate series; no guessed Z/time axes |
 
 Raw and display requests use the same oriented top-left frame. The reader
