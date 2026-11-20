@@ -22,6 +22,24 @@ regular time intervals are stored in OME-XML. Crop provenance preserves
 source axis indices and known physical starts. Saved timestamp overrides
 must cover the selected range and be regular for a multi-time export.
 
+## Export as OME-BigTIFF
+
+Choose the separate OME-BigTIFF provider for 64-bit directory and strip offsets.
+The provider uses the same crop, sample and calibration contract. The native
+CLI uses a 512 MiB budget by default. Set `--writer-max-bytes` for an explicit
+file budget up to 8 GiB. The limit covers the full file, including metadata and
+alignment padding. The host still reads one complete XY plane at a time.
+[BigTIFF specification](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html)
+
+```powershell
+$writer = (Resolve-Path ./bin/ome-bigtiff-stack-writer-plugins.json).Path
+./bin/qupathxx_region.exe --format-plugins $writer --raw-project study.qpx 1 stack.ome.tif --z-count 1025 --writer org.qupathxx.ome-bigtiff-stack-writer --writer-max-bytes 5368709120
+```
+
+Native callers set `RawRegionExportOptions::writer_max_bytes` for the same
+file budget. Directory writers use their existing quota. For classic TIFF,
+select the classic provider and its 512 MiB format limit.
+
 ## Corresponding source
 
 The encoder and ABI are AGPL-3.0-only. The writer links no TIFF codec.
@@ -31,6 +49,9 @@ The independent verifier uses the OME 2016-06 schema and tifffile.
 cmake -S source/writer/plugins/ome_tiff_writer -B ome-tiff-stack-writer -G "Visual Studio 17 2022" -A x64 -T version=14.44.35207 -DQUPATHXX_OME_TIFF_WRITE_STACK=ON
 cmake --build ome-tiff-stack-writer --config Release --target qpx_ome_tiff_stack_writer
 ```
+
+For BigTIFF, configure a separate build directory with
+`-DQUPATHXX_OME_TIFF_WRITE_BIGTIFF=ON` and build `qpx_ome_bigtiff_stack_writer`.
 
 The rebuild outputs a digest-bound manifest. Recover matching host source
 with `HOST-SOURCE-BASE.json` and `source/host-delta`. Verify

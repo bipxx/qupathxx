@@ -13,7 +13,11 @@ roadmaps retain individual profiles and acceptance criteria. G01–G05 below
 and all 22 selected fluorescence and spatial-omics contracts are complete.
 [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
 
-**Latest delivery.** The optional Windows x64 OME-TIFF stack writer
+**Latest delivery.** The optional OME-BigTIFF stack writer supports an explicit
+file budget up to 8 GiB. A 1,025-plane output crossed the 32-bit strip offset
+limit and reopened through the native project route. [BigTIFF replay](current-task.md#verified-locally---export-calibrated-ome-bigtiff-stacks-above-4-gib)
+
+The optional Windows x64 OME-TIFF stack writer
 publishes contiguous Z and time crop selections in one classic TIFF file.
 [OME-TIFF delivery receipt](current-task.md#verified-locally---export-regular-z-and-time-stacks-as-ome-tiff)
 
@@ -54,7 +58,7 @@ implementation, dependencies and fixtures meet the admission rules.
 
 | Area | Remaining work |
 | --- | --- |
-| Image export | OME-Zarr and OME-TIFF pyramid, irregular time and larger output profiles. Further alpha-bearing sources, color-managed PNG, JPEG and plain TIFF export profiles need a named precision, color, alpha or metadata contract. [X02](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |
+| Image export | OME-Zarr and OME-TIFF pyramids and irregular time profiles. Larger OME-Zarr directory output remains open. Further alpha-bearing sources, color-managed PNG, JPEG and plain TIFF export profiles need a named precision, color, alpha or metadata contract. [X02](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |
 | Scientific image readers | Review HEIF/HEIC codec obligations, a defined raw-binary sidecar, CellH5 and other published HDF5 image schemas, and additional TIFF acquisition metadata and image collections. Named extensions to existing readers include general BDV affine/tile/angle mapping, further NGFF codecs/layouts, and volume geometry or encodings outside the supported subsets. [I01–I26](format-plugin-coverage-plan.md#image-and-scientific-array-candidates) |
 | Whole-slide and medical imaging | More scanner-specific OpenSlide layouts, companion sets and calibration evidence. Philips iSyntax and further vendor microscopy variants require admission review. General medical DICOM and DICOM SEG/SR require separate coordinate, identity and data contracts. [W01–W06](format-plugin-coverage-plan.md#whole-slide-and-vendor-format-coverage) · [A10](format-plugin-coverage-plan.md#matrix-spatial-data-and-annotation-candidates) |
 | Matrix, annotation and project exchange | Additional AnnData/Loom encodings, multimodal H5MU composition, NGFF tables/shapes, additional ROI/XML and label profiles, and named QuPath project or saved-data cases. WKT/WKB and SVG expansion needs an explicit geometry or rendering contract. The 10x feature-barcode HDF5 row is deferred on schema terms. Vendor spatial bundles can use admitted generic exports. [M/A rows](format-plugin-coverage-plan.md#matrix-spatial-data-and-annotation-candidates) · [X01/X03](format-plugin-coverage-plan.md#project-exchange-exports-and-long-tail-intake) |

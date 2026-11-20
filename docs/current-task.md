@@ -11,6 +11,31 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - export calibrated OME-BigTIFF stacks above 4 GiB
+
+The optional OME-BigTIFF provider uses the existing native plane stream and
+ABI4. It writes aligned 64-bit directory and strip offsets. File callers can
+set a budget up to 8 GiB. The default and existing directory quota are 512 MiB.
+
+All 19 BigTIFF replay checks passed on Windows with Python disabled in the
+host. The wide output was 4,299,408,904 bytes across 1,025 UInt16 planes.
+tifffile matched every sample and placed the final strip at 4,295,214,600.
+The native saved project reopened its final plane. The small replay checked
+OME-XML, XY/Z/time calibration, aligned strips and exact Float64 encodings.
+Budget, scope and new-destination refusals passed, including a directory writer
+with a file budget. The retained and rebuilt classic modules each passed 12
+checks. The native region export CTest passed.
+
+The verification kept the compressed input, logs and exact SHA-256 and removed
+the generated wide file after success. This is local Windows verification.
+Pyramid and irregular time contracts remain in X02.
+
+[BigTIFF replay](../build/gui-aggregation/catalogue-closure/ome-bigtiff-stack-writer/replay-01.json) ·
+[Classic compatibility](../build/gui-aggregation/catalogue-closure/ome-bigtiff-stack-writer/classic.json) ·
+[Rebuilt classic replay](../build/gui-aggregation/catalogue-closure/ome-bigtiff-stack-writer/classic-rebuilt.json)
+
+Next, trace the OME-Zarr directory quota for the same large-stack workflow.
+
 ## Verified locally - replay Loom observation labels through a saved project
 
 The optional Loom 1.2.0 reader can select a column name attribute. The existing
@@ -29,9 +54,6 @@ This verification covers local native binaries with Python disabled in the host.
 [Named replay](../build/gui-aggregation/catalogue-closure/loom-observation-labels/replay-02.json) ·
 [Legacy replay](../build/gui-aggregation/catalogue-closure/loom-observation-labels/legacy-replay.json) ·
 [Project suite](../build/gui-aggregation/catalogue-closure/loom-observation-labels/native-project-short-path.log)
-
-Next, check the remaining X02 and R15 profiles for a concrete workflow with
-admitted inputs and a source-scoped acceptance check.
 
 ## Verified locally - discover image writer destinations and stack support
 

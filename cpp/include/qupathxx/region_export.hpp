@@ -21,6 +21,8 @@ struct RawRegionExportOptions {
     // An explicitly selected optional image writer. Empty keeps NumPy/ZIP.
     std::string image_writer;
     std::uint32_t z_count=1,time_count=1;
+    // Explicit atomic file-writer budget. Omission retains 512 MiB.
+    std::optional<std::uint64_t> writer_max_bytes;
     void validate() const;
 };
 struct RawRegionExportGrid {

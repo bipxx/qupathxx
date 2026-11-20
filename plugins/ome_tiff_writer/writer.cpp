@@ -7,8 +7,19 @@
 namespace {
 using namespace qpx_binary;
 using Request = qpx_image_writer_request_v1;
-constexpr std::uint32_t maximum_bytes = 512u * 1024 * 1024;
+#ifdef QPX_TIFF_BIGTIFF
+constexpr bool bigtiff=true;
+#else
+constexpr bool bigtiff=false;
+#endif
+constexpr std::uint64_t maximum_bytes = (bigtiff?8192ull:512ull) * 1024 * 1024;
 constexpr std::size_t page_samples = 8192;
+constexpr unsigned offset_bytes=bigtiff?8:4;
+constexpr unsigned entry_count_bytes=bigtiff?8:2;
+
+constexpr std::uint64_t align_value(std::uint64_t value) {
+    return (value+7)&~std::uint64_t(7);
+}
 
 struct PixelType {
     const char* name;
@@ -115,43 +126,52 @@ std::string ome_xml(const Request& request,PixelType type,const PlaneGrid& grid,
     return xml;
 }
 
-void little(std::vector<char>& bytes, std::uint32_t value, unsigned count) {
+void little(std::vector<char>& bytes, std::uint64_t value, unsigned count) {
     for (unsigned i=0; i<count; ++i)
         bytes.push_back(static_cast<char>(static_cast<unsigned char>(value >> (8*i))));
 }
 
-std::vector<char> header(const Request& request,PixelType type,std::uint32_t plane_bytes,
+std::vector<char> header(const Request& request,PixelType type,std::uint64_t plane_bytes,std::uint64_t stride,
                          const PlaneGrid& grid,std::uint32_t ifds) {
     const auto xml = ome_xml(request,type,grid,ifds);
-    constexpr std::uint32_t common_tags=11, ifd_bytes=2+common_tags*12+4;
-    const auto xml_offset = 8 + ifds*ifd_bytes + 12;
-    const auto xml_bytes = std::uint32_t(xml.size()+1);
-    const auto prefix_bytes = (xml_offset + xml_bytes + 7u)&~7u;
-    const auto total = std::uint64_t(prefix_bytes) + std::uint64_t(plane_bytes)*ifds;
+    constexpr unsigned common_tags=11, tag_bytes=4+2*offset_bytes;
+    constexpr unsigned header_bytes=bigtiff?16:8;
+    const auto ifd_size = [](unsigned tags) {
+        const auto length=entry_count_bytes+tags*tag_bytes+offset_bytes;
+        return bigtiff?align_value(length):length;
+    };
+    const auto xml_offset = header_bytes + ifd_size(common_tags+1) + (ifds-1)*ifd_size(common_tags);
+    const auto xml_bytes = xml.size()+1;
+    const auto prefix_bytes = align_value(xml_offset+xml_bytes);
+    const auto total = prefix_bytes + stride*ifds;
     require(total <= request.max_output_bytes, "OME-TIFF exceeds its output byte limit");
     std::vector<char> bytes{'I','I'};
     bytes.reserve(prefix_bytes);
-    little(bytes,42,2); little(bytes,8,4);
-    const auto tag = [&](std::uint16_t id, std::uint16_t kind, std::uint32_t count, std::uint32_t value) {
-        little(bytes,id,2); little(bytes,kind,2); little(bytes,count,4); little(bytes,value,4);
+    little(bytes,bigtiff?43:42,2);
+    if(bigtiff) {little(bytes,offset_bytes,2);little(bytes,0,2);}
+    little(bytes,header_bytes,offset_bytes);
+    const auto tag = [&](std::uint16_t id, std::uint16_t kind, std::uint64_t count, std::uint64_t value) {
+        little(bytes,id,2); little(bytes,kind,2); little(bytes,count,offset_bytes); little(bytes,value,offset_bytes);
     };
     for (std::uint32_t c = 0; c<ifds; ++c) {
         if((c&255)==0)poll(request.cancel);
-        little(bytes, common_tags + (c==0 ? 1u : 0u), 2);
+        little(bytes, common_tags + (c==0 ? 1u : 0u), entry_count_bytes);
         tag(256,4,1,std::uint32_t(request.width));
         tag(257,4,1,std::uint32_t(request.height));
         tag(258,3,1,8u*type.bytes);
         tag(259,3,1,1); // Uncompressed.
         tag(262,3,1,1); // Min-is-black single-channel plane.
         if (c==0) tag(270,2,xml_bytes,xml_offset);
-        tag(273,4,1,prefix_bytes+c*plane_bytes);
+        tag(273,bigtiff?16:4,1,prefix_bytes+c*stride);
         tag(274,3,1,1); // Top-left.
         tag(277,3,1,1);
         tag(278,4,1,std::uint32_t(request.height));
-        tag(279,4,1,plane_bytes);
+        tag(279,bigtiff?16:4,1,plane_bytes);
         tag(339,3,1,type.format);
-        const auto next = std::uint32_t(bytes.size()+4);
-        little(bytes,c+1 < ifds ? next : 0,4);
+        const auto end = bytes.size()+offset_bytes;
+        const auto next = bigtiff?align_value(end):end;
+        little(bytes,c+1 < ifds ? next : 0,offset_bytes);
+        bytes.resize(next,0);
     }
     bytes.insert(bytes.end(),xml.begin(),xml.end());
     bytes.resize(prefix_bytes,0);
@@ -175,7 +195,9 @@ void encode_image(const Request* request,const PlaneGrid& grid,Read read) {
     const auto sample_count = request->width*request->height;
     require(sample_count <= request->max_output_bytes/type.bytes/ifds,
             "OME-TIFF sample data exceeds the output limit");
-    const auto prefix = header(*request,type,std::uint32_t(sample_count*type.bytes),grid,ifds);
+    const auto plane_bytes=sample_count*type.bytes;
+    const auto stride=bigtiff?align_value(plane_bytes):plane_bytes;
+    const auto prefix = header(*request,type,plane_bytes,stride,grid,ifds);
     const auto emit = [&](const char* data,std::size_t count) {
         poll(request->cancel);
         const auto status=request->sink(request->context,data,count);
@@ -187,9 +209,10 @@ void encode_image(const Request* request,const PlaneGrid& grid,Read read) {
         at+=count;
     }
     std::array<char,page_samples*8> page{};
+    constexpr std::array<char,7> padding{};
     for(std::uint32_t time=0;time<grid.time;++time)
         for(std::uint32_t z=0;z<grid.z;++z)
-            for(std::uint32_t channel=0;channel<request->channels;++channel)
+            for(std::uint32_t channel=0;channel<request->channels;++channel) {
                 for(std::uint64_t first=0;first<sample_count;) {
                     poll(request->cancel);
                     const auto n=std::min<std::uint64_t>(page_samples,sample_count-first);
@@ -198,6 +221,8 @@ void encode_image(const Request* request,const PlaneGrid& grid,Read read) {
                     emit(page.data(),std::size_t(n)*type.bytes);
                     first+=n;
                 }
+                if(stride!=plane_bytes)emit(padding.data(),std::size_t(stride-plane_bytes));
+            }
 }
 
 #if QPX_TIFF_WRITER_ABI == 4

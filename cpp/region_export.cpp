@@ -305,8 +305,12 @@ void RawRegionExportOptions::validate() const {
     if(!z_count || !time_count || std::uint64_t(z_count)*time_count>65534 ||
        ((z_count>1 || time_count>1) && image_writer.empty()))
         throw std::invalid_argument("Z and time counts require an image stack writer and a bounded positive plane count");
+    if(writer_max_bytes && (image_writer.empty() || !*writer_max_bytes ||
+       *writer_max_bytes>8ull*1024*1024*1024 || *writer_max_bytes>std::numeric_limits<std::size_t>::max()))
+        throw std::invalid_argument("Writer byte budget requires an explicit file writer and a limit within 8 GiB and host address space");
 }
 namespace {
+constexpr std::size_t default_writer_bytes=512u*1024*1024;
 using PlaneReader=std::function<RawPixelBuffer(std::uint32_t,std::uint32_t)>;
 
 
@@ -445,7 +449,7 @@ std::uint32_t image_writer_sample_type(SampleType type) {
 
 void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuffer raw,
     RawRegionExportReport& report,detail::AtomicExportFile* file,detail::AtomicExportDirectory* directory,
-    const std::atomic<bool>* cancelled,const PlaneReader& read_plane={},const StackAxes& axes={}) {
+    std::size_t max_output_bytes,const std::atomic<bool>* cancelled,const PlaneReader& read_plane,const StackAxes& axes) {
     const auto& meta=*report.metadata;
     const auto& req=report.request;
     const auto pitch_x=report.project && report.project->xy ? report.project->xy->base_pixel_width_um : meta.pixel_width_um;
@@ -478,7 +482,7 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
     }
     ImageWriterOutput output{std::move(raw),file,directory,cancelled,read_plane,report.z_count,report.time_count};
     const qpx_image_writer_request_v1 request{sizeof(request),image_writer_sample_type(output.type),output.channels,0,
-        std::uint64_t(output.width),std::uint64_t(output.height),512ull*1024*1024,pitch_x.value_or(0),pitch_y.value_or(0),
+        std::uint64_t(output.width),std::uint64_t(output.height),max_output_bytes,pitch_x.value_or(0),pitch_y.value_or(0),
         names.data(),{text.data(),text.size()},{ImageWriterOutput::cancel,&output},&output,
         stack?nullptr:ImageWriterOutput::samples,file?ImageWriterOutput::sink:nullptr};
     std::array<char,4096> buffer{};
@@ -638,16 +642,18 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
             report.valid_pixels*=planes;
         }
         if(detail::image_writer_directory_abi(writer->info.abi)) {
+            if(options.writer_max_bytes)throw std::invalid_argument("Writer byte budget requires a file writer destination");
             detail::AtomicExportDirectory directory(destination,cancelled);
-            encode_image_region(*writer,std::move(raw),report,nullptr,&directory,cancelled,read_plane,axes);
+            encode_image_region(*writer,std::move(raw),report,nullptr,&directory,default_writer_bytes,cancelled,read_plane,axes);
             verify_output();
             directory.commit();
             return report;
         }
     }
     const auto receipt_limit=options.bundle?bundle_receipt_limit:0;
+    const auto writer_bytes=std::size_t(options.writer_max_bytes.value_or(default_writer_bytes));
     detail::AtomicExportFile file(destination, options.image_writer.empty()?
-        raw.payload_bytes()+receipt_limit+bundle_framing_limit:512ull*1024*1024, cancelled);
+        raw.payload_bytes()+receipt_limit+bundle_framing_limit:writer_bytes, cancelled);
     const auto write_raw=[&](auto& output) {
         if(options.with_validity)
             detail::write_raw_numpy_with_validity(output,raw);
@@ -655,7 +661,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
             detail::write_raw_numpy(output,raw);
     };
     if(writer) {
-        encode_image_region(*writer,std::move(raw),report,&file,nullptr,cancelled,read_plane,axes);
+        encode_image_region(*writer,std::move(raw),report,&file,nullptr,writer_bytes,cancelled,read_plane,axes);
     } else if(options.bundle) {
         Sha256 array_digest;
         const auto array=detail::stored_zip::write_member(file,"raw.npy",cancelled,write_raw,&array_digest);

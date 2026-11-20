@@ -448,6 +448,11 @@ uses the same native plane stream for a single calibrated classic TIFF file.
 It retains ordered channels, Z and time and the original numeric sample
 codes supported by the OME-TIFF crop profile.
 
+The same [native stack writer source](../plugins/ome_tiff_writer/STACK.md#export-as-ome-bigtiff)
+builds a separate optional OME-BigTIFF provider. The host supports an explicit
+file budget up to 8 GiB. Independent and native replay verified data past the
+32-bit offset boundary on Windows.
+
 The optional [straight-alpha PNG writer](../plugins/png_writer/RGBA.md) adds
 UInt8 and UInt16 RGBA crops from the native PNG reader to X02. It preserves
 all four sample codes and the existing pitch and crop provenance. Further
