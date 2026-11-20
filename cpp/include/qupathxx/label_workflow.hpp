@@ -6,6 +6,7 @@
 #include "qupathxx/label_mask.hpp"
 #include "qupathxx/ngff_label_mask.hpp"
 #include "qupathxx/provenance.hpp"
+#include <functional>
 #include <variant>
 
 namespace qpx {
@@ -129,6 +130,14 @@ std::size_t save_subcellular_counts_csv(const LabelAnalysisRun&, const std::stri
 void save_label_analysis_raster(const LabelAnalysisRun&, const std::string& path,
                                 const std::vector<std::string>& protected_paths = {},
                                 const std::atomic<bool>* cancelled = nullptr);
+struct LabelWriterResult {
+    std::size_t bytes;
+    std::string implementation_sha256;
+};
+LabelWriterResult save_label_analysis_with_writer(
+    const LabelAnalysisRun&, const std::string& provider_id, const std::string& path,
+    const std::vector<std::string>& protected_paths = {}, const std::atomic<bool>* cancelled = nullptr,
+    const std::function<void()>& require_current = {});
 
 struct LabelAnalysisStats {
     std::string state = "idle", error;

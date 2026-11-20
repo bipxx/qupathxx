@@ -5,7 +5,7 @@ foreach(required MODULE_FILE MODULE_NAME PROVIDER_ID FORMAT_ID DOMAIN DISPLAY_NA
   endif()
 endforeach()
 if(NOT PROFILE STREQUAL "windows-x64-msvc1944-release-md" OR
-   NOT DOMAIN MATCHES "^(matrix|annotation|annotation-write|matrix-write)$")
+   NOT DOMAIN MATCHES "^(matrix|annotation|annotation-write|matrix-write|label-write)$")
   message(FATAL_ERROR "Unexpected typed TSV plugin profile or family")
 endif()
 if(NOT DEFINED ABI)

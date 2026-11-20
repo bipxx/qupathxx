@@ -7,7 +7,7 @@
 namespace qpx::detail {
 std::string format_family_catalog_json() {
     using Json=nlohmann::json;
-    Json matrices=Json::array(),annotations=Json::array();
+    Json matrices=Json::array(),annotations=Json::array(),labels=Json::array();
     for(const auto& value:matrix_format_catalog()) {
         Json row{{"provider_id",value.provider_id},{"display_name",value.display_name},
             {"available",value.available},{"unavailable_reason",value.unavailable_reason},
@@ -37,6 +37,8 @@ std::string format_family_catalog_json() {
             row["can_open"]=false;row["can_import"]=!writer;
             if(writer)row["can_export"]=has_expression_matrix_storage();
             matrices.push_back(std::move(row));
+        } else if(value.domain==FormatPluginDomain::LabelWriter) {
+            row["export_file"]=true;labels.push_back(std::move(row));
         } else {
             const bool writer=value.domain==FormatPluginDomain::AnnotationWriter;
             row["import_text"]=false;row["import_file"]=!writer;row["export_text"]=false;row["export_file"]=writer;
@@ -45,6 +47,7 @@ std::string format_family_catalog_json() {
     }
     Json result{{"schema","qpx.format-catalog/1"},{"matrix",std::move(matrices)},
         {"annotations",std::move(annotations)}};
+    if(!labels.empty())result["labels"]=std::move(labels);
     const auto diagnostics=format_plugin_diagnostics();if(!diagnostics.empty())result["plugin_diagnostics"]=diagnostics;
     return result.dump()+"\n";
 }

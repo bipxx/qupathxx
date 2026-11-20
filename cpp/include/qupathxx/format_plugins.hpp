@@ -4,7 +4,7 @@
 #include <vector>
 
 namespace qpx {
-enum class FormatPluginDomain : std::uint32_t { Matrix=1, Annotation=2, AnnotationWriter=3, MatrixWriter=4 };
+enum class FormatPluginDomain : std::uint32_t { Matrix=1, Annotation=2, AnnotationWriter=3, MatrixWriter=4, LabelWriter=5 };
 struct FormatPluginDependency {std::string name,sha256;};
 struct FormatPluginInfo {
     FormatPluginDomain domain=FormatPluginDomain::Matrix;

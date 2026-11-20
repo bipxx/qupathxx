@@ -8,6 +8,40 @@ and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remain
 own remaining scope. No100% QuPath, universal biological/speed/platform or
 Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 
+## In progress - export a saved label raster as lossless TIFF
+
+The current label workflow exports QPL1/QPLM1 and measurements. For an
+interoperable pixel export, select an optional single-plane TIFF writer
+that receives exact integer source codes, a crop/frame record and optional
+XY calibration from the native label authority. Preserve zero background
+and signed or unsigned 32/64-bit codes. The host will retain replay and
+protected new-file publication. TIFF readers can use the numeric image
+and standard calibration tags. The exact native frame stays in the
+description, and QPLM1 remains the richer archival route.
+
+Build the optional module and the changed native labels and batch frontends
+with Python disabled. The decisive checks are exact pixel, resolution and
+description readback, unsigned and signed code overflow refusal, native
+replay and protected publication. The standalone encoder linked on its
+first build. The only warning came from an unused shared CRT reader helper
+and the module now uses the existing compiler setting for that helper.
+
+Ten ABI checks and 14 saved-project CLI checks passed. The encoder streamed
+four integer types through more than one page. Native and independent TIFF
+readback preserved UInt64 maximum, Int64 minimum, values above 2^53, zero
+background, anisotropic calibration and the exact saved frame. The labels
+and batch commands produced the same TIFF and the existing QPLM1 export
+matched its retained bytes. The menu of format capabilities admits TIFF,
+H5AD and Loom writers together without diagnostics.
+
+The first project check put the retained reader beside a second copy of the
+host's OpenSlide DLL. The loader correctly refused that path. Co-locating
+the reader and host reused their exact binaries. Next, stage the Windows
+package with the matching labels host, notices and offline rebuild/removal.
+[TIFF writer checks](../build/gui-aggregation/catalogue-closure/tiff-label-writer/project-04.json) ·
+[Host product identities](../build/gui-aggregation/catalogue-closure/tiff-label-writer/host-products.json) ·
+[Writer coexistence](../build/gui-aggregation/catalogue-closure/tiff-label-writer/catalogue-coexistence.json)
+
 ## Verified locally - stage the native Loom 3 writer and host
 
 The Windows x64 ZIP contains 148 admitted files, including the writer,

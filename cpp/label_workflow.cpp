@@ -11,6 +11,7 @@
 #include "raw_pixel_workflow_snapshot.hpp"
 #include "geometry_archive.hpp"
 #include "export_output.hpp"
+#include "format_plugin_loader.hpp"
 #include "strict_json.hpp"
 #include "utf8_text.hpp"
 #include <algorithm>
@@ -19,6 +20,7 @@
 #include <iomanip>
 #include <locale>
 #include <sstream>
+#include <thread>
 
 namespace qpx {
 namespace {
@@ -1694,6 +1696,137 @@ void save_label_analysis_raster(const LabelAnalysisRun& run, const std::string& 
     detail::commit_export_output(file, path, ExportWritePolicy::CreateNew,
                                  protected_outputs(run, protected_paths));
 }
+
+namespace {
+struct LabelWriterOutput {
+    const LabelAnalysisRun& run;
+    detail::AtomicExportFile& file;
+    const std::atomic<bool>* cancelled;
+    std::thread::id owner = std::this_thread::get_id();
+    std::atomic<bool> wrong_thread{false};
+    std::exception_ptr error;
+    std::uint64_t next = 0;
+
+    template<class Operation> qpx_reader_status_v1 invoke(Operation op) noexcept {
+        if (std::this_thread::get_id() != owner) {
+            wrong_thread.store(true, std::memory_order_relaxed);
+            return QPX_READER_INVALID_REQUEST;
+        }
+        if (error) return QPX_READER_INVALID_REQUEST;
+        try { workflow_checkpoint(cancelled); op(); return QPX_READER_OK; }
+        catch (const WorkflowCancelled&) { error = std::current_exception(); return QPX_READER_CANCELLED; }
+        catch (...) { error = std::current_exception(); return QPX_READER_INVALID_REQUEST; }
+    }
+    static qpx_reader_status_v1 QPX_FORMAT_CALL samples(void* raw, std::uint64_t first, std::uint64_t count,
+                                                        std::uint64_t* values) noexcept {
+        auto& self = *static_cast<LabelWriterOutput*>(raw);
+        return self.invoke([&] {
+            const auto& labels = self.run.raster().labels();
+            if (!values || !count || count > 8192 || first != self.next || count > labels.size() - first)
+                throw std::invalid_argument("Invalid label writer page request");
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto label = labels[std::size_t(first) + i];
+                const auto code = label ? self.run.source_code(label - 1) : LabelCode{};
+                values[i] = code.negative() ? std::uint64_t{0} - code.magnitude() : code.magnitude();
+            }
+            self.next += count;
+        });
+    }
+    static qpx_reader_status_v1 QPX_FORMAT_CALL sink(void* raw, const char* data, std::uint64_t count) noexcept {
+        auto& self = *static_cast<LabelWriterOutput*>(raw);
+        return self.invoke([&] {
+            if (!data || !count || count > 1024u * 1024)
+                throw std::invalid_argument("Invalid label writer output span");
+            self.file.write(data, std::size_t(count));
+        });
+    }
+    static std::int32_t QPX_FORMAT_CALL cancellation(void* raw) noexcept {
+        const auto* flag = static_cast<LabelWriterOutput*>(raw)->cancelled;
+        return flag && flag->load(std::memory_order_relaxed);
+    }
+};
+}
+
+LabelWriterResult save_label_analysis_with_writer(
+    const LabelAnalysisRun& run, const std::string& provider_id, const std::string& path,
+    const std::vector<std::string>& protected_paths, const std::atomic<bool>* cancelled,
+    const std::function<void()>& require_current) {
+    const auto& providers = detail::format_plugin_catalog().providers;
+    const auto found = std::find_if(providers.begin(), providers.end(), [&](const auto& plugin) {
+        return plugin->info.provider_id == provider_id && plugin->info.domain == FormatPluginDomain::LabelWriter;
+    });
+    if (found == providers.end()) throw std::invalid_argument("Label writer provider is not admitted: " + provider_id);
+    const auto& provider = **found;
+    const auto verify = [&] {
+        if (require_current) require_current();
+        require_current_label_analysis_inputs(run, cancelled);
+        protect_output(run, path, protected_paths);
+    };
+    verify();
+    constexpr std::size_t output_bytes = 512u * 1024 * 1024;
+    if (LabelAnalysisKernel::encoding_work(run) < run.raster().payload_bytes() + 2u * 1024 * 1024)
+        throw WorkflowCaptureLimit("Label raster leaves no writer workspace");
+    std::uint64_t positive = 0, negative = 0;
+    const auto& raster = run.raster();
+    for (std::size_t i = 0; i < raster.regions().size(); ++i) {
+        if ((i & 4095) == 0) workflow_checkpoint(cancelled);
+        const auto code = run.source_code(i);
+        auto& limit = code.negative() ? negative : positive;
+        limit = std::max(limit, code.magnitude());
+    }
+    if (negative && positive > std::uint64_t(INT64_MAX))
+        throw std::invalid_argument("No TIFF integer sample type represents these signed and unsigned codes");
+    const auto bits = negative ? (negative <= (std::uint64_t{1} << 31) && positive <= INT32_MAX ? 32u : 64u)
+                               : (positive <= UINT32_MAX ? 32u : 64u);
+    const auto& d = LabelAnalysisKernel::request(run);
+    const auto& prov = *run.provenance();
+    const auto pitch_x = prov.effective_pixel_width_um.value_or(0);
+    const auto pitch_y = prov.effective_pixel_height_um.value_or(0);
+    if (bool(prov.effective_pixel_width_um) != bool(prov.effective_pixel_height_um))
+        throw std::invalid_argument("Label writer requires both calibration axes");
+    Json metadata{{"schema","qpx.label-raster/1"},{"record_sha256",run.sha256()},
+        {"input_sha256",run.input_sha256()},{"raster_sha256",raster.sha256()},
+        {"image_width",d.metadata.width},{"image_height",d.metadata.height},
+        {"crop",{{"x",d.region.x},{"y",d.region.y},{"width",raster.width()},{"height",raster.height()}}},
+        {"plane",{{"channel",d.plane.c},{"z",d.plane.z},{"time",d.plane.t}}},
+        {"pixel_width_um",pitch_x ? Json(pitch_x) : Json(nullptr)},
+        {"pixel_height_um",pitch_y ? Json(pitch_y) : Json(nullptr)},{"background",0}};
+    if (const auto* description = run.label_source_description())
+        metadata["source_description_json"] = description->json;
+    const auto description = metadata.dump(-1, ' ', true);
+    detail::AtomicExportFile file(path, output_bytes, cancelled);
+    LabelWriterOutput output{run,file,cancelled};
+    const qpx_label_writer_request_v1 request{sizeof(request),bits,negative ? 1u : 0u,0,
+        std::uint64_t(raster.width()),std::uint64_t(raster.height()),output_bytes,pitch_x,pitch_y,
+        {description.data(),description.size()},{LabelWriterOutput::cancellation,&output},&output,
+        LabelWriterOutput::samples,LabelWriterOutput::sink};
+    std::array<char,4096> message{};
+    qpx_reader_text_v1 error{message.data(),message.size(),0};
+    qpx_reader_status_v1 status;
+    {
+        std::lock_guard<std::mutex> lock(provider.calls);
+        workflow_checkpoint(cancelled);
+        try { status = provider.label_writer.encode(&request,&error); }
+        catch (...) { throw std::runtime_error("Label writer threw across its C ABI"); }
+    }
+    workflow_checkpoint(cancelled);
+    if (output.wrong_thread.load(std::memory_order_relaxed))
+        throw std::runtime_error("Label writer called its source or sink from a different thread");
+    if (output.error) std::rethrow_exception(output.error);
+    if (error.data != message.data() || error.capacity != message.size() || error.size > error.capacity)
+        throw std::runtime_error("Label writer returned an invalid error buffer");
+    if (status != QPX_READER_OK) {
+        std::string reason(message.data(), std::size_t(error.size));
+        detail::bounded_utf8(reason, message.size());
+        throw std::runtime_error("Label writer refused export: " + reason);
+    }
+    if (!file.bytes() || output.next != raster.labels().size())
+        throw std::runtime_error("Label writer did not consume the complete raster");
+    verify();
+    detail::commit_export_output(file, path, ExportWritePolicy::CreateNew, protected_outputs(run, protected_paths));
+    return {file.bytes(), provider.info.implementation_sha256};
+}
+
 std::size_t save_subcellular_counts_csv(const LabelAnalysisRun& run, const std::string& path,
                                         std::size_t bytes,
                                         const std::vector<std::string>& protected_paths,

@@ -71,7 +71,8 @@ struct DuplicateKeys {
 };
 Json implementation_json(const FormatPluginInfo& info) {
     if(info.domain!=FormatPluginDomain::Matrix && info.domain!=FormatPluginDomain::Annotation &&
-       info.domain!=FormatPluginDomain::AnnotationWriter && info.domain!=FormatPluginDomain::MatrixWriter)refuse("invalid domain");
+       info.domain!=FormatPluginDomain::AnnotationWriter && info.domain!=FormatPluginDomain::MatrixWriter &&
+       info.domain!=FormatPluginDomain::LabelWriter)refuse("invalid domain");
     if((info.abi!=1 && !((info.abi>=2 && info.abi<=QPX_MATRIX_ABI_V5) && info.domain==FormatPluginDomain::Matrix) &&
         !((info.abi>=2 && info.abi<=QPX_ANNOTATION_ABI_V6) && info.domain==FormatPluginDomain::Annotation)) || !valid_reader_plugin_id(info.provider_id))refuse("invalid provider identity");
     clean(info.format_id,64);clean(info.display_name,256);clean(info.version,256);clean(info.contract,256);clean(info.profile,256);
@@ -115,6 +116,7 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
     else if(domain=="annotation")info.domain=FormatPluginDomain::Annotation;
     else if(domain=="annotation-write")info.domain=FormatPluginDomain::AnnotationWriter;
     else if(domain=="matrix-write")info.domain=FormatPluginDomain::MatrixWriter;
+    else if(domain=="label-write")info.domain=FormatPluginDomain::LabelWriter;
     else refuse("unsupported domain");
     const auto& abi=descriptor.at("abi");
     if(!abi.is_number_unsigned() || (abi!=1 && !((abi==2 || abi==3 || abi==4 || abi==QPX_MATRIX_ABI_V5) && info.domain==FormatPluginDomain::Matrix) &&
@@ -127,7 +129,8 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
         std::set<std::string>{"qmx","matrix-market","h5ad"}:std::set<std::string>{"geojson","measurements-csv"};
     if(reserved.count(info.format_id))refuse("format ID collides with a built-in");
     if(descriptor.contains("options"))info.default_options=normalize_reader_plugin_options(descriptor.at("options").dump());
-    if((info.domain==FormatPluginDomain::MatrixWriter || info.domain==FormatPluginDomain::AnnotationWriter) &&
+    if((info.domain==FormatPluginDomain::MatrixWriter || info.domain==FormatPluginDomain::AnnotationWriter ||
+       info.domain==FormatPluginDomain::LabelWriter) &&
        descriptor.contains("options"))
         refuse("format writer ABI1 does not take default options");
     const auto file=[](const Json& item){return NativePluginFile{field(item,"path",32768),field(item,"sha256",64)};};
@@ -140,7 +143,15 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
     info.implementation_sha256=format_plugin_implementation_identity(info);
     std::array<char,4096> errors{};qpx_reader_text_v1 error{errors.data(),errors.size(),0};
     qpx_reader_status_v1 status;
-    if(info.domain==FormatPluginDomain::MatrixWriter) {
+    if(info.domain==FormatPluginDomain::LabelWriter) {
+        auto entry=reinterpret_cast<decltype(&qpx_label_writer_entry_v1)>(
+            result->module->symbol("qpx_label_writer_entry_v1"));
+        auto& api=result->label_writer;api.struct_size=sizeof(api);
+        try{status=entry(info.abi,&api,&error);}catch(...){refuse("label writer entry threw across C ABI");}
+        returned(error,errors.data(),errors.size(),status);
+        if(api.struct_size!=sizeof(api) || api.abi_version!=info.abi)refuse("label writer API table mismatch");
+        result->module->callback(api.describe);result->module->callback(api.encode);
+    } else if(info.domain==FormatPluginDomain::MatrixWriter) {
         auto entry=reinterpret_cast<decltype(&qpx_matrix_writer_entry_v1)>(
             result->module->symbol("qpx_matrix_writer_entry_v1"));
         auto& api=result->matrix_writer;api.struct_size=sizeof(api);
@@ -239,7 +250,9 @@ std::shared_ptr<AdmittedFormatPlugin> admit(const Json& descriptor,const std::st
     qpx_reader_text_v1* fields[]={&actual.provider_id,&actual.format_id,&actual.display_name,&actual.version,&actual.contract,&actual.profile};
     for(unsigned i=0;i<6;++i)*fields[i]={buffers[i].data(),buffers[i].size(),0};error.size=0;
     try {
-        if(info.domain==FormatPluginDomain::MatrixWriter)
+        if(info.domain==FormatPluginDomain::LabelWriter)
+            status=result->label_writer.describe(&actual,&error);
+        else if(info.domain==FormatPluginDomain::MatrixWriter)
             status=result->matrix_writer.describe(&actual,&error);
         else if(info.domain==FormatPluginDomain::AnnotationWriter)
             status=result->annotation_writer.describe(&actual,&error);

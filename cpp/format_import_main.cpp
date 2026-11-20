@@ -60,7 +60,8 @@ json provider_json(const qpx::FormatPluginInfo& p){
     json dependencies=json::array();for(const auto& d:p.dependencies)dependencies.push_back({{"name",d.name},{"sha256",d.sha256}});
     const auto domain=p.domain==qpx::FormatPluginDomain::Matrix?"matrix":
         (p.domain==qpx::FormatPluginDomain::AnnotationWriter?"annotation-write":
-        (p.domain==qpx::FormatPluginDomain::MatrixWriter?"matrix-write":"annotation"));
+        (p.domain==qpx::FormatPluginDomain::MatrixWriter?"matrix-write":
+        (p.domain==qpx::FormatPluginDomain::LabelWriter?"label-write":"annotation")));
     return {{"domain",domain},{"provider_id",p.provider_id},{"format_id",p.format_id},{"display_name",p.display_name},{"version",p.version},{"contract",p.contract},{"profile",p.profile},{"abi",p.abi},{"module_sha256",p.module_sha256},{"implementation_sha256",p.implementation_sha256},{"dependencies",std::move(dependencies)},{"default_options",p.default_options}};
 }
 std::map<std::string,std::string> class_map(const std::string& value){

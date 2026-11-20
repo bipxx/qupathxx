@@ -152,6 +152,11 @@ qupathxx_batch --export-labels regions-new.qpx labels-new.qpl --image 1 --record
 qupathxx_batch --export-labels spots-new.qpx counts-new.csv --image 1 --record RUN_SHA256 --format counts
 ```
 
+The optional [TIFF label writer](../plugins/tiff_label_writer/README.md)
+exports the exact replayed codes as a standard integer TIFF plane.
+Select `--format tiff` and supply the writer through `--format-plugins`.
+The TIFF retains zero background, crop, plane and calibration.
+
 Records store settings and exact input/result/raster identities. Opening a project
 does not run analysis. Explicit verification and export recompute the saved recipe
 and require all three identities to agree; they do not silently relax to numerical

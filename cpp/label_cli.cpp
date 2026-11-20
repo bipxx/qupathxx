@@ -4,6 +4,7 @@
 #include "export_output.hpp"
 #include "json_string.hpp"
 #include "project_source_internal.hpp"
+#include "project_export_guard.hpp"
 #include <charconv>
 #include <iostream>
 #include <set>
@@ -39,7 +40,7 @@ const char* method_name(LabelAnalysisMethod method) {
 }
 } // namespace
 std::string label_cli_help(const std::string& program) {
-    return "Usage: " + program + " [--reader-plugins ABS_MANIFEST]... LABEL_COMMAND ...\n"
+    return "Usage: " + program + " [--reader-plugins ABS_MANIFEST] [--format-plugins ABS_MANIFEST]... LABEL_COMMAND ...\n"
         "  --readers (native provider admission and diagnostics)\n"
         "  --label-input PROJECT --image ID --roi ID [--first-channel N --channels N --z N --time N]\n"
         "  --import-label-mask PROJECT NEW_PROJECT --image ID --roi ID --mask LABELS --mask-format tiff|png|png-indexed\n"
@@ -52,8 +53,9 @@ std::string label_cli_help(const std::string& program) {
         "    NGFF requires level zero and one-to-one pixels; reference group . selects the store root\n"
         "  --list-labels PROJECT --image ID\n"
         "  --verify-labels PROJECT --image ID --record SHA\n"
-        "  --export-labels PROJECT NEW_EXPORT --image ID --record SHA [--format csv|raster|counts]\n"
+        "  --export-labels PROJECT NEW_EXPORT --image ID --record SHA [--format csv|raster|counts|tiff]\n"
         "    NGFF raster export is lossless QPLM1 (metadata/exact IDs); legacy raster export stays QPL1\n"
+        "    TIFF export requires the optional TIFF label writer manifest\n"
         "  Creation: --record-only --max-regions N --work-bytes N --save-snapshot-bytes N --project-bytes N\n";
 }
 std::optional<int> label_cli(const std::vector<std::string>& args,
@@ -287,8 +289,8 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
         throw std::invalid_argument(
             "Label commands need positive --image and capture needs --roi; spots also need "
             "explicit --cell IDs and replay/export needs --record");
-    if (format != "csv" && format != "raster" && format != "counts")
-        throw std::invalid_argument("Label export format must be csv, raster or counts");
+    if (format != "csv" && format != "raster" && format != "counts" && format != "tiff")
+        throw std::invalid_argument("Label export format must be csv, raster, counts or tiff");
     limits.validate();
     superpixels.work_bytes = subcellular.work_bytes = limits.work_bytes;
     if (slic)
@@ -310,7 +312,8 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
         const auto doc = project->document(image);
         std::vector<std::string> protected_paths{source, source + "-journal", source + "-wal",
                                                  source + "-shm"};
-        for (const auto& entry : project->images())
+        const auto images = project->images();
+        for (const auto& entry : images)
             if (!entry.embedded && !entry.source_path.empty())
                 protected_paths.push_back(entry.source_path);
         if (import)
@@ -362,12 +365,19 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
             return 0;
         }
         std::vector<std::uint64_t> published;
+        std::optional<LabelWriterResult> written;
         if (verify || exporting) {
             run = run_label_analysis(replay_label_analysis(*doc, record, limits), &cancelled);
             current();
             if (exporting) {
                 if (format == "raster")
                     save_label_analysis_raster(*run, output, protected_paths, &cancelled);
+                else if (format == "tiff")
+                    written = save_label_analysis_with_writer(*run, "org.qupathxx.tiff-label-writer", output,
+                        protected_paths, &cancelled, [&] {
+                            guard.verify();
+                            guard_project_export_output(*project, images, output, &cancelled);
+                        });
                 else if (format == "counts")
                     save_subcellular_counts_csv(*run, output, csv_bytes, protected_paths,
                                                 &cancelled);
@@ -408,7 +418,11 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
                   << ",\"rejected_small\":" << report.rejected_small
                   << ",\"rejected_large\":" << report.rejected_large
                   << ",\"nonfinite_pixels\":" << report.nonfinite_pixels
-                  << ",\"invalid_pixels\":" << report.invalid_pixels << "}\n";
+                  << ",\"invalid_pixels\":" << report.invalid_pixels;
+        if (written)
+            std::cout << ",\"writer_implementation_sha256\":" << json_string(written->implementation_sha256)
+                      << ",\"bytes\":" << written->bytes;
+        std::cout << "}\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

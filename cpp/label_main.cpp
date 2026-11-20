@@ -24,7 +24,7 @@ BOOL WINAPI console_interrupt(DWORD event) {
 #endif
 int execute(std::vector<std::string> args) {
     try {
-        qpx::detail::consume_reader_plugin_prefix(args);
+        qpx::detail::consume_workflow_plugin_prefix(args);
         if (args.size() == 1 || (args.size() == 2 && args[1] == "--help")) {
             std::cout << qpx::detail::label_cli_help("qupathxx_labels");
             return 0;

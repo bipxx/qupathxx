@@ -519,8 +519,8 @@ int execute_inner(const std::vector<std::string>& args) {
 }
 int execute(std::vector<std::string> args) {
     try {
-        if(qpx::detail::consume_reader_plugin_prefix(args) && args.size()==1)
-            throw std::invalid_argument("--reader-plugins requires an absolute manifest and a batch command");
+        if(qpx::detail::consume_workflow_plugin_prefix(args) && args.size()==1)
+            throw std::invalid_argument("Plugin bootstrap requires an absolute manifest and a batch command");
         return execute_inner(args);
     }catch(const std::exception& error){std::cerr<<"{\"schema\":\"qpx.batch-error/1\",\"error\":"<<qpx::detail::json_string(error.what())<<"}\n";return 2;}
 }
