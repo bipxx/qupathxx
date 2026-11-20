@@ -27,8 +27,15 @@ Local region CLI SHA-256 `95f9b9d1680a333fb9601eb5e081adf2118f1821bb3dc89f5554e1
 [TIFF replay](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/partial-crop-times.json) ·
 [OME-Zarr replay](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/partial-crop-times.json)
 
-The remaining confirmed integration check is live OMERO mask replay with a
-public endpoint that serves the exact-size mask.
+The remaining confirmed integration check is live OMERO mask replay. The
+public IDR metadata returned 430 ROIs for image 4496763, including Mask
+1300651. Its render returned HTTP 403 in both the native CLI and a direct
+public GET. The published Dresden 33248 and SSBD 6332 examples each returned
+zero ROIs, and the EPFL 568578 query timed out. A retained raw-only executable
+rejected the ROI command arguments. The retained ROI-enabled CLI reached
+the server. Live acceptance still needs a public image with served masks
+and reusable data terms.
+[Native recheck](../build/gui-aggregation/gap-closure/omero-raw-checks/public-4496763-mask-native-recheck.log)
 
 ## Verified locally - report exact times on selected raw crop channels
 
