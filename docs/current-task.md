@@ -47,6 +47,13 @@ exposes both raster metadata and the render.
 [OME workshop reference](https://downloads.openmicroscopy.org/presentations/2022/I2K/I2K_2022_FAIR_vision_IDR_NGFF_workshop.pdf) ·
 [Clermont dataset reference](https://www.bio-protocol.org/en/bpdetail?id=5878&pos=b&type=0)
 
+The official OMERO.iviewer also uses the same WebGateway mask render route.
+The public IDR demo returned both known mask IDs in its ROI metadata and
+HTTP 403 for the render. The IDR testing host timed out before returning
+ROI metadata. The next acceptance run requires an eligible public endpoint
+that serves a mask PNG.
+[OMERO.iviewer route](https://github.com/ome/omero-iviewer/blob/master/src/viewers/viewer/utils/Style.js)
+
 ## Verified locally - report exact times on selected raw crop channels
 
 Raw TIFF and OME-Zarr crop reports bind complete selected acquisition times
