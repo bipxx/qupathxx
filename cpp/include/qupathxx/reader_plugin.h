@@ -32,6 +32,7 @@ typedef uint32_t qpx_reader_status_v1;
 #define QPX_READER_CAP_SOURCE_FILES UINT64_C(4)
 #define QPX_READER_CAP_SOURCE_STORE UINT64_C(8)
 #define QPX_READER_CAP_LABEL_DESCRIPTION UINT64_C(16)
+#define QPX_READER_CAP_TIME_COORDINATES UINT64_C(32)
 #define QPX_READER_UINT8 1u
 #define QPX_READER_UINT16 2u
 #define QPX_READER_INT8 3u
@@ -128,6 +129,11 @@ typedef struct qpx_reader_api_v1 {
     qpx_reader_status_v1 (QPX_READER_CALL *read_rgba)(void*,const qpx_reader_region_v1*,qpx_reader_pixels_v1*,qpx_reader_text_v1* error);
     qpx_reader_status_v1 (QPX_READER_CALL *read_raw)(void*,const qpx_reader_region_v1*,qpx_reader_pixels_v1*,qpx_reader_cancel_v1,qpx_reader_text_v1* error);
 } qpx_reader_api_v1;
+/* Optional synchronous raw metadata extension. Capacity is the time axis
+ * length. Return a finite binary64 coordinate in seconds per time index,
+ * or written=0 when no complete explicit time axis is present. */
+typedef qpx_reader_status_v1 (QPX_READER_CALL *qpx_reader_timepoints_fn_v1)(
+    void*,double*,uint64_t capacity,uint64_t* written,qpx_reader_cancel_v1,qpx_reader_text_v1* error);
 /* Host initializes out->struct_size. Entry copies its complete v1 table into
  * that host allocation and rejects unknown ABI/short structures. Every entry
  * catches exceptions. No calls after host destruction; modules never unload. */

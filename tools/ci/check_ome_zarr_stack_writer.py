@@ -22,6 +22,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wide-source", type=lambda path: Path(path).resolve(),
                         help="Reuse the 1,025-plane compact OME-BigTIFF verifier input")
+    parser.add_argument("--timed-source", type=lambda path: Path(path).resolve(),
+                        help="Reuse the irregular classic OME-TIFF verifier output")
     for name in ("bin", "writer_manifest", "reader_manifest", "directory_manifest", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
     args = parser.parse_args()
@@ -44,7 +46,7 @@ def main():
 
     catalog = run("catalogue", project_cli, *manifest, "catalog")
     provider, = catalog["providers"]
-    assert not catalog["diagnostics"] and provider["provider_id"] == WRITER and provider["abi"] == 3
+    assert not catalog["diagnostics"] and provider["provider_id"] == WRITER and provider["abi"] in (3, 6)
 
     source = root / "source.ome.tif"
     names = ["Unused", "DNA μ", "Antibody β"]
@@ -102,9 +104,50 @@ def main():
     run("existing", *write, *saved, out, *crop, "--writer", WRITER, expected="nothing was replaced")
     assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
     assert {path: sha(path) for path in members} == members and {path: sha(path) for path in original} == original
+    if args.timed_source:
+        row, = run("timing-capability", *write, "--formats")["image_writers"]
+        assert provider["abi"] == 6 and row["export_directory"] and row["export_stack"] and row["export_explicit_time"]
+        times = [-1.125, 1. / 3., 2.345678901234]
+        timed = root / "timed.ome.zarr"
+        run("timed-export", *write, "--raw", args.timed_source, timed, "--time-count", 3,
+            "--z-count", 3, "--channels", 2, "--writer", WRITER)
+        timed_group = zarr.open_group(timed, mode="r")
+        attrs = timed_group.attrs.asdict()
+        assert attrs["qpx_time_coordinates"] == {"version": 1, "seconds": times}
+        scale, = attrs["ome"]["multiscales"]
+        assert scale["axes"][0] == {"name": "t", "type": "time"}
+        assert scale["datasets"][0]["coordinateTransformations"][0]["scale"][0] == 1
+        expected = tifffile.imread(args.timed_source).transpose(0, 2, 1, 3, 4)
+        np.testing.assert_array_equal(timed_group["0"][:], expected)
+        timed_link = root / "timed-reopen.qpx"
+        run("timed-link", project_cli, *read, "project-create", timed, timed_link, "--reader", READER)
+        for t, exact in enumerate(times):
+            native = root / f"timed-native-{t}.npy"
+            value = run(f"timed-native-{t}", cli, *read, "--raw-project", timed_link, 1, native,
+                        "--time", t, "--channels", 2)
+            assert value["acquisition_timepoint_seconds"] == exact
+            np.testing.assert_array_equal(np.load(native), np.moveaxis(expected[t, :, 0], 0, -1))
+        recrop = root / "timed-recrops.ome.zarr"
+        run("timed-reexport", cli, *read, *manifest, "--raw-project", timed_link, 1, recrop,
+            "--time", 1, "--time-count", 2, "--width", 2, "--height", 2, "--writer", WRITER)
+        assert zarr.open_group(recrop, mode="r").attrs["qpx_time_coordinates"]["seconds"] == times[1:]
+        malformed = root / "malformed-time.ome.zarr"
+        shutil.copytree(timed, malformed)
+        metadata = malformed / "zarr.json"
+        spec = json.loads(metadata.read_bytes())
+        spec["attributes"]["qpx_time_coordinates"]["seconds"].pop()
+        metadata.write_text(json.dumps(spec), encoding="utf8")
+        run("timed-short-table", project_cli, *read, "project-create", malformed, root / "refused-time.qpx",
+            "--reader", READER, expected="explicit time coordinates differ from time axis")
+        spec["attributes"]["qpx_time_coordinates"]["seconds"] = times
+        spec["attributes"]["ome"]["multiscales"][0]["axes"][0]["unit"] = "second"
+        metadata.write_text(json.dumps(spec), encoding="utf8")
+        run("timed-conflicting-unit", project_cli, *read, "project-create", malformed, root / "refused-time.qpx",
+            "--reader", READER, expected="explicit time coordinates require an uncalibrated time index")
+        assert not (root / "refused-time.qpx").exists()
     wide_result = {}
     if args.wide_source:
-        assert provider["version"] == "1.1.0"
+        assert provider["version"] in ("1.1.0", "1.2.0")
         count, height, width = 1025, 2048, 1024
         budget = ("--writer-max-bytes", 5 * 2**30)
         wide = root / "wide.ome.zarr"

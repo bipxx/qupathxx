@@ -14,9 +14,20 @@ Counts start at the selected zero-based source indices and default to one.
 Use `--raw input.ome.tif stack.ome.zarr` for direct TIFF input. The data uses
 crop-local coordinates. The metadata retains known XY and Z spacing in
 micrometres and regular time intervals in seconds. Source axis indices and
-known physical starting positions are stored in crop provenance. The writer
-requires complete, evenly spaced timestamps when a saved timestamp override
-applies to a multi-time selection.
+known physical starting positions are stored in crop provenance. Version 1.2.0
+uses ABI6 to retain complete saved or acquisition timestamps in the order of
+the exported time indices. For explicit timestamps, the NGFF time axis has no
+unit and its scale is 1. The root Zarr attributes contain
+`"qpx_time_coordinates":{"version":1,"seconds":[...]}` with one finite
+binary64 value in seconds per time index. This QuPathxx attribute supplies the
+physical coordinates. NGFF 0.5 scale and translation alone describe a regular
+grid. [NGFF multiscale transformations](https://ngff.openmicroscopy.org/0.5/#multiscales-md)
+
+QuPathxx NGFF 0.5 reader 1.19.0 validates the attribute against the time axis,
+retains it through saved-project reopen and supplies it to re-export. A reader
+that ignores the attribute still sees the time indices and unmodified pixels.
+Incomplete saved timestamp selections are refused. Older stack writers accept
+only regular timestamp selections.
 
 The host reads one complete raw plane at a time and stages output under a
 sibling directory. Use a new destination in an existing parent. At most 64

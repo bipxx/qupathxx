@@ -500,7 +500,10 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
                 if(stack) {
                     const qpx_image_stack_request_v3 stack_request{sizeof(stack_request),0,report.z_count,report.time_count,
                         axes.pitch_z,axes.time_interval,store,ImageWriterOutput::stack_samples};
-                    status=writer.image_stack.encode(&stack_request,&error);
+                    if(writer.info.abi==QPX_IMAGE_WRITER_ABI_V6) {
+                        const qpx_image_timed_directory_request_v6 timed{sizeof(timed),0,stack_request,axes.timepoints_seconds};
+                        status=writer.image_timed_directory.encode(&timed,&error);
+                    } else status=writer.image_stack.encode(&stack_request,&error);
                 } else status=writer.image_directory.encode(&store,&error);
             } else if(stack) {
                 const qpx_image_file_stack_request_v4 stack_request{sizeof(stack_request),0,report.z_count,report.time_count,
@@ -639,7 +642,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         if(!stack && (options.z_count>1 || options.time_count>1))
             throw std::invalid_argument("Selected image writer supports one Z/time plane");
         if(stack) {
-            axes=stack_axes(*metadata,request,options.time_count,calibration,writer->info.abi==QPX_IMAGE_WRITER_ABI_V5);
+            axes=stack_axes(*metadata,request,options.time_count,calibration,detail::image_writer_explicit_time_abi(writer->info.abi));
             report.z_count=options.z_count;
             report.time_count=options.time_count;
             const auto planes=std::size_t(report.z_count)*report.time_count;
@@ -780,6 +783,8 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
                 {"level", p.region.level},
                 {"valid_pixels", r.valid_pixels},
                 {"raw_bytes", r.raw_bytes}};
+    if(p.t<r.metadata->timepoints_seconds.size())
+        result["acquisition_timepoint_seconds"]=r.metadata->timepoints_seconds[p.t];
     if (r.with_validity)
         result["array_layout"] = "values-valid";
     if(!r.image_writer.empty()) {

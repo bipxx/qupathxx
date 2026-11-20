@@ -19,6 +19,13 @@ if(SOURCE_STORE)
 endif()
 set(files_capability "")
 set(label_capability "")
+set(time_capability "")
+if(TIME_COORDINATES)
+  if(DISPLAY_ONLY)
+    message(FATAL_ERROR "Time coordinates require a raw reader")
+  endif()
+  set(time_capability ", \"time_coordinates\": true")
+endif()
 if(LABEL_DESCRIPTION)
   if(NOT SOURCE_STORE OR DISPLAY_ONLY)
     message(FATAL_ERROR "Label descriptions require a raw store reader")
@@ -46,7 +53,7 @@ file(WRITE "${OUTPUT}" "{\n"
   "    \"provider_id\": \"${PROVIDER_ID}\", \"display_name\": \"${DISPLAY_NAME}\",\n"
   "    \"version\": \"${VERSION}\", \"contract\": \"${CONTRACT}\", \"abi\": 1,\n"
   "    \"profile\": \"${PROFILE}\",\n"
-  "    \"capabilities\": {\"display_rgba\": true, \"raw_samples\": ${raw_samples}${store_capability}${files_capability}${label_capability}},\n"
+  "    \"capabilities\": {\"display_rgba\": true, \"raw_samples\": ${raw_samples}${store_capability}${files_capability}${label_capability}${time_capability}},\n"
   "    \"module\": {\"path\": \"${MODULE_NAME}\", \"sha256\": \"${digest}\"},\n"
   "    \"dependencies\": [${dependencies}]\n"
   "  }]\n}\n")

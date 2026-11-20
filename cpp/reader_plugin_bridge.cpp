@@ -308,6 +308,22 @@ class PluginImageServer final:public ImageServer {
             raw->z_planes=metadata.z_planes;raw->timepoints=metadata.timepoints;raw->series=metadata.series;raw->series_count=metadata.series_count;
             raw->pixel_width_um=image_.pixel_width_um;raw->pixel_height_um=image_.pixel_height_um;
             raw->z_spacing_um=z_spacing;raw->time_interval_seconds=time_spacing;raw->dimension_order=dimension_order;
+            if(plugin_->timepoints) {
+                if(raw->timepoints>65536)malformed("time coordinate axis length");
+                auto with_times=charged;
+                charge(with_times,std::size_t(raw->timepoints)*sizeof(double));
+                std::vector<double> times(raw->timepoints);
+                std::uint64_t written=0;
+                invoke("time coordinates",[&](auto* error) {
+                    return plugin_->timepoints(handle_,times.data(),times.size(),&written,cancellation(cancelled),error);
+                });
+                if(written) {
+                    if(written!=times.size() || std::any_of(times.begin(),times.end(),[](double t){return !std::isfinite(t);}))
+                        malformed("time coordinate metadata");
+                    charged=with_times;
+                    raw->timepoints_seconds=std::move(times);
+                }
+            }
             raw->channel_names.reserve(raw->channels);
             for(std::uint32_t i=0;i<raw->channels;++i) {
                 workflow_checkpoint(cancelled);Text name;
@@ -348,7 +364,8 @@ public:
         if(!plugin_ || plugin_->api.struct_size<sizeof(qpx_reader_api_v1) || plugin_->api.abi_version!=QPX_READER_ABI_V1 ||
             !plugin_->api.open || !plugin_->api.destroy || !plugin_->api.metadata || !plugin_->api.level ||
             !plugin_->api.read_rgba || !(plugin_->info.capabilities&QPX_READER_CAP_RGBA) ||
-            (plugin_->info.capabilities&~(QPX_READER_CAP_RGBA|QPX_READER_CAP_RAW|QPX_READER_CAP_SOURCE_FILES|QPX_READER_CAP_SOURCE_STORE|QPX_READER_CAP_LABEL_DESCRIPTION)) ||
+            (plugin_->info.capabilities&~(QPX_READER_CAP_RGBA|QPX_READER_CAP_RAW|QPX_READER_CAP_SOURCE_FILES|QPX_READER_CAP_SOURCE_STORE|QPX_READER_CAP_LABEL_DESCRIPTION|QPX_READER_CAP_TIME_COORDINATES)) ||
+            (bool(plugin_->timepoints)!=bool(plugin_->info.capabilities&QPX_READER_CAP_TIME_COORDINATES)) ||
             ((plugin_->info.capabilities&QPX_READER_CAP_RAW) && (!plugin_->api.read_raw || !plugin_->api.channel_name)) ||
             ((plugin_->info.capabilities&QPX_READER_CAP_SOURCE_FILES) && (plugin_->files.struct_size!=sizeof(plugin_->files) || plugin_->files.abi_version!=1 || !plugin_->files.count || !plugin_->files.path)) ||
             ((plugin_->info.capabilities&QPX_READER_CAP_SOURCE_STORE) && ((plugin_->info.capabilities&QPX_READER_CAP_SOURCE_FILES) || plugin_->store.struct_size!=sizeof(plugin_->store) || plugin_->store.abi_version!=1 || !plugin_->store.primary_metadata)) ||

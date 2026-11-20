@@ -44,7 +44,7 @@ std::string format_family_catalog_json() {
             row["export_file"]=!directory;
             row["export_directory"]=directory;
             row["export_stack"]=image_writer_stack_abi(value.abi);
-            row["export_explicit_time"]=value.abi==QPX_IMAGE_WRITER_ABI_V5;
+            row["export_explicit_time"]=image_writer_explicit_time_abi(value.abi);
             images.push_back(std::move(row));
         } else {
             const bool writer=value.domain==FormatPluginDomain::AnnotationWriter;

@@ -515,6 +515,25 @@ ZarrMetadata zarr_metadata(const ZarrStore& store,const std::atomic<bool>* cance
         }
         result.levels.push_back(l);result.arrays.push_back(std::move(a));
     }
+    if(modern && group.at("attributes").contains("qpx_time_coordinates")) {
+        const auto& timing=group.at("attributes").at("qpx_time_coordinates");
+        zarr_require(result.t>=0 && result.units[result.t].empty() &&
+                     result.levels.front().scale[result.t]==1 && result.levels.front().translation[result.t]==0,
+                     "explicit time coordinates require an uncalibrated time index");
+        zarr_require(timing.is_object() && timing.size()==2 && timing.at("version").is_number_integer() &&
+                     timing.at("version")==1,"unsupported explicit time coordinate profile");
+        const auto& values=timing.at("seconds");
+        zarr_require(values.is_array() && values.size()==result.raw.timepoints,"explicit time coordinates differ from time axis");
+        auto& times=result.raw.timepoints_seconds;
+        times.reserve(values.size());
+        for(const auto& value:values) {
+            workflow_checkpoint(cancelled);
+            zarr_require(value.is_number(),"explicit time coordinate must be numeric");
+            const auto time=value.get<double>();
+            zarr_require(std::isfinite(time),"explicit time coordinate must be finite");
+            times.push_back(time==0?0:time);
+        }
+    }
 #ifdef QPX_NGFF05_ZIP_STORE
     if(store.zip_archive()) {
         zarr_require(result.axes==std::vector<std::string>{"c","y","x"} && result.arrays.size()==1 &&

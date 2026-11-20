@@ -186,7 +186,10 @@ std::shared_ptr<const AdmittedReaderPlugin> admit(const Json& descriptor,const f
     info.capabilities=QPX_READER_CAP_RGBA|(caps.at("raw_samples").get<bool>()?QPX_READER_CAP_RAW:0)|
         (caps.value("source_files",false)?QPX_READER_CAP_SOURCE_FILES:0)|
         (caps.value("source_store",false)?QPX_READER_CAP_SOURCE_STORE:0)|
-        (caps.value("label_description",false)?QPX_READER_CAP_LABEL_DESCRIPTION:0);
+        (caps.value("label_description",false)?QPX_READER_CAP_LABEL_DESCRIPTION:0)|
+        (caps.value("time_coordinates",false)?QPX_READER_CAP_TIME_COORDINATES:0);
+    if((info.capabilities&QPX_READER_CAP_TIME_COORDINATES) && !(info.capabilities&QPX_READER_CAP_RAW))
+        refuse("time coordinates require raw samples");
     if((info.capabilities&QPX_READER_CAP_SOURCE_FILES) && (info.capabilities&QPX_READER_CAP_SOURCE_STORE))
         refuse("file-set and directory-store capabilities are mutually exclusive");
     if((info.capabilities&QPX_READER_CAP_LABEL_DESCRIPTION) &&
@@ -223,6 +226,11 @@ std::shared_ptr<const AdmittedReaderPlugin> admit(const Json& descriptor,const f
     const auto description_error=returned(error,error_buffer.data(),error_buffer.size(),described);if(described!=QPX_READER_OK)refuse("descriptor query refused: "+description_error);
     std::array<std::string,4> values;for(unsigned i=0;i<4;++i)values[i]=returned(*fields[i],buffers[i].data(),buffers[i].size());
     if(actual.struct_size!=sizeof(actual) || actual.abi_version!=QPX_READER_ABI_V1 || actual.capabilities!=info.capabilities || values[0]!=info.provider_id || values[1]!=info.display_name || values[2]!=info.version || values[3]!=info.contract)refuse("descriptor/ABI provider disagreement");
+    if(info.capabilities&QPX_READER_CAP_TIME_COORDINATES) {
+        result->timepoints=reinterpret_cast<qpx_reader_timepoints_fn_v1>(GetProcAddress(module,"qpx_reader_timepoints_v1"));
+        if(!result->timepoints)refuse("missing time-coordinate ABI entry");
+        package->callback(result->timepoints);
+    }
     if(info.capabilities&QPX_READER_CAP_SOURCE_FILES) {
         const auto files_entry=reinterpret_cast<qpx_reader_files_entry_fn_v1>(GetProcAddress(module,"qpx_reader_files_entry_v1"));
         if(!files_entry)refuse("missing file-set ABI entry");package->callback(files_entry);

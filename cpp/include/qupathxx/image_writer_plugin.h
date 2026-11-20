@@ -7,6 +7,7 @@
 #define QPX_IMAGE_WRITER_ABI_V3 3u
 #define QPX_IMAGE_WRITER_ABI_V4 4u
 #define QPX_IMAGE_WRITER_ABI_V5 5u
+#define QPX_IMAGE_WRITER_ABI_V6 6u
 #define QPX_FORMAT_IMAGE_WRITER 6u
 
 #ifdef __cplusplus
@@ -105,6 +106,19 @@ typedef struct qpx_image_timed_stack_api_v5 {
     qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_image_timed_stack_request_v5*,qpx_reader_text_v1*);
 } qpx_image_timed_stack_api_v5;
 
+typedef struct qpx_image_timed_directory_request_v6 {
+    uint32_t struct_size,reserved;
+    qpx_image_stack_request_v3 stack;
+    /* Same explicit time coordinate contract as the file stack ABI5. */
+    const double* timepoints_seconds;
+} qpx_image_timed_directory_request_v6;
+
+typedef struct qpx_image_timed_directory_api_v6 {
+    uint32_t struct_size,abi_version;
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *describe)(qpx_format_info_v1*,qpx_reader_text_v1*);
+    qpx_reader_status_v1 (QPX_FORMAT_CALL *encode)(const qpx_image_timed_directory_request_v6*,qpx_reader_text_v1*);
+} qpx_image_timed_directory_api_v6;
+
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_writer_entry_v1(uint32_t requested_abi,qpx_image_writer_api_v1*,qpx_reader_text_v1*);
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
@@ -115,6 +129,8 @@ QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_file_stack_entry_v4(uint32_t requested_abi,qpx_image_file_stack_api_v4*,qpx_reader_text_v1*);
 QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
 qpx_image_timed_stack_entry_v5(uint32_t requested_abi,qpx_image_timed_stack_api_v5*,qpx_reader_text_v1*);
+QPX_FORMAT_EXPORT qpx_reader_status_v1 QPX_FORMAT_CALL
+qpx_image_timed_directory_entry_v6(uint32_t requested_abi,qpx_image_timed_directory_api_v6*,qpx_reader_text_v1*);
 
 #ifdef __cplusplus
 }

@@ -37,6 +37,14 @@ using Reader = NgffReader<Ngff05Source, qpx::SampleType::UInt8,
                                                 qpx::SampleType::Float64>;
 } // namespace
 
+#ifdef QPX_READER_PLUGIN_TIME_COORDINATES
+extern "C" QPX_READER_EXPORT qpx_reader_status_v1 QPX_READER_CALL
+qpx_reader_timepoints_v1(void* handle,double* values,std::uint64_t capacity,std::uint64_t* written,
+                         qpx_reader_cancel_v1 cancel,qpx_reader_text_v1* error) {
+    return Reader::timepoints(handle,values,capacity,written,cancel,error);
+}
+#endif
+
 extern "C" QPX_READER_EXPORT qpx_reader_status_v1 QPX_READER_CALL
 qpx_reader_entry_v1(std::uint32_t requested_abi, qpx_reader_api_v1* out,
                     qpx_reader_text_v1* error) {

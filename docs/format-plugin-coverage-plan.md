@@ -441,8 +441,9 @@ stages and publishes the directory as a new destination.
 The optional [OME-Zarr stack writer](../plugins/ome_zarr_writer/STACK.md)
 publishes contiguous Z and time ranges as one level-zero TCZYX directory.
 It retains exact raw plane data and regular calibration. Version 1.1.0 adds
-explicit larger byte budgets and measured readback above 4 GiB. Pyramid and
-irregular time publication remain separate profiles.
+explicit larger byte budgets and measured readback above 4 GiB. Version 1.2.0
+retains explicit time coordinates through the documented QuPathxx attribute.
+Pyramid output remains a separate profile.
 
 The optional [OME-TIFF stack writer](../plugins/ome_tiff_writer/STACK.md)
 uses the same native plane stream for a single calibrated classic TIFF file.

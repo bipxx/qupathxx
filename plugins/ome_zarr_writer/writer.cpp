@@ -59,15 +59,15 @@ void quoted(std::string& json, qpx_reader_string_v1 value, std::size_t limit,
     json += '"';
 }
 
-std::string pitch(double value) {
-    if (value == 0) return "1";
+std::string decimal(double value) {
     std::array<char,48> spelling{};
     const auto converted=std::to_chars(spelling.data(),spelling.data()+spelling.size(),value);
-    require(converted.ec == std::errc{}, "Cannot encode OME-Zarr pixel pitch");
+    require(converted.ec == std::errc{}, "Cannot encode OME-Zarr coordinate");
     return {spelling.data(),converted.ptr};
 }
+std::string pitch(double value) {return value==0?"1":decimal(value);}
 
-std::string group_metadata(const Request& request,const qpx_image_stack_request_v3* stack) {
+std::string group_metadata(const Request& request,const qpx_image_stack_request_v3* stack,const double* times) {
     require(request.provenance_json.size>=2 &&
             std::isfinite(request.pitch_x) && request.pitch_x>=0 &&
             std::isfinite(request.pitch_y) && request.pitch_y>=0, "Invalid OME-Zarr provenance or calibration");
@@ -105,7 +105,18 @@ std::string group_metadata(const Request& request,const qpx_image_stack_request_
     json += R"(],"qpx_raw_region":)";
     // This metadata stores the host's exact provenance bytes as a UTF-8 JSON string.
     quoted(json,request.provenance_json,128u*1024,request.cancel);
+    if(times) {
+        json += R"(,"qpx_time_coordinates":{"version":1,"seconds":[)";
+        for(std::uint32_t t=0;t<stack->time_count;++t) {
+            poll(request.cancel);
+            require(std::isfinite(times[t]),"OME-Zarr explicit time coordinate must be finite");
+            if(t)json += ',';
+            json += decimal(times[t]==0?0:times[t]);
+        }
+        json += "]}";
+    }
     json += "}}";
+    require(json.size()<=1024u*1024,"OME-Zarr group metadata exceeds the 1 MiB member limit");
     return json;
 }
 
@@ -174,7 +185,8 @@ struct Archive {
 };
 
 template<class MakeOutput>
-void encode_members(const Request* request,MakeOutput make_output,const qpx_image_stack_request_v3* stack=nullptr) {
+void encode_members(const Request* request,MakeOutput make_output,const qpx_image_stack_request_v3* stack=nullptr,
+                    const double* time_coordinates=nullptr) {
     require(request && request->struct_size==sizeof(*request) && !request->reserved &&
             (stack?request->samples==nullptr:request->samples!=nullptr) && request->channel_names &&
             request->channels && request->channels<=64 && request->width && request->width<=UINT32_MAX &&
@@ -195,7 +207,7 @@ void encode_members(const Request* request,MakeOutput make_output,const qpx_imag
             "OME-Zarr output exceeds its member limit");
     const auto chunks=column_chunks*row_chunks*request->channels*planes;
     const auto chunk_bytes=std::size_t(rows*columns)*type.bytes;
-    const auto group=group_metadata(*request,stack);
+    const auto group=group_metadata(*request,stack,time_coordinates);
     const auto array=array_metadata(*request,type,rows,columns,stack);
     const auto metadata_bytes=group.size()+array.size();
     require(metadata_bytes<=request->max_output_bytes && chunks<=(request->max_output_bytes-metadata_bytes)/chunk_bytes,
@@ -241,15 +253,20 @@ struct Directory {
     }
     void finish() {}
 };
-#if QPX_ZARR_WRITER_ABI == 3
-qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_stack_request_v3* request,qpx_reader_text_v1* error) {
+#if QPX_ZARR_WRITER_ABI == 6
+qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_timed_directory_request_v6* timed,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
-        require(request && request->struct_size==sizeof(*request) && !request->reserved && request->samples &&
-                request->z_count && request->time_count && std::isfinite(request->pitch_z) && request->pitch_z>=0 &&
+        require(timed && timed->struct_size==sizeof(*timed) && !timed->reserved,"Invalid timed OME-Zarr stack request");
+        const auto* request=&timed->stack;
+        require(request->struct_size==sizeof(*request) && !request->reserved && request->samples &&
+                request->z_count && request->time_count && request->time_count<=65534 &&
+                (!timed->timepoints_seconds || request->time_interval==0) &&
+                std::isfinite(request->pitch_z) && request->pitch_z>=0 &&
                 std::isfinite(request->time_interval) && request->time_interval>=0 &&
                 request->directory.struct_size==sizeof(request->directory) && !request->directory.reserved &&
                 request->directory.member && !request->directory.image.sink,"Invalid OME-Zarr stack request");
-        encode_members(&request->directory.image,[&](std::size_t){return Directory{request->directory};},request);
+        encode_members(&request->directory.image,[&](std::size_t){return Directory{request->directory};},request,
+                       timed->timepoints_seconds);
         return QPX_READER_OK;
     });
 }
@@ -290,9 +307,9 @@ qpx_reader_status_v1 QPX_FORMAT_CALL describe(qpx_format_info_v1* out,qpx_reader
 }
 }
 
-#if QPX_ZARR_WRITER_ABI == 3
-#define QPX_ZARR_ENTRY qpx_image_stack_entry_v3
-using ZarrWriterApi=qpx_image_stack_api_v3;
+#if QPX_ZARR_WRITER_ABI == 6
+#define QPX_ZARR_ENTRY qpx_image_timed_directory_entry_v6
+using ZarrWriterApi=qpx_image_timed_directory_api_v6;
 #elif QPX_ZARR_WRITER_ABI == 2
 #define QPX_ZARR_ENTRY qpx_image_directory_entry_v2
 using ZarrWriterApi=qpx_image_directory_api_v2;

@@ -14,7 +14,11 @@ namespace qpx_image_plugin {
 // options profile supplies its own bounded parser and open operation.
 template <class Source, bool HasOptions, bool Directory, qpx::SampleType... ExtraTypes> class TypedStoreReaderImpl {
     static constexpr auto capabilities = QPX_READER_CAP_RGBA | QPX_READER_CAP_RAW |
-                                         (Directory ? QPX_READER_CAP_SOURCE_STORE : 0);
+                                         (Directory ? QPX_READER_CAP_SOURCE_STORE : 0)
+#ifdef QPX_READER_PLUGIN_TIME_COORDINATES
+                                         | QPX_READER_CAP_TIME_COORDINATES
+#endif
+                                         ;
     static constexpr std::size_t bridge_bytes = 1024 * 1024 + 65536;
 
     struct Handle {
@@ -312,6 +316,24 @@ template <class Source, bool HasOptions, bool Directory, qpx::SampleType... Extr
     }
 
 public:
+#ifdef QPX_READER_PLUGIN_TIME_COORDINATES
+    static qpx_reader_status_v1 timepoints(void* handle,double* values,std::uint64_t capacity,std::uint64_t* written,
+                                         qpx_reader_cancel_v1 cancel,qpx_reader_text_v1* error) noexcept {
+        return abi(error,[&]() -> qpx_reader_status_v1 {
+            require(handle && values && written,"Invalid time coordinate buffer");
+            const auto metadata=static_cast<Handle*>(handle)->image->raw_metadata();
+            require(metadata && capacity==metadata->timepoints,"Time coordinate buffer length differs from axis");
+            const auto& times=metadata->timepoints_seconds;
+            require(times.empty() || times.size()==capacity,"Time coordinate metadata differs from axis");
+            for(std::size_t i=0;i<times.size();++i) {
+                if(cancel.is_cancelled && cancel.is_cancelled(cancel.context))return QPX_READER_CANCELLED;
+                values[i]=times[i];
+            }
+            *written=times.size();
+            return QPX_READER_OK;
+        });
+    }
+#endif
     static qpx_reader_status_v1 entry(std::uint32_t requested_abi, qpx_reader_api_v1* out,
                                      qpx_reader_text_v1* error) noexcept {
         return abi(error, [&]() -> qpx_reader_status_v1 {

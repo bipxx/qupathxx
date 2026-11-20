@@ -11,6 +11,28 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified locally - preserve irregular OME-Zarr time coordinates
+
+Stack writer 1.2.0 publishes a unitless NGFF time index and a documented
+QuPathxx timestamp attribute. Reader 1.19.0 validates that attribute and passes
+exact seconds through its optional callback. Saved reader links include the
+complete time axis when present. Older links omit the field.
+
+All 20 Windows replay checks passed. Zarr-Python independently matched all
+pixels and the exact attribute. The native saved project reopened and
+re-exported the selected timestamps. A short table and a competing physical
+time unit refused. The frozen ABI3 module passed 11 checks on the new host
+and reader, and the native region-export CTest passed. The first builds exposed
+a conflicting local name and a reader kit predating the time callback. The
+fixed writer and a matching local native SDK and kit passed. The verification
+used local modules and a Python-disabled native host.
+
+[Timed replay](../build/gui-aggregation/catalogue-closure/ome-zarr-explicit-time/replay-01.json) ·
+[Retained writer replay](../build/gui-aggregation/catalogue-closure/ome-zarr-explicit-time/legacy.json)
+
+Next, trace supported source pyramid levels and select a lossless calibrated
+export contract with no implicit resampling.
+
 ## Verified locally - round-trip irregular OME-TIFF timestamps
 
 OME-TIFF and OME-BigTIFF stack writers 1.1.0 use ABI5 to accept explicit time
@@ -35,9 +57,6 @@ verification with Python disabled in the native host.
 [BigTIFF timed replay](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/bigtiff-02.json) ·
 [Legacy replay](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/legacy.json) ·
 [Native raw-image suite](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/raw-image-short-path.log)
-
-Next, check which OME-Zarr time representations support nonuniform values
-and how native reopen can distinguish them from regular axis scales.
 
 ## Verified locally - export large OME-Zarr directory stacks
 

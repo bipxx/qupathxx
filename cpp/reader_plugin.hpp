@@ -21,6 +21,7 @@ struct AdmittedReaderPlugin {
     // Append-only: retained native registry objects use the existing prefix.
     qpx_reader_store_api_v1 store{};
     qpx_reader_label_api_v1 label{};
+    qpx_reader_timepoints_fn_v1 timepoints=nullptr;
 };
 struct ReaderPluginCatalog {
     std::vector<std::shared_ptr<const AdmittedReaderPlugin>> readers;

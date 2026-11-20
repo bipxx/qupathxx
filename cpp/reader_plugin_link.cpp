@@ -94,6 +94,9 @@ void raw_metadata(const RawImageMetadata& value) {
     sample_bytes(value.sample_type);levels(value.levels,value.width,value.height);text(value.dimension_order);
     for(const auto& name:value.channel_names)text(name);
     for(auto number:{value.pixel_width_um,value.pixel_height_um,value.z_spacing_um,value.time_interval_seconds})calibration(number);
+    if(!value.timepoints_seconds.empty() && (value.timepoints_seconds.size()!=value.timepoints || value.timepoints>65536 ||
+       std::any_of(value.timepoints_seconds.begin(),value.timepoints_seconds.end(),[](double t){return !std::isfinite(t);})))
+        invalid("invalid explicit raw time coordinates");
     if(value.payload_bytes()>raw_limit)throw std::length_error("Reader plugin raw metadata exceeds 1 MiB");
 }
 Json image_json(const ImageMetadata& value) {
@@ -108,12 +111,14 @@ ImageMetadata read_image(const Json& value) {
     result.pixel_width_um=optional(value,"pixel_width_um");result.pixel_height_um=optional(value,"pixel_height_um");return result;
 }
 Json raw_json(const RawImageMetadata& value) {
-    return {{"width",value.width},{"height",value.height},{"levels",levels(value.levels)},
+    Json result={{"width",value.width},{"height",value.height},{"levels",levels(value.levels)},
         {"channels",value.channels},{"sample_type",sample_name(value.sample_type)},{"z_planes",value.z_planes},
         {"timepoints",value.timepoints},{"series",value.series},{"series_count",value.series_count},
         {"channel_names",value.channel_names},{"dimension_order",value.dimension_order},
         {"pixel_width_um",optional(value.pixel_width_um)},{"pixel_height_um",optional(value.pixel_height_um)},
         {"z_spacing_um",optional(value.z_spacing_um)},{"time_interval_seconds",optional(value.time_interval_seconds)}};
+    if(!value.timepoints_seconds.empty())result["timepoints_seconds"]=value.timepoints_seconds;
+    return result;
 }
 SampleType read_sample_type(const std::string& name) {
     const SampleType types[]={SampleType::UInt8,SampleType::UInt16,SampleType::Int8,SampleType::Int16,SampleType::UInt32,
@@ -137,6 +142,18 @@ std::shared_ptr<const RawImageMetadata> read_raw(const Json& value) {
         if(item.size()>raw_limit-bytes)throw std::length_error("Reader plugin raw metadata exceeds 1 MiB");bytes+=item.size();result->channel_names.push_back(std::move(item));
     }
     result->dimension_order=string(value,"dimension_order");result->pixel_width_um=optional(value,"pixel_width_um");result->pixel_height_um=optional(value,"pixel_height_um");
+    if(value.contains("timepoints_seconds")) {
+        const auto& times=value.at("timepoints_seconds");
+        if(!times.is_array() || times.size()!=result->timepoints || result->timepoints>65536 ||
+           times.size()*sizeof(double)>raw_limit-bytes)invalid("explicit time coordinate table exceeds bounds");
+        result->timepoints_seconds.reserve(times.size());
+        for(const auto& time:times) {
+            if(!time.is_number())invalid("invalid explicit raw time coordinate");
+            const auto seconds=time.get<double>();
+            if(!std::isfinite(seconds))invalid("nonfinite explicit raw time coordinate");
+            result->timepoints_seconds.push_back(seconds);
+        }
+    }
     result->z_spacing_um=optional(value,"z_spacing_um");result->time_interval_seconds=optional(value,"time_interval_seconds");return result;
 }
 Json implementation_json(const ReaderPluginImplementation& value) {
@@ -180,6 +197,7 @@ bool same_raw(const RawImageMetadata& a,const RawImageMetadata& b) {
     return a.width==b.width && a.height==b.height && a.channels==b.channels && a.sample_type==b.sample_type &&
         a.z_planes==b.z_planes && a.timepoints==b.timepoints && a.series==b.series && a.series_count==b.series_count &&
         a.channel_names==b.channel_names && a.dimension_order==b.dimension_order && same_levels(a.levels,b.levels) &&
+        a.timepoints_seconds==b.timepoints_seconds &&
         a.pixel_width_um==b.pixel_width_um && a.pixel_height_um==b.pixel_height_um && a.z_spacing_um==b.z_spacing_um && a.time_interval_seconds==b.time_interval_seconds;
 }
 }
@@ -194,7 +212,8 @@ std::size_t ReaderPluginImplementation::payload_bytes() const {
 }
 void ReaderPluginImplementation::validate() const {
     if(!valid_reader_plugin_id(provider_id))invalid("invalid provider ID");for(const auto* value:{&version,&contract,&profile})text(*value,true);
-    if(abi!=QPX_READER_ABI_V1 || !(capabilities&QPX_READER_CAP_RGBA) || (capabilities&~UINT64_C(31)) ||
+    if(abi!=QPX_READER_ABI_V1 || !(capabilities&QPX_READER_CAP_RGBA) || (capabilities&~UINT64_C(63)) ||
+        ((capabilities&QPX_READER_CAP_TIME_COORDINATES) && !(capabilities&QPX_READER_CAP_RAW)) ||
         ((capabilities&QPX_READER_CAP_SOURCE_STORE) && (capabilities&QPX_READER_CAP_SOURCE_FILES)) ||
         ((capabilities&QPX_READER_CAP_LABEL_DESCRIPTION) &&
             (capabilities&(QPX_READER_CAP_RAW|QPX_READER_CAP_SOURCE_STORE))!=(QPX_READER_CAP_RAW|QPX_READER_CAP_SOURCE_STORE)) || !digest(module_sha256))
@@ -238,6 +257,8 @@ void ReaderPluginLink::validate() const {
     if((store ? observed.scope!="directory_store" : (observed.scope!="single_file" && observed.scope!="compound_files")) || observed.reader!=reader_plugin_binding(implementation) ||
         (observed.scope=="compound_files" && !(implementation.capabilities&QPX_READER_CAP_SOURCE_FILES)))invalid("source observation differs from implementation binding");
     if(raw) {
+        if(!raw->timepoints_seconds.empty() && !(implementation.capabilities&QPX_READER_CAP_TIME_COORDINATES))
+            invalid("explicit time coordinates require reader capability");
         raw_metadata(*raw);if(!(implementation.capabilities&QPX_READER_CAP_RAW) || raw->width!=metadata.width || raw->height!=metadata.height ||
             !same_levels(raw->levels,metadata.levels) || raw->pixel_width_um!=metadata.pixel_width_um || raw->pixel_height_um!=metadata.pixel_height_um)
             invalid("raw/display metadata lattice differs");
