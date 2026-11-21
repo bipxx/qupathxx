@@ -73,6 +73,18 @@ only after finding a small raster mask and a working public render.
 [Dresden data reference](https://www.bio-protocol.org/en/bpdetail?id=5866&type=0) ·
 [Clermont project reference](https://hal.science/hal-05247955/document)
 
+Hugging Face provides a local-test input. PUMA v5 train row 0
+(`training_set_metastatic_roi_001`) supplies a decoded 1,024 × 1,024
+8-bit grayscale tissue label PNG in `sem` (4,113 bytes, SHA-256
+`c991b6c302ab91e45f5a4ebdc2ef9a90f061d4944f87d48474b5b89e5e440c31`).
+The authors published the manually drawn tissue annotations under CC0.
+The first probe expected an asset URL. The row API returns base64 PNG bytes
+for this field, so one row sufficed. The Hub search found no identifiable
+public OMERO Space. This input would need an OMERO server to render a binary
+mask from a selected tissue label before the CLI can verify a live exchange.
+[Hugging Face dataset](https://huggingface.co/datasets/csmp-hub/puma) ·
+[Original CC0 release](https://zenodo.org/records/15050523)
+
 ## Verified locally - report exact times on selected raw crop channels
 
 Raw TIFF and OME-Zarr crop reports bind complete selected acquisition times
