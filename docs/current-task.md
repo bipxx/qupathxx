@@ -11,6 +11,22 @@ Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
 The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
 records the outstanding scope after the regular-stack and discovery deliveries.
 
+## Verified in Colab - render the PUMA mask through OMERO.web
+
+Colab CLI 0.8.0 launched a CPU runtime named `qpx-omero-mask-test`.
+OMERO.server 5.6.18, OMERO.web 5.33.4, and PostgreSQL 16 listen on
+loopback. An anonymous request through a read-only test user returned the
+OMERO ROI metadata and exact 1,024 × 1,024 RGBA PNG for image 1 and shape 1.
+All 987,774 foreground pixels matched PUMA tissue label 1, including
+the declared fill. All other pixels were transparent black.
+
+The initial CLI observation expired while install work continued. The
+server archive uses the venv CLI. Switching to the service user's own
+environment resolved the startup permission error. The runtime remains
+available through Colab CLI while the session lives. Public HTTPS and the
+Windows native transport remain open as acceptance checks.
+[Verification receipt](../build/gui-aggregation/gap-closure/omero-raw-checks/colab-puma-mask.json)
+
 ## Verified locally - keep known raw crop timestamps with missing TIFF timing
 
 Raw OME-TIFF NPY and ZIP reports preserve selected channel timing as
