@@ -2,9 +2,8 @@
 
 ## Current delivery plan
 
-Implementation is paused. The owner deferred live OMERO raster-mask exchange,
-the last confirmed open item in the checklist. No additional workflow is
-selected for this milestone.
+The latest selected workflow, grayscale-alpha PNG crop export, is verified
+locally. Live OMERO raster-mask exchange remains deferred.
 
 | Area | Verified progress |
 | --- | --- |
@@ -30,6 +29,23 @@ When the owner selects the next workflow, use these steps.
 
 The roadmaps retain optional research candidates. Full QuPath parity and
 Java/Groovy extension compatibility are outside the delivery scope.
+
+## Verified locally - preserve grayscale-alpha PNG crops
+
+The existing RGBA writer refused an authored two-channel PNG crop. The optional
+ABI1 type 4 writer now preserves exact UInt8 and UInt16 Gray and Alpha, including
+gray values under zero alpha. The native PNG reader, frozen host and existing
+encoder, calibration and straight-alpha guard were reused.
+
+All ten new profile checks and ten retained RGBA compatibility checks passed
+with the Python-disabled native host. Independent PNG byte checks and native
+readback agreed after saved-project and direct-file export. Named TIFF
+channels could not establish alpha association. Invalid and existing targets
+were refused without replacement. Only the new standalone DLL was built.
+Module SHA-256 `a0443125a2bf8ecf99e217492ae5f0b9304266ba584c7b9dd4d22a1b78f9b64a`.
+[Native baseline](../build/gui-aggregation/catalogue-closure/png-ga-writer/baseline/writer-refusal.log) ·
+[Grayscale-alpha checks](../build/gui-aggregation/catalogue-closure/png-ga-writer/check-01.json) ·
+[Retained RGBA checks](../build/gui-aggregation/catalogue-closure/png-ga-writer/rgba-compat.json)
 
 ## Deferred by owner - live OMERO raster-mask exchange
 

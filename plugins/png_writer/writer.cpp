@@ -28,11 +28,13 @@ void request_samples(const Request& request,std::uint32_t channel,std::uint64_t 
 
 template<std::uint32_t channels>
 void require_color_names(const Request& request) {
-    constexpr std::array<std::string_view,4> names{"Red","Green","Blue","Alpha"};
+    constexpr auto names=channels==2 ? std::array<std::string_view,4>{"Gray","Alpha","",""} :
+        std::array<std::string_view,4>{"Red","Green","Blue","Alpha"};
     for (std::size_t c=0;c<channels;++c) {
         const auto& label=request.channel_names[c];
         require(label.data && label.size==names[c].size() &&
                 std::string_view(label.data,std::size_t(label.size))==names[c],
+                channels==2 ? "PNG grayscale-alpha writer requires ordered Gray and Alpha channels" :
                 channels==4 ? "PNG alpha writer requires ordered Red, Green, Blue and Alpha channels" :
                     "PNG truecolor writer requires ordered Red, Green and Blue channels");
     }
@@ -254,7 +256,11 @@ void encode_image(const Request* request,[[maybe_unused]] std::string_view profi
             request->width && request->width<=maximum_dimension &&
             request->height && request->height<=maximum_dimension && request->max_output_bytes &&
             request->max_output_bytes<=maximum_bytes,"Invalid PNG writer request");
-    if constexpr (channels==4) {
+    if constexpr (channels==2) {
+        require(request->channels==channels,"PNG grayscale-alpha writer requires exactly two channels");
+        require_color_names<channels>(*request);
+        require_straight_alpha(*request);
+    } else if constexpr (channels==4) {
         require(request->channels==channels,"PNG alpha writer requires exactly four channels");
         require_color_names<channels>(*request);
         if constexpr (writer_abi==QPX_IMAGE_WRITER_ABI_V1)require_straight_alpha(*request);
@@ -276,7 +282,7 @@ void encode_image(const Request* request,[[maybe_unused]] std::string_view profi
     big(ihdr.data(),std::uint32_t(request->width));
     big(ihdr.data()+4,std::uint32_t(request->height));
     ihdr[8]=static_cast<char>(8*sample_bytes);
-    ihdr[9]=channels==4?6:channels==3?2:0;
+    ihdr[9]=channels==4?6:channels==3?2:channels==2?4:0;
     png.chunk("IHDR",{ihdr.data(),ihdr.size()});
 #ifdef QPX_PNG_WRITE_ICC
     embedded_profile(png,profile);
@@ -314,7 +320,8 @@ using WriterApi=qpx_image_writer_api_v1;
 #define QPX_PNG_ENTRY qpx_image_writer_entry_v1
 qpx_reader_status_v1 QPX_FORMAT_CALL encode(const Request* request,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
-        constexpr std::uint32_t channels=QPX_PNG_COLOR_TYPE==6?4:QPX_PNG_COLOR_TYPE==2?3:1;
+        constexpr std::uint32_t channels=QPX_PNG_COLOR_TYPE==6?4:QPX_PNG_COLOR_TYPE==2?3:
+            QPX_PNG_COLOR_TYPE==4?2:1;
         encode_image<channels>(request);
         return QPX_READER_OK;
     });

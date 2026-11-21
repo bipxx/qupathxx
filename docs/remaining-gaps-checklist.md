@@ -23,6 +23,11 @@ raster and geometry exactly. The public Windows HTTPS check is deferred.
 
 ### Recent format verification
 
+The optional grayscale-alpha PNG writer preserves both original samples at
+8 and 16 bits, including grayscale values under zero alpha, and round-trips
+the calibrated crop through the native PNG reader.
+[Crop replay](current-task.md#verified-locally---preserve-grayscale-alpha-png-crops)
+
 SpatialData table 0.2 expression rows attach to
 saved polygons by exact `(region, instance)` identity. The join preserves both
 integer and UTF-8 string IDs, including distinct values such as `001` and `1`,

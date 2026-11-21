@@ -70,3 +70,27 @@ qupathxx_region.exe --reader-plugins $reader --format-plugins $writer --reader o
 
 For an image saved with the matching ICC reader, replace `--reader` and the
 `--raw` arguments with `--raw-project study.qpx 1 crop.png`.
+
+## Straight grayscale-alpha PNG exchange
+
+The optional `org.qupathxx.png-ga-writer` (ABI1, `png-grayscale-alpha-raw/1`)
+exports a complete level-zero crop containing both ordered Gray and Alpha
+channels from the [native PNG reader](../png/README.md). It writes PNG color
+type 4 at the original UInt8 or UInt16 depth. Grayscale samples under zero
+alpha, partial alpha, calibrated pitch and raw crop provenance survive export.
+The writer requires a new output path and the same 512 MiB limit as the
+grayscale writer. The first-party module and native ABI are AGPL-3.0-only.
+The writer links no codec. The optional reader retains its own licenses.
+[PNG specification](https://www.w3.org/TR/png/)
+
+```powershell
+cmake -S plugins/png_writer -B build/png-ga-writer -G "Visual Studio 17 2022" -A x64 -T version=14.44.35207 -DQUPATHXX_PNG_WRITE_GA=ON
+cmake --build build/png-ga-writer --config Release --target qpx_png_ga_writer
+$reader = (Resolve-Path ./png-reader/reader-plugins.json).Path
+$writer = (Resolve-Path ./build/png-ga-writer/Release/png-ga-writer-plugins.json).Path
+qupathxx_region.exe --reader-plugins $reader --format-plugins $writer --reader org.qupathxx.png --raw source.png crop.png --x 20 --y 30 --width 128 --height 128 --channels 2 --writer org.qupathxx.png-ga-writer
+```
+
+For a saved PNG project, replace the direct input with
+`--raw-project study.qpx 1 crop.png` and keep the same writer and channel
+options. The generated manifest binds the module's digest.
