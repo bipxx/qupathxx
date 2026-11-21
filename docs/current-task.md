@@ -2,8 +2,10 @@
 
 ## Current delivery plan
 
-The latest selected workflow, grayscale-alpha PNG crop export, is verified
-locally. Live OMERO raster-mask exchange remains deferred.
+The selected delivery scope is complete. Grayscale-alpha PNG crop export
+and ICC protection are verified locally. Live OMERO raster-mask exchange
+remains deferred. Further work requires a named workflow or a demonstrated
+correctness or usability issue.
 
 | Area | Verified progress |
 | --- | --- |
@@ -11,6 +13,12 @@ locally. Live OMERO raster-mask exchange remains deferred.
 | Native application and scientific workflows | Native consolidation closed 28 of 28 items. The eight-gap fluorescence and spatial-omics plan closed all 22 selected contracts, including the candidate8 Windows native handoff. [Consolidation](consolidation-coverage.md) · [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items) |
 | Format and exchange profiles | Native plugins and product routes are verified for their documented profiles. Recent local checks cover OME-TIFF/BigTIFF and OME-Zarr stack geometry and timing, partial TIFF raw crop receipts, and saved spatial matrix and annotation exchange. [Coverage and receipts](remaining-gaps-checklist.md#current-open-gaps-2026-11-20) |
 | OMERO | Public raw and point ROI exchange passed. Colab and Windows replay verified the PUMA raster mask within their respective test routes. Live raster-mask exchange is deferred. [Integration evidence](omero-integration.md#original-coordinate-roi-and-result-exchange) |
+
+The closeout checked the existing release and consumer receipts at their
+recorded source revisions. The current Windows CLI and grayscale-alpha
+module matched their recorded hashes, and the live CLI catalogue reported the
+grayscale-alpha and ICC writers together with distinct capabilities. The
+178-entry format census retains candidate dispositions and profile limits.
 
 When the owner selects the next workflow, use these steps.
 
