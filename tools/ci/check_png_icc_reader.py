@@ -64,7 +64,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("bin_dir", "manifest", "legacy_manifest", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
-    for name in ("writer-manifest", "legacy-writer-manifest"):
+    for name in ("writer-manifest", "legacy-writer-manifest", "gray-alpha-writer-manifest"):
         parser.add_argument(f"--{name}", type=lambda path: Path(path).resolve())
     args = parser.parse_args()
     args.output.mkdir()
@@ -152,6 +152,13 @@ def check_export(args, run, direct, project, cases, profiles):
     available = run("writer-capability", *write, "--formats")["image_writers"]
     writer, = available
     assert writer["provider_id"] == WRITER and writer["export_file"] and writer["export_icc_profile"]
+    if args.gray_alpha_writer_manifest:
+        combined = (*write, "--format-plugins", args.gray_alpha_writer_manifest)
+        providers = {row["provider_id"]: row for row in
+                     run("writer-coadmission", *combined, "--formats")["image_writers"]}
+        gray_alpha = providers["org.qupathxx.png-ga-writer"]
+        assert providers[WRITER] == writer and gray_alpha["export_file"]
+        assert not gray_alpha.get("export_icc_profile", False)
     crop = ("--x", 1, "--width", 2)
     saved = ("--raw-project", project, 1)
     for label, data in cases.items():
@@ -192,6 +199,9 @@ def check_export(args, run, direct, project, cases, profiles):
         run("writer-refuses-profile-loss", region, "--reader-plugins", args.manifest,
             "--format-plugins", args.legacy_writer_manifest, *saved, refused, *crop, "--channels", 4,
             "--writer", "org.qupathxx.png-rgba-writer", refusal="would discard the source ICC profile")
+    if args.gray_alpha_writer_manifest:
+        run("gray-alpha-refuses-profile-loss", *combined, *saved, refused, *crop, "--channels", 2,
+            "--writer", "org.qupathxx.png-ga-writer", refusal="would discard the source ICC profile")
     assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
     entry, = json.loads(args.writer_manifest.read_bytes())["plugins"]
     module = args.writer_manifest.parent / entry["module"]["path"]

@@ -30,6 +30,23 @@ When the owner selects the next workflow, use these steps.
 The roadmaps retain optional research candidates. Full QuPath parity and
 Java/Groovy extension compatibility are outside the delivery scope.
 
+## Verified locally - apply ICC protection to grayscale-alpha PNG export
+
+The prior host routed an ICC-tagged source to the grayscale-alpha encoder,
+which refused the channel layout. The shared host now refuses potential
+ICC profile loss before encoding. The ICC and grayscale-alpha writers can
+be admitted together and advertise their respective capabilities.
+
+All 35 ICC workflow checks and the two 10-check alpha suites passed with
+the rebuilt Python-disabled region CLI and existing writer DLLs. The first
+catalogue assertion assumed the host emits a false flag. It now checks the
+host's optional capability field correctly. Local region CLI SHA-256
+`9d305efccf355deee6ab86cd3de531a628f87f3f6fc104454f1983c799dfa47b`.
+[Routing baseline](../build/gui-aggregation/catalogue-closure/png-ga-writer/baseline/icc-routing.log) ·
+[ICC checks](../build/gui-aggregation/catalogue-closure/png-ga-writer/icc-routing-verified.json) ·
+[Gray and Alpha checks](../build/gui-aggregation/catalogue-closure/png-ga-writer/post-icc-ga.json) ·
+[RGBA checks](../build/gui-aggregation/catalogue-closure/png-ga-writer/post-icc-rgba.json)
+
 ## Verified locally - preserve grayscale-alpha PNG crops
 
 The existing RGBA writer refused an authored two-channel PNG crop. The optional

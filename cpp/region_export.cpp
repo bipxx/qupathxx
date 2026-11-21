@@ -804,7 +804,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
             throw std::invalid_argument("Selected image writer requires the project display preview route");
         const auto& format=writer->info.format_id;
         const bool color_writer=writer->info.abi==QPX_IMAGE_WRITER_ABI_V9;
-        if(color_writer || format=="png-gray" || format=="png-rgb" || format=="png-rgba") {
+        if(color_writer || format=="png-gray" || format=="png-ga" || format=="png-rgb" || format=="png-rgba") {
             icc=detail::capture_native_reader_plugin_icc_profile(*server,cancelled);
             if(color_writer) {
                 if(icc.bytes.empty())throw std::invalid_argument("Selected image writer requires an admitted source ICC profile");
