@@ -54,6 +54,15 @@ ROI metadata. The next acceptance run requires an eligible public endpoint
 that serves a mask PNG.
 [OMERO.iviewer route](https://github.com/ome/omero-iviewer/blob/master/src/viewers/viewer/utils/Style.js)
 
+Pancreatlas returned 218 public ROI metadata entries across three pages, with
+49 raster masks. The smallest mask is 12,096 × 13,104 (158,505,984 pixels),
+above the native 16,777,216-pixel selection limit on its own. The public JAX
+ROI request timed out. These metadata checks used the existing route and
+required no build. Next, use a public mask within the current budget with
+verified reuse terms and a working render.
+[Pancreatlas](https://www.pancreatlas.org/) ·
+[JAX public OMERO reference](https://govekk.github.io/omero-training-materials/)
+
 ## Verified locally - report exact times on selected raw crop channels
 
 Raw TIFF and OME-Zarr crop reports bind complete selected acquisition times
