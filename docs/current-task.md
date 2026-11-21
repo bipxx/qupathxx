@@ -27,6 +27,16 @@ available through Colab CLI while the session lives. Public HTTPS and the
 Windows native transport remain open as acceptance checks.
 [Verification receipt](../build/gui-aggregation/gap-closure/omero-raw-checks/colab-puma-mask.json)
 
+The Windows native CLI also replayed the actual OMERO.web image, ROI and PNG
+responses through its injectable transport. Export and fresh-collection
+exchange preserved the exact source shape facts and all 131,072 packed mask
+bytes. Independently rasterizing the exported GeoJSON reproduced all
+987,774 foreground pixels. The replay mapped the discovery origin to a test
+HTTPS origin. A small driver linked against the cached libraries, with each
+command in its own process to respect the native reader registry lifecycle.
+Public Windows HTTPS remains open.
+[Windows replay receipt](../build/gui-aggregation/gap-closure/omero-raw-checks/colab-native-replay-01/native-receipt.json)
+
 ## Verified locally - keep known raw crop timestamps with missing TIFF timing
 
 Raw OME-TIFF NPY and ZIP reports preserve selected channel timing as

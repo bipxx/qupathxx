@@ -17,7 +17,7 @@ and all 22 selected fluorescence and spatial-omics contracts are complete.
 
 | Status | Gap | Acceptance |
 | --- | --- | --- |
-| Blocked on a live fixture | Public OMERO mask exchange remains unverified. IDR returned HTTP 403 for mask rendering. Local mask fixtures and live raw and point exchange passed. | Replay mask exchange against a public endpoint that serves the exact-size render. [OMERO verification](omero-integration.md#original-coordinate-roi-and-result-exchange) |
+| Blocked on a public endpoint | OMERO.web rendered the PUMA mask in Colab. Windows CLI export and exchange preserved the captured raster and geometry exactly. Public IDR mask rendering returned HTTP 403. | Run the Windows CLI over HTTPS against a public endpoint that serves the exact-size render. [Colab and Windows replay](current-task.md#verified-in-colab---render-the-puma-mask-through-omeroweb) |
 
 The format and application candidates below need a named workflow before selection.
 
