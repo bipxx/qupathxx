@@ -13,6 +13,16 @@ records the outstanding scope after the regular-stack and discovery deliveries.
 
 ## Verified in Colab - render the PUMA mask through OMERO.web
 
+An isolated Windows Docker stack served the same mask through loopback HTTPS.
+A verifier scoped to the test certificate received HTTP 200 for discovery,
+image metadata, ROI metadata and the mask. The PNG was byte-identical to the
+verified Colab render. The unmodified Windows CLI refused the test certificate
+with WinHTTP error 12175. Automatic review blocked the command that would
+temporarily add the certificate to the current user's trust store. The Docker
+stack, test volumes and temporary credentials were removed. A host with an
+already-trusted certificate is needed for the Windows live exchange.
+[HTTPS test receipt](../build/gui-aggregation/gap-closure/omero-raw-checks/windows-https-puma-01/https-receipt.json)
+
 Colab CLI 0.8.0 launched a CPU runtime named `qpx-omero-mask-test`.
 OMERO.server 5.6.18, OMERO.web 5.33.4, and PostgreSQL 16 listen on
 loopback. An anonymous request through a read-only test user returned the
