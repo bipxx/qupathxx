@@ -63,6 +63,16 @@ verified reuse terms and a working render.
 [Pancreatlas](https://www.pancreatlas.org/) ·
 [JAX public OMERO reference](https://govekk.github.io/omero-training-materials/)
 
+Further anonymous metadata screening found no raster masks in the public
+MIT (11 ROIs), LungMAP (13) or Queensland (4) collections. Dresden's
+public ROI catalogue returned 5,425 entries. Seven sampled pages and nine
+image queries in its published tomography project returned no raster masks.
+The separate Clermont segmentation project 2252 exposed rectangle ROIs
+and images with zero ROIs in the sampled datasets. Reuse native acceptance
+only after finding a small raster mask and a working public render.
+[Dresden data reference](https://www.bio-protocol.org/en/bpdetail?id=5866&type=0) ·
+[Clermont project reference](https://hal.science/hal-05247955/document)
+
 ## Verified locally - report exact times on selected raw crop channels
 
 Raw TIFF and OME-Zarr crop reports bind complete selected acquisition times
