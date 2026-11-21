@@ -178,6 +178,7 @@ including stability checks, so select a Z/T plane for larger collections.
 IDR lists raster mask ROIs for images `4496763` and `6001239`. Both tested
 public mask renders returned HTTP 403. Authored native PNG, plane, hole and
 raster round-trips pass, and public point ROI exchange is verified separately.
+Live public raster-mask exchange is deferred for the current milestone.
 A live reference needs reusable data terms and anonymous access to the ROI
 metadata and the exact-size PNG at `/webgateway/render_shape_mask/<shape-id>/`.
 Server operators control public route access through the OMERO.web URL filter.

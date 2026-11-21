@@ -679,9 +679,10 @@ slice; do not restart R4/R5 reconciliation or import/resource campaigns.
 
 ## Execution order for finishing the remaining work
 
-Use the current task to identify the selected workflow and its blocker list.
-The family order below schedules remaining application and integration gaps.
-Reuse verified checkpoints as evidence when selecting a concrete next outcome.
+Use the [current delivery plan](current-task.md#current-delivery-plan) for
+milestone status and the selected workflow. The family order below is a
+reference for application and integration candidates. Reuse verified
+checkpoints when selecting a concrete next outcome.
 
 The R0-R16 table above remains the only backlog. The slices below refine those
 same rows; they are not additional milestones. Execute left to right within a

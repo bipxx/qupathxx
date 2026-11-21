@@ -118,6 +118,63 @@ source file's ambiguous NC header is recorded in the
 [metadata register](../../licensing/restricted-materials.md); no upstream
 implementation code was copied or admitted. Public data rights are independent.
 
+## Public mask survey and fixture provenance
+
+Live public raster-mask exchange was deferred for the current milestone.
+[Colab and Windows verification](../../current-task.md#verified-in-colab---render-the-puma-mask-through-omeroweb)
+
+Public IDR metadata returned 430 ROIs for image 4496763, including Mask
+1300651. Its render returned HTTP 403 in both the native CLI and a direct
+public GET. The published Dresden 33248 and SSBD 6332 examples each returned
+zero ROIs, and the EPFL 568578 query timed out. A retained raw-only executable
+rejected the ROI command arguments. The retained ROI-enabled CLI reached
+the server. Public mask exchange remained unverified.
+[Native recheck](../../../build/gui-aggregation/gap-closure/omero-raw-checks/public-4496763-mask-native-recheck.log)
+
+The second public IDR reference, image 6001239 from the OME workshop, lists
+154 ROIs. The JSON response contains the dimensions and fill of Mask 1660288
+but no raster bytes, and the documented render URL returns HTTP 403. The
+Clermont Auvergne example lists 2,212 ROIs for image 327158. All shapes on the
+first sampled page are polygons. These checks required neither a build nor
+a data download.
+[OME workshop reference](https://downloads.openmicroscopy.org/presentations/2022/I2K/I2K_2022_FAIR_vision_IDR_NGFF_workshop.pdf) ·
+[Clermont dataset reference](https://www.bio-protocol.org/en/bpdetail?id=5878&pos=b&type=0)
+
+The official OMERO.iviewer also uses the same WebGateway mask render route.
+The public IDR demo returned both known mask IDs in its ROI metadata and
+HTTP 403 for the render. The IDR testing host timed out before returning
+ROI metadata.
+[OMERO.iviewer route](https://github.com/ome/omero-iviewer/blob/master/src/viewers/viewer/utils/Style.js)
+
+Pancreatlas returned 218 public ROI metadata entries across three pages, with
+49 raster masks. The smallest mask is 12,096 × 13,104 (158,505,984 pixels),
+above the native 16,777,216-pixel selection limit on its own. The public JAX
+ROI request timed out. These metadata checks used the existing route and
+required no build.
+[Pancreatlas](https://www.pancreatlas.org/) ·
+[JAX public OMERO reference](https://govekk.github.io/omero-training-materials/)
+
+Further anonymous metadata screening found no raster masks in the public
+MIT (11 ROIs), LungMAP (13) or Queensland (4) collections. Dresden's
+public ROI catalogue returned 5,425 entries. Seven sampled pages and nine
+image queries in its published tomography project returned no raster masks.
+The separate Clermont segmentation project 2252 exposed rectangle ROIs
+and images with zero ROIs in the sampled datasets.
+[Dresden data reference](https://www.bio-protocol.org/en/bpdetail?id=5866&type=0) ·
+[Clermont project reference](https://hal.science/hal-05247955/document)
+
+Hugging Face provides a local-test input. PUMA v5 train row 0
+(`training_set_metastatic_roi_001`) supplies a decoded 1,024 × 1,024
+8-bit grayscale tissue label PNG in `sem` (4,113 bytes, SHA-256
+`c991b6c302ab91e45f5a4ebdc2ef9a90f061d4944f87d48474b5b89e5e440c31`).
+The authors published the manually drawn tissue annotations under CC0.
+The first probe expected an asset URL. The row API returns base64 PNG bytes
+for this field, so one row sufficed. The Hub search found no identifiable
+public OMERO Space. The Colab and controlled HTTPS checks used tissue label 1
+as the binary mask.
+[Hugging Face dataset](https://huggingface.co/datasets/csmp-hub/puma) ·
+[Original CC0 release](https://zenodo.org/records/15050523)
+
 ## Source and artifact identities
 
 Exact final source, dependency/reader identities, reused objects, current products,

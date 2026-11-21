@@ -16,9 +16,8 @@ matrix/annotation workflows, one at a time. The first FP02
 [ICS fluorescence](benchmarks/ics-reader-plugin/README.md) profiles are delivered.
 The typed [matrix/point-annotation plugins](benchmarks/format-family-plugins/README.md)
 and [QOI](benchmarks/qoi-reader-plugin/README.md) have since passed their local
-native handoffs. The active full qualified-catalogue goal includes formats and
-application/integration gaps; continue one concrete packet at a time under the
-owner scope below.
+native handoffs. The [current delivery plan](current-task.md#current-delivery-plan)
+records the milestone status and selection rules for further work.
 
 Owner update2026-11-14: plan all supportable format families. The
 [full roadmap](#full-format-roadmap-2026-11-14) below owns future format intake,
@@ -168,14 +167,11 @@ now checks that exact message. No product assertion or source was changed.
 
 ## Full format roadmap (2026-11-14)
 
-Owner selection2026-11-16: the active goal is to close all remaining qualified
-catalogue work, including eligible formats and application/integration gaps.
-The [current card](current-task.md) owns one implementation packet at a time;
-finishing one packet does not complete or narrow that goal. The tables below
-remain the inventory. Investigate candidates and missing contracts under their
-actual admission rules; unknown terms are unresolved, not delivered/excluded by
-default. The owner's open/commercial-use, native-authority and scientific-fidelity
-requirements still apply. The dated178-entry census remains its original evidence.
+The owner included eligible formats and application/integration candidates in
+the 2026-11-16 planning catalogue. The [current delivery plan](current-task.md#current-delivery-plan)
+controls selection and scope. The tables below retain individual profiles and
+admission decisions. Unknown terms remain unreviewed. The dated 178-entry
+census retains its original scope.
 
 Deliver independently selectable native format plugins under explicit profiles,
 with useful scientific inputs and repeatable saved-source workflows. Coverage
@@ -430,7 +426,7 @@ those state machines or use Python to consolidate its results.
 | X01 | Native QPX projects and existing QuPath project/GeoJSON exchange | Reuse delivered project preview/save-new authorities. Any extra project format needs typed project-preview/publication, not an annotation/image parser. No claim of arbitrary `.qpdata` or Java-extension serialization support |
 | X02 | Image exports: PNG/JPEG/TIFF/OME-TIFF/OME-Zarr | The optional [grayscale PNG writer](../plugins/png_writer/README.md), [truecolor PNG writer](../plugins/png_writer/RGB.md), [raw OME-TIFF writer](../plugins/ome_tiff_writer/README.md) and [raw OME-Zarr archive writer](../plugins/ome_zarr_writer/README.md) have locally verified Windows packages for complete level-zero crops at one Z/T position. PNG preserves UInt8/UInt16 grayscale or explicitly named RGB samples with exact pitch in text and rounded integer pixels per metre in standard metadata. The Zarr 3 ZipStore profile also preserves Int64 and UInt64. Alpha, color profiles, lossy export, larger files, direct directory publication, additional axes and pyramids remain separate profiles. |
 | X03 | Matrix/annotation exports | [Saved matrix exports](format-family-plugins.md#saved-matrix-exports) include QMX, dense CSV projections, saved-frame position TSV and sparse Matrix Market ZIP. The optional [H5AD writer](../plugins/h5ad_writer/README.md), [Loom writer](../plugins/loom/writer/README.md) and [TIFF label writer](../plugins/tiff_label_writer/README.md) have verified local Windows packages. GeoJSON, measurements CSV and the optional [OME ROI](../plugins/ome_roi/writer/README.md), [ImageJ ROI ZIP](../plugins/imagej_roi/writer/README.md) and [canvas-bound SVG](../plugins/svg_annotations/writer/README.md) writers cover selected annotation workflows with local Windows packages. | Other ROI/XML and label profiles need their own mapping, loss and publication checks. |
-| X04 | OMERO, DICOMweb, IIIF, HTTP/object stores/S3 | [Native OMERO metadata/previews, explicitly linked NGFF raw blocks and ROI/result files](omero-integration.md) are locally verified in a separate optional service. Saved raw bundles now support offline verification and exact NPY extraction. Raw Blosc bytes reuse an optional existing-ABI provider; native Zarr/geometry authorities retain interpretation. Public raw/point exchange pass; IDR live masks, private/write-back OMERO and other remote providers remain separate selections. These services do not extend the path-only file ABI |
+| X04 | OMERO, DICOMweb, IIIF, HTTP/object stores/S3 | [Native OMERO metadata/previews, explicitly linked NGFF raw blocks and ROI/result files](omero-integration.md) are locally verified in a separate optional service. Saved raw bundles support offline verification and exact NPY extraction. Raw Blosc bytes reuse an optional existing-ABI provider. Native Zarr/geometry authorities retain interpretation. Public raw and point exchange passed. Live public raster-mask exchange is deferred. Private/write-back OMERO and other remote providers remain candidates. These services use a service boundary alongside the path-only file ABI. |
 | X05 | Camera RAW/DNG, AVI/MOV/video, PDF/EPS/full SVG, spreadsheets/R/Seurat serialized objects and remaining Bio-Formats entries | Unreviewed lower-priority intake. Identify native decoder/schema/terms and a representable research output before promotion. Demosaicing, frame timing, vector rasterization or model projection must be explicit; no executable object deserialization or language-runtime fallback is selected |
 
 The optional [JPEG review crop writer](../plugins/jpeg/README.md#jpeg-review-crop-writer)

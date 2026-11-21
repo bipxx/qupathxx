@@ -8,20 +8,22 @@ hardware, format or platform qualification.
 
 ## Current open gaps (2026-11-20)
 
-This list covers the qualified format and application catalogue. The linked
-roadmaps retain individual profiles and acceptance criteria. G01–G05 below
-and all 22 selected fluorescence and spatial-omics contracts are complete.
+The [current delivery plan](current-task.md#current-delivery-plan) records the
+milestone status and how to select the next workflow. G01–G05 below and all 22
+selected fluorescence and spatial-omics contracts are complete. The remaining
+format and application rows are candidates for a named workflow.
 [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
 
-### Confirmed gap
+### Deferred by owner
 
-| Status | Gap | Acceptance |
-| --- | --- | --- |
-| Blocked on a public endpoint | OMERO.web rendered the PUMA mask in Colab. Windows CLI export and exchange preserved the captured raster and geometry exactly. Public IDR mask rendering returned HTTP 403. | Run the Windows CLI over HTTPS against a public endpoint that serves the exact-size render. [Colab and Windows replay](current-task.md#verified-in-colab---render-the-puma-mask-through-omeroweb) |
+Live OMERO raster-mask exchange is outside the current milestone. OMERO.web
+rendered the PUMA mask in Colab, and Windows replay preserved the captured
+raster and geometry exactly. The public Windows HTTPS check is deferred.
+[Colab and Windows replay](current-task.md#verified-in-colab---render-the-puma-mask-through-omeroweb)
 
-The format and application candidates below need a named workflow before selection.
+### Recent format verification
 
-**Latest local verification.** SpatialData table 0.2 expression rows attach to
+SpatialData table 0.2 expression rows attach to
 saved polygons by exact `(region, instance)` identity. The join preserves both
 integer and UTF-8 string IDs, including distinct values such as `001` and `1`,
 and checks the stored ID type. The owned matrix preserves observation order
@@ -171,7 +173,7 @@ compatibility failure. No panel cases were replaced after observing outputs.
 | [x] | G04 | Matching supported engineering binary handoff | Candidate7 wheel/native/source and open dependency/notices inventory published;14 asset sizes/SHA256 digests match before/after publication and tag points to0ff8c5c3.69 immutable wheel members and actual DLL origins verified; installed/standalone density/import/reuse and558-cell preservation pass. Uninstall preserves all33 generated files. [Publication](benchmarks/all-five-gaps/publication.json), [installation](benchmarks/all-five-gaps/installation.json), [removal](benchmarks/all-five-gaps/removal.json). |
 | [x] | G05 | Retained QuPath0.7.0 saved-data compatibility failure | C++ vertex-touch decomposition preserves coordinates/nonzero-winding fill, reports2 normalizations and requires explicit loss admission. All558 cells/559 objects and22,880 bit-exact stored measurements, names/classes/parents/calibration and reopen agree with actual upstream data. Native crossing/spike/quota/cancel controls and5 importer regressions pass. Unnamed source objects stay unnamed. [Preservation](benchmarks/all-five-gaps/import-preservation.json), [contract](annotation-migration.md#saved-polygonroi-vertex-touches). |
 
-Current native tree:
+Candidate7 native tree:
 `b633f9924589299be1a4900f3f4afc37aa12d270251822f0bcaffe04c67869fc`
 (**571 exact raw compiler inputs**). The public source tag targets
 `0ff8c5c3257c9084a8f77cad0126f6104f6a5cb1`. Native embeds its historical

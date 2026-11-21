@@ -1,15 +1,42 @@
 # Current implementation task
 
-## Active goal - close all other qualified catalogue
+## Current delivery plan
 
-Owner selected eligible formats AND application/integration gaps on2026-11-16.
-The full objective persists across packets. The [format roadmap](format-plugin-coverage-plan.md#full-format-roadmap-2026-11-14)
-and [R2-R16 queue](api-delivery-plan.md#execution-order-for-finishing-the-remaining-work)
-own remaining scope. No100% QuPath, universal biological/speed/platform or
-Java/Groovy claim; NC/restricted/unknown required materials stay unadmitted.
+Implementation is paused. The owner deferred live OMERO raster-mask exchange,
+the last confirmed open item in the checklist. No additional workflow is
+selected for this milestone.
 
-The [open-gap checklist](remaining-gaps-checklist.md#current-open-gaps-2026-11-20)
-records the outstanding scope after the regular-stack and discovery deliveries.
+| Area | Verified progress |
+| --- | --- |
+| Windows research workflow | All five selected acceptance targets closed with candidate7. [Acceptance and limits](remaining-gaps-checklist.md#accepted-scope-and-evidence) |
+| Native application and scientific workflows | Native consolidation closed 28 of 28 items. The eight-gap fluorescence and spatial-omics plan closed all 22 selected contracts, including the candidate8 Windows native handoff. [Consolidation](consolidation-coverage.md) · [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items) |
+| Format and exchange profiles | Native plugins and product routes are verified for their documented profiles. Recent local checks cover OME-TIFF/BigTIFF and OME-Zarr stack geometry and timing, partial TIFF raw crop receipts, and saved spatial matrix and annotation exchange. [Coverage and receipts](remaining-gaps-checklist.md#current-open-gaps-2026-11-20) |
+| OMERO | Public raw and point ROI exchange passed. Colab and Windows replay verified the PUMA raster mask within their respective test routes. Live raster-mask exchange is deferred. [Integration evidence](omero-integration.md#original-coordinate-roi-and-result-exchange) |
+
+When the owner selects the next workflow, use these steps.
+
+1. Record one concrete input, user outcome, and acceptance check here. Check
+   the [format roadmap](format-plugin-coverage-plan.md#full-format-roadmap-2026-11-14)
+   or the [application queue](api-delivery-plan.md#execution-order-for-finishing-the-remaining-work)
+   for an existing route and receipt. Keep UI changes in the [UI milestone](ui-feature-coverage.md).
+2. Reuse shared C++ services and optional native format plugins. Verify terms
+   permit commercial reuse of the format, implementation, dependencies and
+   reference data.
+   Python stays optional and controls native workflows. [Reader policy](reader-license-policy.md)
+3. Verify the affected workflow through its actual entry point and preserve
+   exact data and identity where the contract requires them. Qualify a new
+   package only when selected and preserve existing release evidence at its
+   recorded source and platform. [Validation policy](api-delivery-plan.md#validation-and-build-policy)
+
+The roadmaps retain optional research candidates. Full QuPath parity and
+Java/Groovy extension compatibility are outside the delivery scope.
+
+## Deferred by owner - live OMERO raster-mask exchange
+
+The owner skipped live OMERO raster-mask exchange for the current milestone
+because the workflow is rare. Remove public Windows HTTPS mask verification
+from the acceptance criteria. Retain the existing implementation and the
+Colab, native replay and controlled HTTPS evidence for future reference.
 
 ## Verified in Colab - render the PUMA mask through OMERO.web
 
@@ -19,8 +46,8 @@ image metadata, ROI metadata and the mask. The PNG was byte-identical to the
 verified Colab render. The unmodified Windows CLI refused the test certificate
 with WinHTTP error 12175. Automatic review blocked the command that would
 temporarily add the certificate to the current user's trust store. The Docker
-stack, test volumes and temporary credentials were removed. A host with an
-already-trusted certificate is needed for the Windows live exchange.
+stack, test volumes and temporary credentials were removed. A future Windows
+live exchange would require a host with an already-trusted certificate.
 [HTTPS test receipt](../build/gui-aggregation/gap-closure/omero-raw-checks/windows-https-puma-01/https-receipt.json)
 
 Colab CLI 0.8.0 launched a CPU runtime named `qpx-omero-mask-test`.
@@ -32,9 +59,8 @@ the declared fill. All other pixels were transparent black.
 
 The initial CLI observation expired while install work continued. The
 server archive uses the venv CLI. Switching to the service user's own
-environment resolved the startup permission error. The runtime remains
-available through Colab CLI while the session lives. Public HTTPS and the
-Windows native transport remain open as acceptance checks.
+environment resolved the startup permission error. The temporary Colab
+session was stopped after the scope decision.
 [Verification receipt](../build/gui-aggregation/gap-closure/omero-raw-checks/colab-puma-mask.json)
 
 The Windows native CLI also replayed the actual OMERO.web image, ROI and PNG
@@ -44,8 +70,10 @@ bytes. Independently rasterizing the exported GeoJSON reproduced all
 987,774 foreground pixels. The replay mapped the discovery origin to a test
 HTTPS origin. A small driver linked against the cached libraries, with each
 command in its own process to respect the native reader registry lifecycle.
-Public Windows HTTPS remains open.
+The replay covered the exchange logic through the test transport.
 [Windows replay receipt](../build/gui-aggregation/gap-closure/omero-raw-checks/colab-native-replay-01/native-receipt.json)
+
+[Public endpoint survey and fixture provenance](benchmarks/omero/README.md#public-mask-survey-and-fixture-provenance)
 
 ## Verified locally - keep known raw crop timestamps with missing TIFF timing
 
@@ -62,64 +90,6 @@ Local region CLI SHA-256 `95f9b9d1680a333fb9601eb5e081adf2118f1821bb3dc89f5554e1
 
 [TIFF replay](../build/gui-aggregation/catalogue-closure/ome-tiff-explicit-time/partial-crop-times.json) ·
 [OME-Zarr replay](../build/gui-aggregation/catalogue-closure/ome-zarr-pyramid-writer/partial-crop-times.json)
-
-The remaining confirmed integration check is live OMERO mask replay. The
-public IDR metadata returned 430 ROIs for image 4496763, including Mask
-1300651. Its render returned HTTP 403 in both the native CLI and a direct
-public GET. The published Dresden 33248 and SSBD 6332 examples each returned
-zero ROIs, and the EPFL 568578 query timed out. A retained raw-only executable
-rejected the ROI command arguments. The retained ROI-enabled CLI reached
-the server. Live acceptance still needs a public image with served masks
-and reusable data terms.
-[Native recheck](../build/gui-aggregation/gap-closure/omero-raw-checks/public-4496763-mask-native-recheck.log)
-
-The second public IDR reference, image 6001239 from the OME workshop, lists
-154 ROIs. The JSON response contains the dimensions and fill of Mask 1660288
-but no raster bytes, and the documented render URL returns HTTP 403. The
-Clermont Auvergne example lists 2,212 ROIs for image 327158. All shapes on the
-first sampled page are polygons. These checks required neither a build nor
-a data download. Reuse the existing native CLI for the next reference that
-exposes both raster metadata and the render.
-[OME workshop reference](https://downloads.openmicroscopy.org/presentations/2022/I2K/I2K_2022_FAIR_vision_IDR_NGFF_workshop.pdf) ·
-[Clermont dataset reference](https://www.bio-protocol.org/en/bpdetail?id=5878&pos=b&type=0)
-
-The official OMERO.iviewer also uses the same WebGateway mask render route.
-The public IDR demo returned both known mask IDs in its ROI metadata and
-HTTP 403 for the render. The IDR testing host timed out before returning
-ROI metadata. The next acceptance run requires an eligible public endpoint
-that serves a mask PNG.
-[OMERO.iviewer route](https://github.com/ome/omero-iviewer/blob/master/src/viewers/viewer/utils/Style.js)
-
-Pancreatlas returned 218 public ROI metadata entries across three pages, with
-49 raster masks. The smallest mask is 12,096 × 13,104 (158,505,984 pixels),
-above the native 16,777,216-pixel selection limit on its own. The public JAX
-ROI request timed out. These metadata checks used the existing route and
-required no build. Next, use a public mask within the current budget with
-verified reuse terms and a working render.
-[Pancreatlas](https://www.pancreatlas.org/) ·
-[JAX public OMERO reference](https://govekk.github.io/omero-training-materials/)
-
-Further anonymous metadata screening found no raster masks in the public
-MIT (11 ROIs), LungMAP (13) or Queensland (4) collections. Dresden's
-public ROI catalogue returned 5,425 entries. Seven sampled pages and nine
-image queries in its published tomography project returned no raster masks.
-The separate Clermont segmentation project 2252 exposed rectangle ROIs
-and images with zero ROIs in the sampled datasets. Reuse native acceptance
-only after finding a small raster mask and a working public render.
-[Dresden data reference](https://www.bio-protocol.org/en/bpdetail?id=5866&type=0) ·
-[Clermont project reference](https://hal.science/hal-05247955/document)
-
-Hugging Face provides a local-test input. PUMA v5 train row 0
-(`training_set_metastatic_roi_001`) supplies a decoded 1,024 × 1,024
-8-bit grayscale tissue label PNG in `sem` (4,113 bytes, SHA-256
-`c991b6c302ab91e45f5a4ebdc2ef9a90f061d4944f87d48474b5b89e5e440c31`).
-The authors published the manually drawn tissue annotations under CC0.
-The first probe expected an asset URL. The row API returns base64 PNG bytes
-for this field, so one row sufficed. The Hub search found no identifiable
-public OMERO Space. This input would need an OMERO server to render a binary
-mask from a selected tissue label before the CLI can verify a live exchange.
-[Hugging Face dataset](https://huggingface.co/datasets/csmp-hub/puma) ·
-[Original CC0 release](https://zenodo.org/records/15050523)
 
 ## Verified locally - report exact times on selected raw crop channels
 
