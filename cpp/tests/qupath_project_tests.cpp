@@ -5,6 +5,7 @@
 #include "qupathxx/object_properties.hpp"
 #include "qupathxx/ome_zarr.hpp"
 #include "qupathxx/image_data_properties.hpp"
+#include "../qupath_axis_calibration.hpp"
 #include "../qupath_saved_data.hpp"
 #include "../sha256.hpp"
 #include <filesystem>
@@ -12,6 +13,8 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <limits>
+#include <string_view>
 #include <nlohmann/json.hpp>
 using namespace qpx;
 void check(bool value) {if(!value)throw std::runtime_error("QuPath project check failed");}
@@ -506,6 +509,251 @@ void nested_tiff_project_checks(const std::filesystem::path& root) {
     std::cout<<"Nested QuPath TIFF views: five full RGB digests, saved ROI, calibration, relink and inner refusals passed\n";
 }
 
+void extended_migration_checks(const std::filesystem::path& root) {
+    namespace fs=std::filesystem;
+    using Json=nlohmann::json;
+    using V=ImageDataValue;
+    const auto fixtures=fs::path(QPX_PROJECT_SOURCE_ROOT)/"tests/fixtures";
+    const auto fixture=fixtures/"qupath-extended-migration-0.7.0";
+    const auto source=(fixtures/"qupath-ome-tiff-series-0.7.0/scenes.ome.tif").u8string();
+    Json reference;
+    std::ifstream(fixture/"reference.json")>>reference;
+    const auto preview=preview_qupath_project((fixture/"project/project.qpproj").u8string(),{{"1",source},{"2",source}});
+    if(!preview->issues().empty())throw std::runtime_error(preview->issues().front().message);
+    check(preview->images().size()==2 && reference.size()==2);
+    const auto output=(root/"extended-migration.qpxproj").u8string();
+    const auto imported=preview->import_new(output);
+
+    const auto str=[](const char* value) {return V{std::string(value)};};
+    const V tree{V::Map{{"alpha",V{1.25}},{"tags",V{V::List{str("core"),str("edge")}}}}};
+    const V::List history{
+        V{V::Map{{"kind",str("saved_classifier")},{"name",str("Run tumor classifier")},
+                 {"classifier_path",str("classifiers/tumor.json")}}},
+        V{V::Map{{"kind",str("plugin")},{"name",str("Legacy plugin step")},
+                 {"plugin_class",str("qupath.lib.plugins.workflow.Workflow")},
+                 {"arguments",str(R"({"threshold":0.5})")},{"script_before",str("println 'before'")},
+                 {"script_after",str("println 'after'")}}},
+        V{V::Map{{"kind",str("script")},{"name",str("Sorted parameters")},{"parameters",tree},
+                 {"script",str("println 'inert'")}}}
+    };
+    const ImageDataProperties expected(V::Map{
+        {"tree",tree},{"sync_map",V{V::Map{{"k",str("v")}}}},{"sync_list",V{V::List{str("x"),str("y")}}},
+        {"sync_linked",V{V::List{str("p"),str("q")}}},{"qpx.qupath.workflow-history/1",V{history}}
+    });
+
+    const auto verify=[&](const Project& project) {
+        for(std::size_t i=0;i<reference.size();++i) {
+            const auto& ref=reference.at(i);
+            const auto& image=preview->images().at(i);
+            check(image.available && image.reader=="tiff" && image.source_id==ref.at("entry") &&
+                  image.name==ref.at("name") && image.objects==2);
+            const auto doc=project.document(image.native_id);
+            const auto server=doc->server();
+            const auto view=server->tiff_view();
+            check(view && view->series==ref.at("series").get<std::uint32_t>() && view->z==0 && view->t==0);
+            if(i==0) {
+                check(view->crop && *view->crop==TiffCanvasCrop{7,4,14,12,31,23} &&
+                      view->quarter_turns_clockwise==0 && !view->reflect_x);
+                const auto properties=doc->image_data_properties();
+                check(properties && properties->equals(expected));
+            } else check(!view->crop && view->quarter_turns_clockwise==1 && view->reflect_x);
+
+            const auto width=ref.at("width").get<std::int64_t>(),height=ref.at("height").get<std::int64_t>();
+            const auto pitch=ref.at("pitch").get<std::array<double,2>>();
+            const auto raw=server->raw_metadata();
+            check(raw && raw->width==width && raw->height==height && raw->channels==1 &&
+                  raw->sample_type==SampleType::UInt16 && doc->metadata().width==width && doc->metadata().height==height);
+            check(raw->pixel_width_um==pitch[0] && raw->pixel_height_um==pitch[1] &&
+                  doc->pixel_width_um()==pitch[0] && doc->pixel_height_um()==pitch[1]);
+            RawRegionRequest request;
+            request.region={0,0,0,width,height};
+            const auto pixels=server->read_raw(request);
+            const auto& samples=std::get<std::vector<std::uint16_t>>(pixels.storage());
+            check(samples.size()==std::size_t(width*height) && pixels.valid().size()==samples.size() &&
+                  std::all_of(pixels.valid().begin(),pixels.valid().end(),[](auto v){return v==1;}));
+            Sha256 digest;
+            for(auto sample:samples) {
+                const std::uint8_t bytes[]{static_cast<std::uint8_t>(sample),static_cast<std::uint8_t>(sample>>8)};
+                digest.update(bytes,sizeof(bytes));
+            }
+            check(digest.finish()==ref.at("u16le_sha256"));
+
+            check(doc->object_count()==2 && image.source_object_ids.size()==2 && image.imported_object_ids.size()==2);
+            std::map<std::string,std::uint64_t> ids;
+            for(std::size_t j=0;j<image.source_object_ids.size();++j)
+                check(ids.emplace(image.source_object_ids[j],image.imported_object_ids[j]).second);
+            std::vector<Annotation> objects;
+            for(const auto& obj:ref.at("objects")) {
+                const auto annotation=doc->annotation(ids.at(obj.at("id").get<std::string>()));
+                const auto bounds=annotation.bounds();
+                check(annotation.name==obj.at("name") && annotation.geometry.area()==obj.at("area").get<double>() &&
+                      Json::array({bounds.x,bounds.y,bounds.width,bounds.height})==obj.at("bounds"));
+                objects.push_back(annotation);
+            }
+            const auto& first=objects.at(0);
+            const auto& second=objects.at(1);
+            check(first.kind==ObjectKind::Annotation && first.parent_id==0);
+            if(i==0) {
+                const auto parts=first.geometry.polygon_parts();
+                check(first.geometry.kind()==RoiKind::MultiPolygon && parts.size()==2 &&
+                      parts[0].holes.size()==1 && parts[1].holes.empty());
+                check(first.geometry.contains({2,2}) && !first.geometry.contains({4,4}) &&
+                      first.geometry.contains({12,2}));
+                check(first.properties && first.properties->measurements().at("Area score")==12.5);
+                check(second.kind==ObjectKind::Annotation && second.parent_id==0 &&
+                      second.geometry.kind()==RoiKind::Polygon && second.geometry.polygon_parts().at(0).holes.empty() &&
+                      second.geometry.contains({4,4}));
+            } else {
+                check(first.geometry.kind()==RoiKind::Rectangle && second.kind==ObjectKind::Detection &&
+                      second.parent_id==first.id && second.geometry.kind()==RoiKind::Ellipse);
+                check(second.properties && second.properties->measurements().at("Float metric")==3.25);
+            }
+        }
+    };
+    verify(*imported);
+    verify(*Project::open(output));
+    std::cout<<"Extended QuPath migration: exact TIFF samples, AreaROI, inert history and properties after reopen\n";
+}
+
+template<class F>
+void rejects_with(F operation,std::string_view message) {
+    try {operation();}
+    catch(const std::invalid_argument& error) {
+        if(std::string_view(error.what()).find(message)!=std::string_view::npos)return;
+        throw;
+    }
+    throw std::runtime_error("missing QuPath refusal: "+std::string(message));
+}
+
+void si_calibration_checks(const std::filesystem::path& root) {
+    namespace fs=std::filesystem;
+    using Json=nlohmann::json;
+    struct Length {const char* unit;double half_micrometer;};
+    constexpr Length lengths[]={{"nm",500},{u8"\u00b5m",0.5},{u8"\u03bcm",0.5},{"um",0.5},
+                                {"mm",0.0005},{"cm",0.00005},{"m",0.0000005}};
+    const auto directory=root/"si-calibration";
+    fs::create_directory(directory);
+    const auto path=directory/"project.qpproj";
+    const auto entry=[](std::size_t id,const char* unit,double x,double y) {
+        const Json calibration={{"pixelWidth",{{"unit",unit},{"value",x}}},
+                                {"pixelHeight",{{"unit",unit},{"value",y}}}};
+        return Json{{"entryID",id},{"imageName",unit},{"serverBuilder",{
+            {"builderType","uri"},{"providerClassName","qupath.lib.images.servers.imageio.ImageIoImageServerBuilder"},
+            {"uri","file:../source.ppm"},{"metadata",{{"width",2},{"height",2},{"pixelCalibration",calibration}}}
+        }}};
+    };
+    const auto preview=[&](const Json& images) {
+        {std::ofstream file(path);file<<Json{{"version","0.7.0"},{"images",images}};check(bool(file));}
+        return preview_qupath_project(path.u8string());
+    };
+    const auto decode_z=[](const char* unit,double value) {
+        return detail::decode_qupath_axis_calibration(Json{{"zSpacing",{{"unit",unit},{"value",value}}}},Json::object());
+    };
+    Json images=Json::array();
+    for(const auto& length:lengths) {
+        images.push_back(entry(images.size()+1,length.unit,length.half_micrometer,2*length.half_micrometer));
+        check(decode_z(length.unit,length.half_micrometer).z_spacing_um()==0.5);
+    }
+    images.push_back(entry(images.size()+1,"px",1,1));
+    check(!decode_z("z-slice",1).z_spacing_um());
+    const auto valid=preview(images);
+    check(valid->issues().empty() && valid->images().size()==images.size());
+    const auto output=(directory/"calibrated.qpxproj").u8string();
+    const auto imported=valid->import_new(output);
+    const auto reopened=Project::open(output);
+    for(const auto& project:{imported,reopened})for(std::size_t i=0;i<images.size();++i) {
+        const auto doc=project->document(valid->images().at(i).native_id);
+        if(i+1==images.size())check(!doc->pixel_width_um() && !doc->pixel_height_um());
+        else check(doc->pixel_width_um()==0.5 && doc->pixel_height_um()==1.0);
+    }
+
+    const auto unsupported=preview(Json::array({entry(1,"in",1,1)}));
+    check(unsupported->images().at(0).available && unsupported->issues().size()==2);
+    for(const auto& issue:unsupported->issues())check(issue.code=="calibration_unit");
+    rejects_with([&]{unsupported->import_new((directory/"unsupported.qpxproj").u8string());},"reported losses");
+    rejects_with([&]{decode_z("in",1);},"unsupported saved Z spacing unit");
+    for(const double value:{0.0,-1.0}) {
+        rejects_with([&]{preview(Json::array({entry(1,"um",value,1)}));},"invalid exchange calibration");
+        rejects_with([&]{decode_z("um",value);},"invalid saved Z spacing");
+    }
+    constexpr auto largest=std::numeric_limits<double>::max();
+    constexpr auto smallest=std::numeric_limits<double>::denorm_min();
+    rejects_with([&]{preview(Json::array({entry(1,"m",largest,1)}));},"saved pixel calibration unit conversion is not representable");
+    rejects_with([&]{preview(Json::array({entry(1,"nm",smallest,1)}));},"saved pixel calibration unit conversion is not representable");
+    rejects_with([&]{decode_z("m",largest);},"saved Z spacing unit conversion is not representable");
+    rejects_with([&]{decode_z("nm",smallest);},"saved Z spacing unit conversion is not representable");
+    rejects_with([&]{decode_z("um",std::numeric_limits<double>::infinity());},"invalid saved Z spacing");
+}
+
+void extended_builder_review_checks(const std::filesystem::path& root) {
+    namespace fs=std::filesystem;
+    using Json=nlohmann::json;
+    const auto fixtures=fs::path(QPX_PROJECT_SOURCE_ROOT)/"tests/fixtures";
+    const auto source=(fixtures/"qupath-ome-tiff-series-0.7.0/scenes.ome.tif").u8string();
+    Json project;
+    std::ifstream(fixtures/"qupath-extended-migration-0.7.0/project/project.qpproj")>>project;
+    project["images"].erase(1);
+    const auto original=project.at("images").at(0).at("serverBuilder");
+    const auto directory=root/"extended-builder-review";
+    fs::create_directory(directory);
+    const auto path=(directory/"project.qpproj").u8string();
+    const auto preview=[&](const Json& builder) {
+        project["images"][0]["serverBuilder"]=builder;
+        {std::ofstream file(fs::u8path(path));file<<project;check(bool(file));}
+        return preview_qupath_project(path,{{"1",source}});
+    };
+    const auto refuses=[&](const Json& builder,std::string_view code,std::string_view message) {
+        const auto review=preview(builder);
+        check(review->images().size()==1 && !review->images().front().available && review->issues().size()==1);
+        const auto& issue=review->issues().front();
+        if(issue.code!=code || issue.message.find(message)==std::string::npos)throw std::runtime_error(issue.message);
+    };
+    const auto pyramid=[](const Json& builder) {return Json{{"builderType","pyramidize"},{"builder",builder}};};
+    auto interleaved=original.at("builder");
+    const auto inner_crop=interleaved.at("builder");
+    auto inner_pyramid=pyramid(pyramid(inner_crop));
+    inner_pyramid["metadata"]=inner_crop.at("metadata");
+    interleaved["builder"]=inner_pyramid;
+    const auto valid=preview(pyramid(interleaved));
+    check(valid->issues().empty() && valid->images().at(0).available);
+
+    interleaved["builder"]["metadata"]["width"]=23;
+    interleaved["builder"]["metadata"]["levels"][0]["width"]=23;
+    refuses(interleaved,"unavailable_image","dimensions differ from an inner project builder");
+
+    auto invalid=original;
+    invalid["builder"]["region"]["x"]=10; // Within the TIFF, outside the immediate crop.
+    refuses(invalid,"unsupported_builder","crop bounds");
+    invalid=original;
+    invalid["builder"]["builder"]=Json{{"builderType","rotated"},{"rotation","ROTATE_NONE"},{"builder",inner_crop}};
+    refuses(invalid,"unsupported_builder","crop cannot be combined with rotation or reflection");
+    invalid=original;
+    invalid["metadata"]["levels"][0]["downsample"]=2;
+    refuses(invalid,"unsupported_builder","level-zero canvas");
+    invalid=original;
+    invalid["metadata"]["levels"]=Json::array();
+    refuses(invalid,"unsupported_builder","level-zero canvas");
+    invalid=original;
+    invalid["metadata"]["levels"][0]["width"]=15;
+    refuses(invalid,"unsupported_builder","level-zero canvas");
+    invalid["metadata"]["width"]=15;
+    refuses(invalid,"unavailable_image","dimensions differ from the project");
+    invalid=original;
+    invalid["unrecognized"]=true;
+    refuses(invalid,"unsupported_builder","unsupported pyramidize builder field: unrecognized");
+    invalid=original;
+    invalid["builder"]["builderType"]="color_deconvolved";
+    refuses(invalid,"unsupported_builder","unsupported image server builder: color_deconvolved");
+
+    invalid=pyramid(original.at("builder").at("builder").at("builder"));
+    invalid["builder"]["providerClassName"]="qupath.lib.images.servers.openslide.OpenslideServerBuilder";
+    invalid["builder"]["args"]=Json::array();
+    refuses(invalid,"unsupported_builder","pyramidize wrapper is not supported over OpenSlide bounds views");
+    invalid=original;
+    for(int i=0;i<32;++i)invalid=pyramid(invalid);
+    refuses(invalid,"unsupported_builder","nesting exceeds 32 wrappers");
+}
+
 int main() {
     try {
         if(!has_project() || !has_interchange()) {rejects([]{preview_qupath_project("missing.qpproj");});std::cout<<"QuPath project capability disabled and refused\n";return 0;}
@@ -566,6 +814,9 @@ int main() {
             transformed_project_checks(root);
             transformed_project_checks(root,true);
             nested_tiff_project_checks(root);
+            extended_migration_checks(root);
+            si_calibration_checks(root);
+            extended_builder_review_checks(root);
             namespace fs=std::filesystem;
             const auto original=fixture.parent_path().parent_path().parent_path();
             const auto exchange=root/"malformed-exchange";

@@ -1,0 +1,405 @@
+{
+  "version": "0.7.0",
+  "createTimestamp": 1795834683838,
+  "modifyTimestamp": 1795834683838,
+  "uri": "file:/C:/Users/HEQ/.gemini/antigravity-cli/worktrees/facc3a53-328e-44e3-85e5-1a1da6ce316f/swarm-migration-dev-dbce4607/tests/fixtures/qupath-extended-migration-0.7.0/project/project.qpproj",
+  "lastID": 2,
+  "images": [
+    {
+      "serverBuilder": {
+        "builderType": "pyramidize",
+        "builder": {
+          "builderType": "cropped",
+          "builder": {
+            "builderType": "cropped",
+            "builder": {
+              "builderType": "uri",
+              "providerClassName": "qupath.lib.images.servers.bioformats.BioFormatsServerBuilder",
+              "uri": "file:///C:/Users/HEQ/.gemini/antigravity-cli/worktrees/facc3a53-328e-44e3-85e5-1a1da6ce316f/swarm-migration-dev-dbce4607/tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+              "args": [
+                "--series",
+                "0"
+              ],
+              "metadata": {
+                "name": "scenes.ome.tif - Scene 0",
+                "width": 31,
+                "height": 23,
+                "sizeZ": 1,
+                "sizeT": 1,
+                "channelType": "DEFAULT",
+                "isRGB": false,
+                "pixelType": "UINT16",
+                "levels": [
+                  {
+                    "downsample": 1.0,
+                    "width": 31,
+                    "height": 23
+                  }
+                ],
+                "channels": [
+                  {
+                    "name": "Channel 1",
+                    "color": -1
+                  }
+                ],
+                "pixelCalibration": {
+                  "pixelWidth": {
+                    "value": 0.375,
+                    "unit": "µm"
+                  },
+                  "pixelHeight": {
+                    "value": 0.625,
+                    "unit": "µm"
+                  },
+                  "zSpacing": {
+                    "value": 1.0,
+                    "unit": "z-slice"
+                  },
+                  "timeUnit": "SECONDS",
+                  "timepoints": []
+                },
+                "preferredTileWidth": 31,
+                "preferredTileHeight": 23
+              }
+            },
+            "region": {
+              "x": 4,
+              "y": 2,
+              "width": 22,
+              "height": 18,
+              "z": 0,
+              "t": 0
+            },
+            "metadata": {
+              "name": "scenes.ome.tif - Scene 0 (4, 2, 22, 18)",
+              "width": 22,
+              "height": 18,
+              "sizeZ": 1,
+              "sizeT": 1,
+              "channelType": "DEFAULT",
+              "isRGB": false,
+              "pixelType": "UINT16",
+              "levels": [
+                {
+                  "downsample": 1.0,
+                  "width": 22,
+                  "height": 18
+                }
+              ],
+              "channels": [
+                {
+                  "name": "Channel 1",
+                  "color": -1
+                }
+              ],
+              "pixelCalibration": {
+                "pixelWidth": {
+                  "value": 0.375,
+                  "unit": "µm"
+                },
+                "pixelHeight": {
+                  "value": 0.625,
+                  "unit": "µm"
+                },
+                "zSpacing": {
+                  "value": 1.0,
+                  "unit": "z-slice"
+                },
+                "timeUnit": "SECONDS",
+                "timepoints": []
+              },
+              "preferredTileWidth": 31,
+              "preferredTileHeight": 23
+            }
+          },
+          "region": {
+            "x": 3,
+            "y": 2,
+            "width": 14,
+            "height": 12,
+            "z": 0,
+            "t": 0
+          },
+          "metadata": {
+            "name": "scenes.ome.tif - Scene 0 (4, 2, 22, 18) (3, 2, 14, 12)",
+            "width": 14,
+            "height": 12,
+            "sizeZ": 1,
+            "sizeT": 1,
+            "channelType": "DEFAULT",
+            "isRGB": false,
+            "pixelType": "UINT16",
+            "levels": [
+              {
+                "downsample": 1.0,
+                "width": 14,
+                "height": 12
+              }
+            ],
+            "channels": [
+              {
+                "name": "Channel 1",
+                "color": -1
+              }
+            ],
+            "pixelCalibration": {
+              "pixelWidth": {
+                "value": 0.375,
+                "unit": "µm"
+              },
+              "pixelHeight": {
+                "value": 0.625,
+                "unit": "µm"
+              },
+              "zSpacing": {
+                "value": 1.0,
+                "unit": "z-slice"
+              },
+              "timeUnit": "SECONDS",
+              "timepoints": []
+            },
+            "preferredTileWidth": 31,
+            "preferredTileHeight": 23
+          }
+        },
+        "metadata": {
+          "name": "scenes.ome.tif - Scene 0 (4, 2, 22, 18) (3, 2, 14, 12)",
+          "width": 14,
+          "height": 12,
+          "sizeZ": 1,
+          "sizeT": 1,
+          "channelType": "DEFAULT",
+          "isRGB": false,
+          "pixelType": "UINT16",
+          "levels": [
+            {
+              "downsample": 1.0,
+              "width": 14,
+              "height": 12
+            }
+          ],
+          "channels": [
+            {
+              "name": "Channel 1",
+              "color": -1
+            }
+          ],
+          "pixelCalibration": {
+            "pixelWidth": {
+              "value": 0.375,
+              "unit": "µm"
+            },
+            "pixelHeight": {
+              "value": 0.625,
+              "unit": "µm"
+            },
+            "zSpacing": {
+              "value": 1.0,
+              "unit": "z-slice"
+            },
+            "timeUnit": "SECONDS",
+            "timepoints": []
+          },
+          "preferredTileWidth": 256,
+          "preferredTileHeight": 256
+        }
+      },
+      "entryID": 1,
+      "randomizedName": "aff826ba-9698-4249-b257-b0020dbced7a",
+      "imageName": "PyramidNestedCrop",
+      "metadata": {},
+      "tags": []
+    },
+    {
+      "serverBuilder": {
+        "builderType": "pyramidize",
+        "builder": {
+          "builderType": "flipped",
+          "builder": {
+            "builderType": "rotated",
+            "builder": {
+              "builderType": "uri",
+              "providerClassName": "qupath.lib.images.servers.bioformats.BioFormatsServerBuilder",
+              "uri": "file:///C:/Users/HEQ/.gemini/antigravity-cli/worktrees/facc3a53-328e-44e3-85e5-1a1da6ce316f/swarm-migration-dev-dbce4607/tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+              "args": [
+                "--series",
+                "1"
+              ],
+              "metadata": {
+                "name": "scenes.ome.tif - Scene 1",
+                "width": 31,
+                "height": 23,
+                "sizeZ": 1,
+                "sizeT": 1,
+                "channelType": "DEFAULT",
+                "isRGB": false,
+                "pixelType": "UINT16",
+                "levels": [
+                  {
+                    "downsample": 1.0,
+                    "width": 31,
+                    "height": 23
+                  }
+                ],
+                "channels": [
+                  {
+                    "name": "Channel 1",
+                    "color": -1
+                  }
+                ],
+                "pixelCalibration": {
+                  "pixelWidth": {
+                    "value": 0.5,
+                    "unit": "µm"
+                  },
+                  "pixelHeight": {
+                    "value": 0.75,
+                    "unit": "µm"
+                  },
+                  "zSpacing": {
+                    "value": 1.0,
+                    "unit": "z-slice"
+                  },
+                  "timeUnit": "SECONDS",
+                  "timepoints": []
+                },
+                "preferredTileWidth": 31,
+                "preferredTileHeight": 23
+              }
+            },
+            "rotation": "ROTATE_90",
+            "metadata": {
+              "name": "scenes.ome.tif - Scene 1",
+              "width": 23,
+              "height": 31,
+              "sizeZ": 1,
+              "sizeT": 1,
+              "channelType": "DEFAULT",
+              "isRGB": false,
+              "pixelType": "UINT16",
+              "levels": [
+                {
+                  "downsample": 1.0,
+                  "width": 23,
+                  "height": 31
+                }
+              ],
+              "channels": [
+                {
+                  "name": "Channel 1",
+                  "color": -1
+                }
+              ],
+              "pixelCalibration": {
+                "pixelWidth": {
+                  "value": 0.75,
+                  "unit": "µm"
+                },
+                "pixelHeight": {
+                  "value": 0.5,
+                  "unit": "µm"
+                },
+                "zSpacing": {
+                  "value": 1.0,
+                  "unit": "z-slice"
+                },
+                "timeUnit": "SECONDS",
+                "timepoints": []
+              },
+              "preferredTileWidth": 23,
+              "preferredTileHeight": 31
+            }
+          },
+          "flip": "HORIZONTAL",
+          "metadata": {
+            "name": "scenes.ome.tif - Scene 1",
+            "width": 23,
+            "height": 31,
+            "sizeZ": 1,
+            "sizeT": 1,
+            "channelType": "DEFAULT",
+            "isRGB": false,
+            "pixelType": "UINT16",
+            "levels": [
+              {
+                "downsample": 1.0,
+                "width": 23,
+                "height": 31
+              }
+            ],
+            "channels": [
+              {
+                "name": "Channel 1",
+                "color": -1
+              }
+            ],
+            "pixelCalibration": {
+              "pixelWidth": {
+                "value": 0.75,
+                "unit": "µm"
+              },
+              "pixelHeight": {
+                "value": 0.5,
+                "unit": "µm"
+              },
+              "zSpacing": {
+                "value": 1.0,
+                "unit": "z-slice"
+              },
+              "timeUnit": "SECONDS",
+              "timepoints": []
+            },
+            "preferredTileWidth": 23,
+            "preferredTileHeight": 31
+          }
+        },
+        "metadata": {
+          "name": "scenes.ome.tif - Scene 1",
+          "width": 23,
+          "height": 31,
+          "sizeZ": 1,
+          "sizeT": 1,
+          "channelType": "DEFAULT",
+          "isRGB": false,
+          "pixelType": "UINT16",
+          "levels": [
+            {
+              "downsample": 1.0,
+              "width": 23,
+              "height": 31
+            }
+          ],
+          "channels": [
+            {
+              "name": "Channel 1",
+              "color": -1
+            }
+          ],
+          "pixelCalibration": {
+            "pixelWidth": {
+              "value": 0.75,
+              "unit": "µm"
+            },
+            "pixelHeight": {
+              "value": 0.5,
+              "unit": "µm"
+            },
+            "zSpacing": {
+              "value": 1.0,
+              "unit": "z-slice"
+            },
+            "timeUnit": "SECONDS",
+            "timepoints": []
+          },
+          "preferredTileWidth": 256,
+          "preferredTileHeight": 256
+        }
+      },
+      "entryID": 2,
+      "randomizedName": "f184bcbd-7106-4836-a3e3-ae56225d9ff9",
+      "imageName": "PyramidRotatedFlipped",
+      "metadata": {},
+      "tags": []
+    }
+  ]
+}

@@ -95,6 +95,79 @@
       }
     ]
   },
+  "qupath_extended_migration": {
+    "path": "tests/fixtures/qupath-extended-migration-0.7.0",
+    "source": "tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+    "source_sha256": "51f5cee76b854b73f78972d37c25d32601bf765ef4e2afdde454b84b7ff636ab",
+    "files": {
+      "project/data/1/data.qpdata": "0f1112e9d892d00fceead245c8bac45fee7ab7663be308488ce570cf10da1b69",
+      "project/data/2/data.qpdata": "b264ebee55005b182ab2c54955a2cbd907837cedb4310fac9276c2e250028dbd",
+      "project/project.qpproj": "cd618d70d807f8ae3df5548b90b170a69bec8b13ef3e4c6d8b6b16a3ca5f53ed",
+      "reference.json": "0e47e3f7ebe5dd13787454fd494ebdcaf17d8c73a7719ce5da01c304d6413077"
+    },
+    "members": [
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+        "bytes": 6082,
+        "sha256": "0f1112e9d892d00fceead245c8bac45fee7ab7663be308488ce570cf10da1b69",
+        "material": {
+          "id": "qupath-extended-migration-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/2/data.qpdata",
+        "source": "tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+        "bytes": 4684,
+        "sha256": "b264ebee55005b182ab2c54955a2cbd907837cedb4310fac9276c2e250028dbd",
+        "material": {
+          "id": "qupath-extended-migration-070:project/data/2/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+        "bytes": 11714,
+        "sha256": "cd618d70d807f8ae3df5548b90b170a69bec8b13ef3e4c6d8b6b16a3ca5f53ed",
+        "material": {
+          "id": "qupath-extended-migration-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "reference.json",
+        "source": "tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+        "bytes": 1472,
+        "sha256": "0e47e3f7ebe5dd13787454fd494ebdcaf17d8c73a7719ce5da01c304d6413077",
+        "material": {
+          "id": "qupath-extended-migration-070:reference.json",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      }
+    ]
+  },
   "qupath_nested_tiff_project": {
     "path": "tests/fixtures/qupath-nested-tiff-project-0.7.0",
     "producer": "tools/upstream/qupath_nested_tiff_project_reference.groovy",

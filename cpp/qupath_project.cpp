@@ -16,13 +16,19 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <mutex>
 #include <set>
 #if defined(QUPATHXX_HAS_PROJECT) && defined(QUPATHXX_HAS_INTERCHANGE)
+#include <string_view>
 #include "strict_json.hpp"
 #include "qupath_axis_calibration.hpp"
 #include "qupath_class_wire.hpp"
 #include "class_registry.hpp"
+namespace qpx::detail {
+// Defined with the saved Z calibration so both paths use the same unit factors.
+std::optional<double> saved_qupath_length_scale(std::string_view unit);
+}
 #endif
 namespace qpx {
 namespace fs=std::filesystem;
@@ -162,7 +168,7 @@ CanvasTransform read_canvas_transform(const Json& builder,bool rotated) {
     if(value=="BOTH")return {2,false};
     throw std::invalid_argument("unsupported image flip");
 }
-TiffCanvasCrop read_canvas_crop(const Json& builder,const Json& source) {
+TiffCanvasCrop read_canvas_crop(const Json& builder,const Json& inner_metadata) {
     for(const auto& field:builder.items())
         if(field.key()!="builderType" && field.key()!="builder" && field.key()!="region" && field.key()!="metadata")
             throw std::invalid_argument("unsupported cropped builder field: "+field.key());
@@ -174,19 +180,34 @@ TiffCanvasCrop read_canvas_crop(const Json& builder,const Json& source) {
     };
     if(!region.is_object() || region.size()!=6 || coordinate(region.at("z")) || coordinate(region.at("t")))
         throw std::invalid_argument("QuPath crop requires an XY rectangle on the default plane");
-    const auto& inner=source.at("metadata");
-    const auto& levels=builder.at("metadata").at("levels");
+    const auto& metadata=builder.at("metadata");
+    const auto& levels=metadata.at("levels");
     const TiffCanvasCrop crop{
         coordinate(region.at("x")),coordinate(region.at("y")),
         coordinate(region.at("width")),coordinate(region.at("height")),
-        coordinate(inner.at("width")),coordinate(inner.at("height"))};
+        coordinate(inner_metadata.at("width")),coordinate(inner_metadata.at("height"))};
     if(!levels.is_array() || levels.size()!=1 || levels[0].at("downsample")!=1 ||
        levels[0].at("width")!=crop.width || levels[0].at("height")!=crop.height)
         throw std::invalid_argument("QuPath crop requires one level-zero canvas");
+    if(metadata.at("width")!=crop.width || metadata.at("height")!=crop.height)
+        throw std::invalid_argument("QuPath crop metadata dimensions differ from its region");
     TiffView view;
     view.crop=crop;
     view.validate();
     return crop;
+}
+
+void validate_pyramidize(const Json& builder) {
+    for(const auto& field:builder.items())
+        if(field.key()!="builderType" && field.key()!="builder" && field.key()!="metadata")
+            throw std::invalid_argument("unsupported pyramidize builder field: "+field.key());
+    if(!builder.contains("metadata"))return;
+    const auto& metadata=builder.at("metadata");
+    if(!metadata.contains("levels"))return;
+    const auto& levels=metadata.at("levels");
+    if(!levels.is_array() || levels.empty() || levels[0].at("downsample")!=1 ||
+       levels[0].at("width")!=metadata.at("width") || levels[0].at("height")!=metadata.at("height"))
+        throw std::invalid_argument("QuPath pyramidize requires a matching level-zero canvas");
 }
 
 enum class SavedImageProvider { OpenSlide, LegacyOpenSlide, ImageJ, BioFormats, ImageIo, Unsupported };
@@ -202,12 +223,18 @@ SavedImageProvider saved_image_provider(const std::string& name) {
 }
 
 struct SavedImageBuilder {
+    struct Stage {
+        const Json* node;
+        std::optional<TiffCanvasCrop> crop;
+        bool swaps_axes=false;
+    };
     const Json* source=nullptr;
     SavedImageProvider provider=SavedImageProvider::Unsupported;
     TiffView tiff_view;
     std::optional<bool> openslide_bounds;
-    std::vector<std::pair<const Json*,bool>> underlying_metadata;
+    std::vector<Stage> stages;
     unsigned transform_count=0;
+    bool has_pyramidize=false;
 
     bool uses_openslide() const {
         return provider==SavedImageProvider::OpenSlide || provider==SavedImageProvider::LegacyOpenSlide;
@@ -215,43 +242,89 @@ struct SavedImageBuilder {
     bool requires_tiff_transform() const {
         return tiff_view.quarter_turns_clockwise || tiff_view.reflect_x || transform_count>1;
     }
+    const Json* canvas_metadata() const {
+        for(const auto& stage:stages) {
+            if(stage.node->contains("metadata"))return &stage.node->at("metadata");
+            if(stage.node->at("builderType")!="pyramidize")break;
+        }
+        return nullptr;
+    }
+    void verify_dimensions(std::int64_t width,std::int64_t height) const {
+        for(const auto& stage:stages) {
+            if(stage.node->contains("metadata")) {
+                const auto& saved=stage.node->at("metadata");
+                if(saved.at("width")!=width || saved.at("height")!=height) {
+                    if(&stage==&stages.front())throw std::invalid_argument("image dimensions differ from the project");
+                    if(transform_count)throw std::invalid_argument("image dimensions differ from an inner transformed project builder");
+                    throw std::invalid_argument("image dimensions differ from an inner project builder");
+                }
+            }
+            // A crop's level-zero dimensions are validated against the selected
+            // region. Continue inward on that crop's input canvas.
+            if(stage.crop) {
+                width=stage.crop->source_width;
+                height=stage.crop->source_height;
+            } else if(stage.swaps_axes)std::swap(width,height);
+        }
+    }
 };
 
 SavedImageBuilder parse_saved_image_builder(const Json& builder) {
     SavedImageBuilder result;
     result.source=&builder;
-    if(builder.at("builderType")=="cropped") {
-        result.source=&builder.at("builder");
-        if(result.source->at("builderType")!="uri")
-            throw std::invalid_argument("QuPath crop requires an unwrapped TIFF source");
-        result.tiff_view.crop=read_canvas_crop(builder,*result.source);
-    }
     CanvasTransform canvas;
+    bool has_crop=false;
     for(;;) {
         const auto& node=*result.source;
-        if(result.transform_count && node.contains("metadata"))
-            result.underlying_metadata.emplace_back(&node.at("metadata"),canvas.turns%2!=0);
         const auto& type=node.at("builderType");
-        if(type!="rotated" && type!="flipped")break;
-        const auto inner=read_canvas_transform(node,type=="rotated");
-        // TIFF rotates before reflecting, so an inner reflection reverses the accumulated outer turn.
-        canvas.turns=(inner.turns+(inner.reflect_x?4-canvas.turns:canvas.turns))%4;
-        canvas.reflect_x=canvas.reflect_x!=inner.reflect_x;
+        if(type=="uri")break;
+        if(result.stages.size()>=32)throw std::invalid_argument("QuPath image builder nesting exceeds 32 wrappers");
+        SavedImageBuilder::Stage stage{&node,{}};
+        if(type=="cropped")has_crop=true;
+        else if(type=="pyramidize") {
+            validate_pyramidize(node);
+            result.has_pyramidize=true;
+        } else if(type=="rotated" || type=="flipped") {
+            const auto inner=read_canvas_transform(node,type=="rotated");
+            // TIFF rotates before reflecting, so an inner reflection reverses the accumulated outer turn.
+            canvas.turns=(inner.turns+(inner.reflect_x?4-canvas.turns:canvas.turns))%4;
+            canvas.reflect_x=canvas.reflect_x!=inner.reflect_x;
+            stage.swaps_axes=inner.turns%2!=0;
+            ++result.transform_count;
+        } else throw std::invalid_argument("unsupported image server builder: "+text(type));
+        result.stages.push_back(stage);
         result.source=&node.at("builder");
-        ++result.transform_count;
     }
     result.tiff_view.quarter_turns_clockwise=canvas.turns;
     result.tiff_view.reflect_x=canvas.reflect_x;
+    result.stages.push_back({result.source,{}});
 
     const auto& source=*result.source;
-    const auto& source_type=source.at("builderType");
-    if(source_type=="cropped")
-        throw std::invalid_argument("saved QuPath crop requires an unsupported cropped coordinate frame");
-    if(source_type!="uri")
-        throw std::invalid_argument("unsupported image server builder");
     result.provider=saved_image_provider(text(source.at("providerClassName")));
-    if(result.tiff_view.crop && result.provider!=SavedImageProvider::BioFormats)
-        throw std::invalid_argument("QuPath crop requires a Bio-Formats TIFF entry");
+    if(has_crop) {
+        if(result.transform_count)throw std::invalid_argument("QuPath crop cannot be combined with rotation or reflection");
+        if(result.provider!=SavedImageProvider::BioFormats)
+            throw std::invalid_argument("QuPath crop requires a Bio-Formats TIFF entry");
+        const Json* inner_metadata=nullptr;
+        for(auto stage=result.stages.rbegin();stage!=result.stages.rend();++stage) {
+            const auto& node=*stage->node;
+            if(node.at("builderType")=="cropped") {
+                if(!inner_metadata)throw std::invalid_argument("QuPath crop requires inner canvas metadata");
+                stage->crop=read_canvas_crop(node,*inner_metadata);
+                auto crop=*stage->crop;
+                if(result.tiff_view.crop) {
+                    const auto& inner=*result.tiff_view.crop;
+                    const auto x=std::int64_t(inner.x)+crop.x,y=std::int64_t(inner.y)+crop.y;
+                    if(x>std::numeric_limits<std::int32_t>::max() || y>std::numeric_limits<std::int32_t>::max())
+                        throw std::invalid_argument("QuPath composed crop coordinates exceed int32 bounds");
+                    crop={static_cast<std::int32_t>(x),static_cast<std::int32_t>(y),crop.width,crop.height,
+                          inner.source_width,inner.source_height};
+                }
+                result.tiff_view.crop=crop;
+            }
+            if(node.contains("metadata"))inner_metadata=&node.at("metadata");
+        }
+    }
     for(const auto& field:source.items())
         if(field.key()!="builderType" && field.key()!="providerClassName" && field.key()!="uri" && field.key()!="args" && field.key()!="metadata")
             throw std::invalid_argument("unsupported server builder field: "+field.key());
@@ -264,8 +337,10 @@ SavedImageBuilder parse_saved_image_builder(const Json& builder) {
         throw std::invalid_argument("unsupported image server arguments");
     if(result.provider==SavedImageProvider::OpenSlide && (args.empty() || no_crop))
         result.openslide_bounds=args.empty();
+    if(result.openslide_bounds.has_value() && result.has_pyramidize)
+        throw std::invalid_argument("Saved QuPath pyramidize wrapper is not supported over OpenSlide bounds views");
     if(result.provider==SavedImageProvider::ImageJ && (result.transform_count || !args.empty()))
-        throw std::invalid_argument("Saved ImageJ builder requires one unwrapped URI without arguments");
+        throw std::invalid_argument("Saved ImageJ builder requires a URI without canvas transforms or arguments");
     if(!args.empty() && !no_crop) {
         const auto value=text(args[1]);
         std::size_t consumed=0;
@@ -274,6 +349,7 @@ SavedImageBuilder parse_saved_image_builder(const Json& builder) {
             throw std::invalid_argument("invalid series");
         result.tiff_view.series=std::uint32_t(n);
     }
+    result.tiff_view.validate();
     return result;
 }
 
@@ -421,6 +497,7 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
         if(!source_present) {state->issue("missing_image",info.name+": source image is missing");state->images.push_back(info);continue;}
         const auto& recipe=*saved_builder;
         const auto& tiff_view=recipe.tiff_view;
+        const auto* canvas_metadata=recipe.canvas_metadata();
         std::shared_ptr<Document> doc;
         try {
             const auto override=options.reader_overrides.find(info.source_id);
@@ -459,7 +536,7 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
                         R"({"orientation":"stored"})",cancelled);
                 }
                 else plugin_server=detail::open_reader(info.source_path,selection,{},cancelled);
-                if(imagej_png)require_opaque_imagej_png(builder,*plugin_server,cancelled);
+                if(imagej_png)require_opaque_imagej_png(*recipe.source,*plugin_server,cancelled);
                 info.native_id=state->project->add_document(std::make_shared<Document>(plugin_server),info.name,
                                                            plugin_server->source_locator(),info.reader);
             } else if(recipe.openslide_bounds.has_value() && info.reader=="openslide") {
@@ -487,18 +564,14 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
                 }
             }
             doc=state->project->document(info.native_id);const auto& metadata=doc->metadata();
-            for(const auto& [stage,swapped]:recipe.underlying_metadata)
-                if(stage->at("width")!=(swapped?metadata.height:metadata.width) ||
-                   stage->at("height")!=(swapped?metadata.width:metadata.height))
-                    throw std::invalid_argument("image dimensions differ from an inner transformed project builder");
-            if(builder.contains("metadata")) {
-                const auto& expected=builder["metadata"];const auto raw=doc->server()->raw_metadata(cancelled);
+            recipe.verify_dimensions(metadata.width,metadata.height);
+            if(canvas_metadata) {
+                const auto& expected=*canvas_metadata;const auto raw=doc->server()->raw_metadata(cancelled);
                 if(expected.contains("sizeZ") && expected["sizeZ"]!=(raw?raw->z_planes:1)) throw std::invalid_argument("source Z count differs from project");
                 if(expected.contains("sizeT") && expected["sizeT"]!=(raw?raw->timepoints:1)) throw std::invalid_argument("source time count differs from project");
                 if(expected.contains("channels") && expected["channels"].size()!=(raw?raw->channels:3)) throw std::invalid_argument("source channel count differs from project");
                 if(expected.contains("pixelType")) {auto declared=text(expected["pixelType"]);detail::ascii_lower_in_place(declared);if(declared!=(raw?sample_name(raw->sample_type):"uint8")) throw std::invalid_argument("source pixel type differs from project");}
             }
-            if(builder.contains("metadata") && (builder["metadata"].at("width")!=metadata.width || builder["metadata"].at("height")!=metadata.height)) throw std::invalid_argument("image dimensions differ from the project");
             const auto source=doc->server()->reader_source();
             if(source) {if(source->primary)state->observe(source->primary->path,source->primary.get());for(const auto& file:source->companions) state->observe(file.path,&file);}
             else state->observe(info.source_path);
@@ -518,7 +591,7 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
         doc->replace_class_registry(classes,"Import project classes");
         auto apply_calibration=[&](const Json& saved) {
             const Json empty=Json::object();
-            const auto& metadata=builder.contains("metadata")?builder.at("metadata"):empty;
+            const auto& metadata=canvas_metadata?*canvas_metadata:empty;
             const auto& entry_calibration=metadata.contains("pixelCalibration")?metadata.at("pixelCalibration"):empty;
             const auto& saved_calibration=saved.contains("pixelCalibration")?saved.at("pixelCalibration"):empty;
             if(!saved_calibration.is_object()) throw std::invalid_argument("invalid saved axis calibration");
@@ -530,12 +603,20 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
                 auto axis=[&](const char* key)->std::optional<double> {
                     if(!calibration.contains(key)) return {};
                     const auto& quantity=calibration.at(key);
-                    if(quantity.at("unit")==u8"\u00b5m") {
-                        const auto& value=quantity.at("value");
-                        return value=="NaN"?std::nullopt:physical(value);
+                    const auto& unit=quantity.at("unit");
+                    if(unit=="px")return {};
+                    const auto scale=unit.is_string()
+                        ?detail::saved_qupath_length_scale(unit.get_ref<const std::string&>()):std::nullopt;
+                    if(!scale) {
+                        state->issue("calibration_unit",info.name+": unsupported calibration unit");
+                        return {};
                     }
-                    if(quantity.at("unit")!="px")state->issue("calibration_unit",info.name+": unsupported calibration unit");
-                    return {};
+                    const auto& value=quantity.at("value");
+                    if(!value.is_number())throw std::invalid_argument("invalid exchange calibration");
+                    const auto micrometers=physical(value).value() * *scale;
+                    if(!std::isfinite(micrometers) || micrometers<=0)
+                        throw std::invalid_argument("saved pixel calibration unit conversion is not representable");
+                    return micrometers;
                 };
                 const auto x=axis("pixelWidth"),y=axis("pixelHeight");
                 if(x && y)doc->set_calibration(*x,*y);

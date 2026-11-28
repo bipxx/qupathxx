@@ -10,6 +10,8 @@ import qupathxx as q
 
 ROOT=Path(__file__).resolve().parents[1]
 FIXTURE=ROOT/'tests/fixtures/qupath-saved-data-0.7.0'
+EXTENDED_FIXTURE = ROOT / 'tests/fixtures/qupath-extended-migration-0.7.0'
+SERIES_SOURCE = ROOT / 'tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif'
 pytestmark=pytest.mark.skipif(not q.has_project or not q.has_interchange or not q.has_tiff,reason='project/interchange/TIFF')
 
 
@@ -87,6 +89,102 @@ def test_direct_preview_rechecks_saved_data_and_absent_exchange(tmp_path):
     (path.parent/'qupathxx-exchange').mkdir();(path.parent/'qupathxx-exchange/index.json').write_text('{}')
     with pytest.raises(RuntimeError,match='appeared'):preview.import_new(str(tmp_path/'changed.qpxproj'))
     assert not preview.consumed and not (tmp_path/'changed.qpxproj').exists()
+
+
+def test_extended_saved_project_migration_and_reopen(tmp_path):
+    manifest = EXTENDED_FIXTURE / 'project/project.qpproj'
+    reference = json.loads((EXTENDED_FIXTURE / 'reference.json').read_bytes())
+    preview = q.preview_qupath_project(
+        str(manifest), source_overrides={'1': str(SERIES_SOURCE), '2': str(SERIES_SOURCE)}
+    )
+    assert preview.issues == []
+    assert [image.source_id for image in preview.images] == ['1', '2']
+
+    tree = {'alpha': 1.25, 'tags': ['core', 'edge']}
+    properties = {
+        'tree': tree,
+        'sync_map': {'k': 'v'},
+        'sync_list': ['x', 'y'],
+        'sync_linked': ['p', 'q'],
+        'qpx.qupath.workflow-history/1': [
+            {'kind': 'saved_classifier', 'name': 'Run tumor classifier', 'classifier_path': 'classifiers/tumor.json'},
+            {
+                'kind': 'plugin',
+                'name': 'Legacy plugin step',
+                'plugin_class': 'qupath.lib.plugins.workflow.Workflow',
+                'arguments': '{"threshold":0.5}',
+                'script_before': "println 'before'",
+                'script_after': "println 'after'",
+            },
+            {'kind': 'script', 'name': 'Sorted parameters', 'parameters': tree, 'script': "println 'inert'"},
+        ],
+    }
+    destination = str(tmp_path / 'extended.qpxproj')
+    imported = preview.import_new(destination)
+    reopened = q.Project.open(destination)
+    for project in (imported, reopened):
+        for image, row in zip(preview.images, reference, strict=True):
+            assert image.available and image.reader == 'tiff' and image.name == row['name']
+            doc = project.document(image.native_id)
+            assert doc.server.tiff_view.series == row['series']
+            assert (doc.metadata.width, doc.metadata.height) == (row['width'], row['height'])
+            assert [doc.pixel_width_um, doc.pixel_height_um] == row['pitch']
+            request = q.RawRegionRequest()
+            request.region = q.RegionRequest(0, 0, 0, row['width'], row['height'])
+            raw = doc.server.read_raw(request)
+            assert raw.sample_type == q.SampleType.UINT16 and raw.valid_numpy().all()
+            assert hashlib.sha256(raw.numpy().astype('<u2', copy=False).tobytes()).hexdigest() == row['u16le_sha256']
+
+            ids = dict(zip(image.source_object_ids, image.imported_object_ids, strict=True))
+            assert doc.object_count == 2 and set(ids) == {obj['id'] for obj in row['objects']}
+            objects = []
+            for expected in row['objects']:
+                obj = doc.annotation(ids[expected['id']])
+                assert obj.name == expected['name'] and obj.geometry.area == expected['area']
+                bounds = obj.geometry.bounds
+                assert [bounds.x, bounds.y, bounds.width, bounds.height] == expected['bounds']
+                objects.append(obj)
+            first, second = objects
+            assert first.kind == q.ObjectKind.ANNOTATION and first.parent_id == 0
+            if row['entry'] == '1':
+                assert first.geometry.kind == q.RoiKind.MULTIPOLYGON
+                assert [len(part.holes) for part in first.geometry.polygon_parts] == [1, 0]
+                assert first.properties.measurements == {'Area score': 12.5}
+                assert second.kind == q.ObjectKind.ANNOTATION and second.parent_id == 0
+                assert second.geometry.kind == q.RoiKind.POLYGON
+                assert second.geometry.polygon_parts[0].holes == []
+                assert doc.image_data_properties.values == properties
+            else:
+                assert first.geometry.kind == q.RoiKind.RECTANGLE
+                assert second.kind == q.ObjectKind.DETECTION and second.parent_id == first.id
+                assert second.geometry.kind == q.RoiKind.ELLIPSE
+                assert second.properties.measurements == {'Float metric': 3.25}
+
+
+@pytest.mark.parametrize('unit, half_micrometer', [
+    ('nm', 500), ('\u00b5m', 0.5), ('\u03bcm', 0.5), ('um', 0.5),
+    ('mm', 0.0005), ('cm', 0.00005), ('m', 0.0000005),
+])
+def test_saved_project_si_calibration(tmp_path, unit, half_micrometer):
+    manifest = json.loads((EXTENDED_FIXTURE / 'project/project.qpproj').read_bytes())
+    image = manifest['images'][0]
+    builder = image['serverBuilder']['builder']['builder']['builder']
+    image['serverBuilder'] = builder
+    manifest['images'] = [image]
+    builder['metadata']['pixelCalibration'] = {
+        'pixelWidth': {'unit': unit, 'value': half_micrometer},
+        'pixelHeight': {'unit': unit, 'value': 2 * half_micrometer},
+        'zSpacing': {'unit': unit, 'value': half_micrometer},
+    }
+    path = tmp_path / 'calibration.qpproj'
+    path.write_text(json.dumps(manifest), encoding='utf-8')
+    preview = q.preview_qupath_project(str(path), source_overrides={'1': str(SERIES_SOURCE)})
+    assert preview.issues == [] and preview.images[0].available
+    output = str(tmp_path / 'calibrated.qpxproj')
+    imported = preview.import_new(output)
+    for project in (imported, q.Project.open(output)):
+        doc = project.document(preview.images[0].native_id)
+        assert (doc.pixel_width_um, doc.pixel_height_um, doc.z_spacing_um) == (0.5, 1.0, 0.5)
 
 
 @pytest.mark.skipif(not q.has_gui or os.environ.get('QUPATHXX_TEST_GUI')!='1',reason='opt-in saved-data desktop')

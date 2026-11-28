@@ -161,11 +161,12 @@ persist as native TIFF views. The verified two-scene project uses identical
 dimensions and different sample data and XY calibration in each scene.
 [Series verification](current-task.md#verified-locally---migrate-qupath-ome-tiff-series)
 
-QuPath's explicit `cropped` wrapper can migrate a single level-zero XY crop
-over a top-left-oriented local Bio-Formats OME-TIFF. The native link persists
-the source dimensions and crop rectangle, and retains annotation coordinates
-in the cropped view. Review refuses out-of-bounds rectangles, nondefault
-crop planes, and unsupported wrapper combinations.
+QuPath's `cropped` wrappers select level-zero XY regions in a top-left-oriented
+local Bio-Formats OME-TIFF. Each rectangle must fit its immediate input canvas.
+Nested crops compose into one native crop with the original source dimensions
+and the final crop origin and size. Saved annotations stay in the final crop's
+coordinates. Review refuses out-of-bounds rectangles, nondefault crop planes,
+and crop chains containing a rotation or flip.
 Display export receipts record the saved crop and its full source dimensions
 alongside the crop-local region request.
 Raw region receipts also record the crop and its canonical view descriptor
@@ -249,32 +250,55 @@ nucleus. Saved QuPath `PathTileObject` instances migrate as detections with thei
 subtype in `qpx.qupath.source-object-type/1` object metadata. The rectangle and
 irregular polygon fixtures retain their source UUID mappings, class, measurements
 and parent links through reopen. [Tile migration verification](current-task.md#verified-locally---migrate-saved-qupath-tile-detections)
-Supported ROI proxies are rectangle, ellipse, polygon, straight line, polyline, points
-and GeometryROI WKB for 2D Point/MultiPoint, LineString, Polygon and MultiPolygon,
-including polygon holes. MultiLineString/geometry collections are not represented. Analytic rectangle/ellipse parameters remain analytic rather
-than inheriting polygonized export precision. Supported object planes retain
-c/z/t and must be compatible with the source; unavailable planes and unsupported
-ROI/stream representations fail explicitly. See [object-plane evidence](benchmarks/object-planes-r5/README.md).
+Supported ROI proxies are rectangle, ellipse, polygon, area, straight line,
+polyline, points and GeometryROI WKB for 2D Point/MultiPoint, LineString, Polygon
+and MultiPolygon, including polygon holes. MultiLineString/geometry collections
+are not represented. Analytic rectangle/ellipse parameters retain their saved
+precision. Supported object planes retain c/z/t and must be compatible with
+the source. Unavailable planes and unsupported ROI or stream representations
+fail explicitly. [Object-plane evidence](benchmarks/object-planes-r5/README.md)
 A malformed/truncated stream or missing terminal EOF never publishes
 an image-only project, even with loss admission.
+
+The `AreaROI$SerializationProxy` supplies paired float contours. The importer
+validates each simple ring and reconstructs shells, holes and islands by
+QuPath's nonzero winding rule. Interior contours that leave the region filled
+are absorbed. The reconstructed geometry uses the saved coordinates. Crossing
+contours without containment and invalid final topology are refused. The
+decoder bounds the contour count, vertex count and pairwise work.
 
 Saved `LineROI` annotations use the native two-point polyline representation
 with the original double-precision endpoints in their saved order. Their
 plane, parent and stored length follow the ordinary object migration contract.
 [Line migration verification](current-task.md#verified-locally---migrate-saved-qupath-line-annotations)
 
-The saved XY pair overrides project-entry and acquisition spacing. Explicit
-unknown calibration remains unknown. Source dimensions, axis/channel counts
-and sample type must match.
+The saved XY pair overrides project-entry and acquisition spacing. Physical
+XY and Z quantities accept `nm`, `µm` (micro sign), `μm` (Greek mu), `um`, `mm`,
+`cm` and `m`, and convert finite positive values to micrometers. Results must
+also be finite and positive. The `px` and `z-slice` units retain unknown physical
+spacing. An unsupported XY unit reports a review issue and an unsupported Z
+unit refuses the saved calibration. Source dimensions, axis/channel counts and
+sample type must match.
 Supported object metadata, measurements, lock/color and reported class probability
 are retained through [object properties](object-properties.md). Root historical
 facts use [image properties](image-properties.md); recognized image types and stain
-profiles use [saved defaults](image-analysis-settings.md). Supported custom values
-use [typed ImageData properties](image-data-properties.md). Portable saved
-workflow steps also use that format as inert history. Unsupported custom
-properties or histories report losses before apply.
-Derived classifications retain their full display name/color
-with a class-hierarchy flattening notice. Saved workflows are never executed.
+profiles use [saved defaults](image-analysis-settings.md). The
+[typed ImageData properties](image-data-properties.md) representation used for
+properties and workflow parameters supports natural-order `TreeMap` and supported
+maps wrapped in `SynchronizedMap` or `UnmodifiableMap`. Supported lists include
+`LinkedList`, `EmptyList`, and `SingletonList`, with `SynchronizedList`,
+`SynchronizedRandomAccessList`, `UnmodifiableList`, and
+`UnmodifiableRandomAccessList` wrappers. Unsupported custom property values
+and workflow histories report losses before apply.
+
+Saved history includes scriptable steps, the name and classifier path from
+`RunSavedClassifierWorkflowStep`, and the name, optional class name, arguments
+and script fragments from `DefaultPluginWorkflowStep`. The importer retains
+these values as inert history and reads class references as descriptor names.
+[Java serialization grammar](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/protocol.html#rules-of-the-grammar)
+
+Derived classifications retain their full display name and color with a
+class-hierarchy flattening notice.
 Recognized native [saved TMA grids](qupath-saved-tma.md) retain core identities,
 slots, missing/case state and children through the existing TMA model. Invalid or
 unsupported grids and top-level records fail rather than becoming an empty
@@ -441,9 +465,16 @@ order down to the TIFF URI builder. It checks the saved dimensions at each
 stage with metadata, then opens one native TIFF view with the combined turn
 and reflection. A chain that cancels to the original canvas uses
 `qpx.tiff-view/1`. Annotation coordinates belong to the final saved canvas
-and are imported as stored. Other wrapper types require their own reader and
-coordinate contracts.
+and are imported as stored.
 [QuPath 0.7.0 reference](../tests/fixtures/qupath-nested-tiff-project-0.7.0/reference.json)
+
+QuPath 0.7.0 `pyramidize` wrappers can appear anywhere in a supported chain.
+Migration checks declared stage dimensions and the level-zero dimensions and
+downsample when levels are supplied. It uses the native reader's pyramid for
+the resolved view. OpenSlide views with saved bounds handling refuse
+`pyramidize` and keep their native pyramid verification. Wrapper chains are
+limited to 32 stages, and review identifies unsupported builder types by name.
+[Extended QuPath 0.7.0 reference](../tests/fixtures/qupath-extended-migration-0.7.0/reference.json)
 
 ## Saved PolygonROI vertex touches
 

@@ -1,0 +1,78 @@
+[
+  {
+    "entry": "1",
+    "name": "PyramidNestedCrop",
+    "series": 0,
+    "origin": [
+      7,
+      4
+    ],
+    "width": 14,
+    "height": 12,
+    "pitch": [
+      0.375,
+      0.625
+    ],
+    "u16le_sha256": "3ce26f2df12b044520e20851503aee15bffd0a427f19f753cc307c59e5ef9693",
+    "objects": [
+      {
+        "id": "2f42f9e7-4ea0-41a2-954f-9943c2ad0399",
+        "name": "AreaHoleAndIsland",
+        "area": 78.0,
+        "bounds": [
+          1.0,
+          1.0,
+          12.5,
+          9.0
+        ]
+      },
+      {
+        "id": "f7bf49c9-3810-4d04-9544-1fb665b81094",
+        "name": "AreaNonZeroFill",
+        "area": 90.0,
+        "bounds": [
+          1.0,
+          1.0,
+          10.0,
+          9.0
+        ]
+      }
+    ]
+  },
+  {
+    "entry": "2",
+    "name": "PyramidRotatedFlipped",
+    "series": 1,
+    "width": 23,
+    "height": 31,
+    "pitch": [
+      0.75,
+      0.5
+    ],
+    "u16le_sha256": "9c79b5e7363d5dfb8f14ef3f6635c3b7977a5a64ecba5f3cd2e6ccbdd257042c",
+    "objects": [
+      {
+        "id": "ab70760a-1510-40ae-8f07-eea4cb6275ba",
+        "name": "TransformedPyramidRect",
+        "area": 48.0,
+        "bounds": [
+          2.0,
+          3.0,
+          8.0,
+          6.0
+        ]
+      },
+      {
+        "id": "7a1c5cdb-ddf9-40e0-81f4-fb1e397daf8a",
+        "name": "FloatDetection",
+        "area": 9.42477796076938,
+        "bounds": [
+          3.0,
+          4.0,
+          4.0,
+          3.0
+        ]
+      }
+    ]
+  }
+]

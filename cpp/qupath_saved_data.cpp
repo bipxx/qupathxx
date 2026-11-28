@@ -19,6 +19,9 @@
 #include <string_view>
 #include <sstream>
 #include <locale>
+#ifdef QUPATHXX_HAS_GEOS
+#include <geos_c.h>
+#endif
 
 // Data-only reader for the pinned QuPath ObjectOutputStream representation.
 // Oracle serialization protocol chapter 6 defines the framing/handles. No Java
@@ -29,7 +32,7 @@ using Json=nlohmann::json;
 using Id=std::size_t;
 [[noreturn]] void invalid(const std::string& message) {throw std::invalid_argument("QuPath saved data: "+message);}
 struct Node {
-    enum Kind {Null,Text,Primitive,Descriptor,Object,Array,Block,Enum} kind=Null;
+    enum Kind {Null,Text,Primitive,Descriptor,Object,Array,Block,Enum,Class} kind=Null;
     std::string text,bytes;
     char type=0;std::uint64_t bits=0;
     Id descriptor=0,parent=0;unsigned flags=0;
@@ -119,8 +122,10 @@ public:
             Node n;n.kind=Node::Descriptor;n.text=short_utf();n.bits=integer(8);
             if(n.text.rfind("qupath.",0)==0 && n.bits!=1 && n.bits!=0)invalid("unsupported QuPath class version");
             const auto id=add(std::move(n),true);nodes[id].flags=unsigned(integer(1));const auto flags=nodes[id].flags;
-            if(flags!=2 && flags!=3 && flags!=12 && flags!=18)invalid("unsupported class serialization flags");
+            if(flags!=0 && flags!=2 && flags!=3 && flags!=12 && flags!=18)invalid("unsupported class serialization flags");
             auto count=integer(2);if(count>256)invalid("too many class fields");
+            // A Class value may describe a non-serializable class with no serialized data.
+            if(flags==0 && (count || nodes[id].bits))invalid("invalid non-serializable class descriptor");
             std::set<std::string> seen;
             while(count--) {
                 const auto type=char(integer(1));const auto name=short_utf();
@@ -131,11 +136,22 @@ public:
             }
             if(!annotation().empty())invalid("annotated class descriptors unsupported");
             const auto parent=class_descriptor();
+            if(parent && (flags==0 || nodes[parent].flags==0))invalid("invalid non-serializable superclass descriptor");
             unsigned ancestors=0;for(auto p=parent;p;p=nodes[p].parent)if(p==id || ++ancestors>128)invalid("cyclic or excessive superclass descriptors");
             nodes[id].parent=parent;return id;
         }
+        if(token==0x76) {
+            const auto desc=class_descriptor();
+            if(!desc)invalid("missing class descriptor for class value");
+            Node n;
+            n.kind=Node::Class;
+            n.descriptor=desc;
+            n.text=nodes[desc].text;
+            return add(std::move(n),true);
+        }
         if(token==0x73 || token==0x75 || token==0x7e) {
             const auto desc=class_descriptor();if(!desc)invalid("missing object class");
+            if(nodes[desc].flags==0)invalid("non-serializable object class");
             Node n;n.kind=token==0x75?Node::Array:(token==0x7e?Node::Enum:Node::Object);n.descriptor=desc;
             const auto id=add(std::move(n),true);const auto name=nodes[desc].text;
             if(token==0x7e) {if(nodes[desc].flags!=18)invalid("invalid enum class");const auto text=value();if(!text || nodes[text].kind!=Node::Text)invalid("invalid enum name");nodes[id].text=nodes[text].text;return id;}
@@ -180,6 +196,7 @@ double floating(std::uint64_t bits,bool single=false) {
 }
 
 class Decoder {
+    struct UnsupportedProperty : std::runtime_error {using std::runtime_error::runtime_error;};
     const Stream& stream;QuPathSavedData result;std::set<Id> objects;std::size_t count=0;
     const std::atomic<bool>* cancelled;
     std::map<Id,std::string> class_ids;
@@ -187,6 +204,7 @@ class Decoder {
     std::shared_ptr<const TmaGridInfo> tma_grid;
     std::map<Id,std::pair<std::size_t,std::size_t>> tma_slots;
     const Node& at(Id id) const {return stream.at(id);}
+    void poll() const {if(cancelled && cancelled->load())throw std::runtime_error("QuPath import cancelled");}
     Id field(Id id,const std::string& key) const {const auto& fields=at(id).fields;const auto it=fields.find(key);if(it==fields.end())invalid("missing field "+key+" in "+stream.name(id));return it->second;}
     const std::vector<Id>& extra(Id id) const {
         const auto& n=at(id);auto found=n.extras.find(stream.name(id));if(found==n.extras.end())invalid("missing external data for "+stream.name(id));return found->second;
@@ -209,18 +227,54 @@ class Decoder {
         for(std::size_t i=0;i<at(keys).values.size();++i)if(!out.emplace(text(at(keys).values[i]),text(at(values).values[i])).second)invalid("duplicate metadata key");
         return out;
     }
-    std::vector<Id> list(Id id,std::size_t limit=4096) const {
+    static bool list_wrapper(std::string_view name) {
+        return name=="java.util.Collections$UnmodifiableList" || name=="java.util.Collections$UnmodifiableRandomAccessList" ||
+               name=="java.util.Collections$SynchronizedList" || name=="java.util.Collections$SynchronizedRandomAccessList";
+    }
+    static bool map_wrapper(std::string_view name) {
+        return name=="java.util.Collections$UnmodifiableMap" || name=="java.util.Collections$SynchronizedMap";
+    }
+    Id unwrap_collection(Id id,bool (*is_wrapper)(std::string_view),const char* member) const {
+        std::set<Id> seen;
+        while(at(id).kind==Node::Object && is_wrapper(stream.name(id))) {
+            if(!seen.insert(id).second)throw UnsupportedProperty("cyclic collection wrapper");
+            if(seen.size()>128)throw UnsupportedProperty("collection wrapper nesting exceeds 128 levels");
+            id=field(id,member);
+        }
+        return id;
+    }
+    std::vector<Id> list(Id id,std::size_t limit=4096,bool property_list=false) const {
+        id=unwrap_collection(id,list_wrapper,"list");
         const auto name=stream.name(id);
-        if(name=="java.util.ArrayList") {
-            Data d(stream,extra(id));const auto n=d.integer(4);if(n>limit || int_field(id,"size")!=std::int32_t(n))invalid("invalid saved list size");
-            std::vector<Id> out;while(out.size()<n)out.push_back(d.object());d.finish();return out;
+        if(at(id).kind==Node::Object) {
+            if(name=="java.util.Collections$EmptyList")return {};
+            if(name=="java.util.Collections$SingletonList") {
+                if(limit==0)invalid("saved list exceeds item limit");
+                return {field(id,"element")};
+            }
+            const bool array_list=name=="java.util.ArrayList";
+            if(array_list || name=="java.util.LinkedList" || name=="java.util.CollSer") {
+                if(name=="java.util.CollSer") {
+                    const auto tag=int_field(id,"tag");
+                    if(tag!=1 && !(property_list && tag==4))invalid("unsupported saved list collection tag");
+                }
+                Data data(stream,extra(id));
+                const auto n=data.integer(4);
+                if(n>limit)invalid("saved list exceeds item limit");
+                if(array_list && int_field(id,"size")!=std::int32_t(n))invalid("invalid saved list size");
+                std::vector<Id> out;
+                out.reserve(std::size_t(n));
+                for(std::size_t i=0;i<n;++i)out.push_back(data.object());
+                data.finish();
+                return out;
+            }
+            if(name=="java.util.Arrays$ArrayList") {
+                const auto array=field(id,"a");
+                if(at(array).kind!=Node::Array || at(array).values.size()>limit)invalid("invalid saved list array");
+                return at(array).values;
+            }
         }
-        if(name=="java.util.CollSer") {
-            if(int_field(id,"tag")!=1)invalid("unsupported measurement name collection");
-            Data d(stream,extra(id));const auto n=d.integer(4);if(n>limit)invalid("saved list exceeds item limit");
-            std::vector<Id> out;while(out.size()<n)out.push_back(d.object());d.finish();return out;
-        }
-        if(name=="java.util.Arrays$ArrayList") {const auto array=field(id,"a");if(at(array).kind!=Node::Array || at(array).values.size()>limit)invalid("invalid saved list array");return at(array).values;}
+        if(property_list)throw UnsupportedProperty("unsupported list class "+name);
         invalid("unsupported measurement list representation: "+name);
     }
     Json measurement_json(double v) const {
@@ -269,15 +323,104 @@ class Decoder {
         if(value.color_present && value.alpha!=0 && value.alpha!=255)out["color"].push_back(value.alpha);
         return out;
     }
-    Ring coordinates(Id id) const {
-        const auto xs=field(id,"x"),ys=field(id,"y");
-        if(stream.name(xs)!="[F" || stream.name(ys)!="[F" || at(xs).bytes.size()!=at(ys).bytes.size())invalid("invalid coordinate arrays");
-        Ring points;const auto& x=at(xs).bytes;const auto& y=at(ys).bytes;
+    Ring coordinates(Id xs,Id ys,std::size_t limit) const {
+        const auto& x=at(xs).bytes;
+        const auto& y=at(ys).bytes;
+        if(at(xs).kind!=Node::Array || at(ys).kind!=Node::Array || stream.name(xs)!="[F" || stream.name(ys)!="[F" ||
+           x.size()!=y.size() || x.size()%4)
+            invalid("invalid coordinate arrays");
+        if(x.size()/4>limit)invalid("saved ROI exceeds vertex limit");
+        Ring points;
+        points.reserve(x.size()/4);
         for(std::size_t i=0;i<x.size();i+=4) {
-            auto read=[&](const std::string& b){std::uint32_t bits=0;for(unsigned k=0;k<4;++k)bits=(bits<<8)|static_cast<unsigned char>(b[i+k]);const auto v=floating(bits,true);if(!std::isfinite(v))invalid("non-finite coordinate");return v;};
+            if(i%512==0)poll();
+            const auto read=[i](const std::string& bytes) {
+                std::uint32_t bits=0;
+                for(unsigned k=0;k<4;++k)bits=(bits<<8)|static_cast<unsigned char>(bytes[i+k]);
+                const auto value=floating(bits,true);
+                if(!std::isfinite(value))invalid("non-finite coordinate");
+                return value;
+            };
             points.emplace_back(read(x),read(y));
         }
         return points;
+    }
+    Ring coordinates(Id id) const {return coordinates(field(id,"x"),field(id,"y"),8000000);}
+    Roi area_roi(Id id) const {
+        const auto xs=field(id,"x"),ys=field(id,"y");
+        const auto& x=at(xs).values;
+        const auto& y=at(ys).values;
+        if(at(xs).kind!=Node::Array || at(ys).kind!=Node::Array || stream.name(xs)!="[[F" || stream.name(ys)!="[[F" ||
+           x.empty() || x.size()!=y.size() || x.size()>1024)
+            invalid("invalid AreaROI contour arrays");
+#ifdef QUPATHXX_HAS_GEOS
+        struct Context {
+            GEOSContextHandle_t handle=GEOS_init_r();
+            ~Context() {if(handle)GEOS_finish_r(handle);}
+        } context;
+        if(!context.handle)throw std::bad_alloc();
+#endif
+        struct Cycle {
+            Ring ring;
+            Roi roi;
+            int sign,winding=0;
+            std::size_t owner=0;
+        };
+        std::vector<Cycle> cycles;
+        cycles.reserve(x.size());
+        std::size_t total_vertices=0;
+        for(std::size_t i=0;i<x.size();++i) {
+            poll();
+            auto ring=coordinates(x[i],y[i],1000000-total_vertices);
+            total_vertices+=ring.size();
+            if(total_vertices>2000000/x.size())invalid("AreaROI cycle-pair work exceeds limit");
+            const auto closed=[&] {return ring.size()>1 && ring.front().x==ring.back().x && ring.front().y==ring.back().y;};
+            if(closed())ring.pop_back();
+            if(ring.size()<3)invalid("AreaROI contour requires at least three vertices");
+            if(closed())invalid("AreaROI contour has a repeated closing vertex");
+            auto roi=Roi::polygon(ring);
+            // The extreme vertex gives the orientation of a simple ring without summing its signed area.
+            const auto extreme=std::min_element(ring.begin(),ring.end(),[](Point a,Point b) {
+                return a.x<b.x || (a.x==b.x && a.y<b.y);
+            });
+            const auto a=extreme==ring.begin()?ring.back():*(extreme-1);
+            const auto b=*extreme;
+            const auto c=extreme+1==ring.end()?ring.front():*(extreme+1);
+#ifdef QUPATHXX_HAS_GEOS
+            const auto sign=GEOSOrientationIndex_r(context.handle,a.x,a.y,b.x,b.y,c.x,c.y);
+#else
+            const auto cross=(static_cast<long double>(b.x)-a.x)*(static_cast<long double>(c.y)-b.y) -
+                             (static_cast<long double>(b.y)-a.y)*(static_cast<long double>(c.x)-b.x);
+            const auto sign=(cross>0)-(cross<0);
+#endif
+            if(sign!=1 && sign!=-1)invalid("invalid AreaROI contour winding");
+            cycles.push_back({std::move(ring),std::move(roi),sign});
+        }
+        std::stable_sort(cycles.begin(),cycles.end(),[](const Cycle& a,const Cycle& b) {return a.roi.area()>b.roi.area();});
+        std::vector<PolygonPart> parts;
+        for(std::size_t i=0;i<cycles.size();++i) {
+            poll();
+            auto& cycle=cycles[i];
+            auto parent=cycles.size();
+            for(std::size_t j=0;j<i;++j) {
+                poll();
+                if(cycles[j].roi.covers(cycle.roi))parent=j;
+                else if(cycles[j].roi.boolean_operation(cycle.roi,BooleanOp::Intersection))
+                    invalid("AreaROI contours cross without containment");
+            }
+            const auto before=parent==cycles.size()?0:cycles[parent].winding;
+            cycle.winding=before+cycle.sign;
+            if(before==0) {
+                cycle.owner=parts.size();
+                parts.emplace_back(std::move(cycle.ring));
+            } else {
+                cycle.owner=cycles[parent].owner;
+                if(cycle.winding==0)parts[cycle.owner].holes.push_back(std::move(cycle.ring));
+            }
+        }
+        if(parts.empty())invalid("empty AreaROI");
+        poll();
+        return Roi::multipolygon(std::move(parts));
     }
     Json roi_json(const Roi& roi) const {
         Json out;auto paths=roi.paths();
@@ -319,6 +462,7 @@ class Decoder {
             if(normalized)issue("polygon_vertex_touches_normalized","Saved PolygonROI vertex-touch walk decomposed without moving coordinates; stored measurements retained");
             return roi_json(polygon);
         }
+        if(name=="qupath.lib.roi.AreaROI$SerializationProxy")return roi_json(area_roi(id));
         if(name=="qupath.lib.roi.PolylineROI$SerializationProxy")return roi_json(Roi::polyline(coordinates(id)));
         if(name=="qupath.lib.roi.LineROI$SerializationProxy")
             return roi_json(Roi::polyline({{double_field(id,"x"),double_field(id,"y")},
@@ -453,23 +597,44 @@ class Decoder {
         for(int i=1;i<=(third?3:2);++i) {basis.push_back(vector("Values "+std::to_string(i)));names.push_back(root.at("Stain "+std::to_string(i)).get<std::string>());}
         return ImageAnalysisSettings(type,basis,vector("Background"),root.at("Name").get<std::string>(),std::move(names));
     }
-    struct UnsupportedProperty : std::runtime_error {using std::runtime_error::runtime_error;};
     using Property=ImageDataValue;
     static constexpr const char* workflow_key="qpx.qupath.workflow-history/1";
     Property::List workflow_history;
+    bool is_property_map(Id id,std::string_view name) const {
+        return at(id).kind==Node::Object &&
+            (name=="java.util.HashMap" || name=="java.util.LinkedHashMap" || name=="java.util.TreeMap" ||
+             name=="java.util.Collections$EmptyMap" || name=="java.util.Collections$SingletonMap" ||
+             map_wrapper(name) || (name=="java.util.CollSer" && int_field(id,"tag")==3));
+    }
     std::vector<std::pair<Id,Id>> property_map(Id id) const {
+        id=unwrap_collection(id,map_wrapper,"m");
         const auto name=stream.name(id);std::vector<std::pair<Id,Id>> out;
+        if(at(id).kind!=Node::Object)throw UnsupportedProperty("unsupported map class "+name);
         if(name=="java.util.Collections$EmptyMap")return out;
         if(name=="java.util.Collections$SingletonMap")return {{field(id,"k"),field(id,"v")}};
-        const std::vector<Id>* values=nullptr;bool collser=false;
-        if(name=="java.util.HashMap" || name=="java.util.LinkedHashMap") {
+        const bool hash_map=name=="java.util.HashMap" || name=="java.util.LinkedHashMap";
+        const bool collser=name=="java.util.CollSer" && int_field(id,"tag")==3;
+        const std::vector<Id>* values=nullptr;
+        if(hash_map) {
             const auto found=at(id).extras.find("java.util.HashMap");if(found==at(id).extras.end())invalid("missing property map data");values=&found->second;
-        } else if(name=="java.util.CollSer" && int_field(id,"tag")==3) {values=&extra(id);collser=true;}
+        } else if(name=="java.util.TreeMap") {
+            if(field(id,"comparator"))throw UnsupportedProperty("TreeMap with custom comparator");
+            values=&extra(id);
+        } else if(collser)values=&extra(id);
         else throw UnsupportedProperty("unsupported map class "+name);
-        Data d(stream,*values);if(!collser)d.integer(4);const auto count=d.integer(4);
-        if(collser && count%2)invalid("odd immutable property map entry count");const auto n=collser?count/2:count;
+        Data d(stream,*values);
+        if(hash_map)d.integer(4); // HashMap writes capacity before size.
+        const auto encoded_count=d.integer(4);
+        if(collser && encoded_count%2)invalid("odd immutable property map entry count");
+        const auto n=collser?encoded_count/2:encoded_count;
         if(n>ImageDataProperties::max_entries)invalid("ImageData map exceeds 4096 entries");
-        for(std::size_t i=0;i<n;++i) {const auto key=d.object(),value=d.object();out.emplace_back(key,value);}d.finish();return out;
+        out.reserve(std::size_t(n));
+        for(std::size_t i=0;i<n;++i) {
+            const auto key=d.object(),value=d.object();
+            out.emplace_back(key,value);
+        }
+        d.finish();
+        return out;
     }
     Property property_scalar(char type,std::uint64_t bits) const {
         if(type=='Z') {if(bits>1)invalid("invalid property boolean");return Property{bool(bits)};}
@@ -488,6 +653,7 @@ class Decoder {
         if(depth>ImageDataProperties::max_depth || ++nodes>ImageDataProperties::max_nodes)invalid("ImageData property depth/node limit exceeded");
         if(!id)return {};
         if(at(id).kind==Node::Text)return Property{text(id)};
+        if(at(id).kind==Node::Class)throw UnsupportedProperty("unsupported Java class value "+at(id).text);
         if(!active.insert(id).second)throw UnsupportedProperty("cyclic value");
         struct Pop {std::set<Id>& active;Id id;~Pop(){active.erase(id);}} pop{active,id};
         const auto name=stream.name(id);
@@ -499,8 +665,6 @@ class Decoder {
         static const std::pair<const char*,char> wrappers[]={{"Boolean",'Z'},{"Byte",'B'},{"Short",'S'},{"Integer",'I'},{"Long",'J'},{"Float",'F'},{"Double",'D'},{"Character",'C'}};
         for(const auto& item:wrappers)
             if(name==std::string("java.lang.")+item.first)return property_scalar(item.second,number(field(id,"value"),item.second));
-        if(name=="java.util.Collections$UnmodifiableMap")return property_value(field(id,"m"),active,nodes,depth,workflow_parameter);
-        if(name=="java.util.Collections$UnmodifiableList" || name=="java.util.Collections$UnmodifiableRandomAccessList")return property_value(field(id,"list"),active,nodes,depth,workflow_parameter);
         if(at(id).kind==Node::Array) {
             Property::List out;
             if(name.size()<2 || name[0]!='[')invalid("invalid property array");
@@ -512,15 +676,16 @@ class Decoder {
             }
             return Property{std::move(out)};
         }
-        if(name=="java.util.ArrayList" || name=="java.util.Arrays$ArrayList" || name=="java.util.Collections$SingletonList" || name=="java.util.Collections$EmptyList" || name=="java.util.LinkedList" || (name=="java.util.CollSer" && (int_field(id,"tag")==1 || int_field(id,"tag")==4))) {
-            std::vector<Id> items;
-            if(name=="java.util.Collections$SingletonList")items.push_back(field(id,"element"));
-            else if(name=="java.util.Collections$EmptyList") {}
-            else if(name=="java.util.LinkedList" || (name=="java.util.CollSer" && int_field(id,"tag")==4)) {Data d(stream,extra(id));const auto n=d.integer(4);if(n>ImageDataProperties::max_entries)invalid("ImageData list exceeds 4096 entries");for(std::size_t i=0;i<n;++i)items.push_back(d.object());d.finish();}
-            else items=list(id);
-            Property::List out;for(auto item:items)out.push_back(property_value(item,active,nodes,depth+1,workflow_parameter));return Property{std::move(out)};
+        if(name=="java.util.ArrayList" || name=="java.util.Arrays$ArrayList" || name=="java.util.Collections$SingletonList" ||
+           name=="java.util.Collections$EmptyList" || name=="java.util.LinkedList" || list_wrapper(name) ||
+           (name=="java.util.CollSer" && (int_field(id,"tag")==1 || int_field(id,"tag")==4))) {
+            const auto items=list(id,ImageDataProperties::max_entries,true);
+            Property::List out;
+            out.reserve(items.size());
+            for(auto item:items)out.push_back(property_value(item,active,nodes,depth+1,workflow_parameter));
+            return Property{std::move(out)};
         }
-        if(name=="java.util.HashMap" || name=="java.util.LinkedHashMap" || name=="java.util.Collections$EmptyMap" || name=="java.util.Collections$SingletonMap" || (name=="java.util.CollSer" && int_field(id,"tag")==3)) {
+        if(is_property_map(id,name)) {
             const auto items=property_map(id);std::set<std::string> keys;
             for(const auto& [k,v]:items) {if(at(k).kind!=Node::Text)throw UnsupportedProperty("non-string map key");if(!keys.insert(text(k)).second)invalid("duplicate property map key");}
             Property::Map out;for(const auto& [k,v]:items)out.emplace(text(k),property_value(v,active,nodes,depth+1,workflow_parameter));return Property{std::move(out)};
@@ -544,6 +709,22 @@ class Decoder {
     }
     Property workflow_step(Id id,std::size_t& nodes) const {
         const auto name=stream.name(id);
+        if(name=="qupath.lib.plugins.workflow.RunSavedClassifierWorkflowStep") {
+            return Property{Property::Map{{"kind",Property{std::string("saved_classifier")}},
+                {"name",workflow_text(field(id,"name"))},{"classifier_path",workflow_text(field(id,"classifierPath"))}}};
+        }
+        if(name=="qupath.lib.plugins.workflow.DefaultPluginWorkflowStep") {
+            Property plugin_class;
+            if(const auto cls=field(id,"pluginClass")) {
+                if(at(cls).kind!=Node::Class)invalid("invalid saved plugin class value");
+                bounded_utf8(at(cls).text,4096);
+                plugin_class=Property{at(cls).text};
+            }
+            return Property{Property::Map{{"kind",Property{std::string("plugin")}},
+                {"name",workflow_text(field(id,"name"))},{"plugin_class",std::move(plugin_class)},
+                {"arguments",workflow_text(field(id,"arg"))},{"script_before",workflow_text(field(id,"scriptBefore"))},
+                {"script_after",workflow_text(field(id,"scriptAfter"))}}};
+        }
         if(name=="qupath.lib.plugins.workflow.DefaultScriptableWorkflowStep") {
             std::set<Id> active{id};
             auto parameters=property_value(field(id,"map"),active,nodes,3,true);
@@ -573,7 +754,7 @@ class Decoder {
         std::string loss=count>ImageDataProperties::max_entries?"workflow exceeds 4096 steps":"";
         std::size_t nodes=0;
         for(std::uint64_t n=0;n<count;++n) {
-            if(cancelled && cancelled->load())throw std::runtime_error("QuPath import cancelled");
+            poll();
             const auto step=data.object();
             if(!loss.empty())continue;
             try {workflow_history.push_back(workflow_step(step,nodes));}
@@ -612,6 +793,7 @@ public:
         for(std::size_t i=2;i<values.size();++i) {
             const auto id=values[i];if(!id)continue;const auto name=stream.name(id);
             if(at(id).kind==Node::Text && at(id).text=="EOF") {if(i+1!=values.size())invalid("trailing data after EOF");eof=true;break;}
+            if(at(id).kind==Node::Class)invalid("unsupported top-level saved record: "+name);
             if(name=="java.util.Locale")continue;
             if(name=="qupath.lib.images.ImageData$ImageType") {if(type_seen)invalid("duplicate saved image type");type_seen=true;image_type=at(id).text;ImageAnalysisSettings validate(image_type);}
             else if(name=="qupath.lib.plugins.workflow.Workflow") {
@@ -630,7 +812,12 @@ public:
                     collection["qupathxx"]={{"version",2},{"coordinateSpace","image-pixels"},{"origin","top-left"},{"imageWidth",metadata.at("width")},{"imageHeight",metadata.at("height")},{"classes",std::move(definitions)}};
                 }
                 result.geojson=collection.dump();if(result.geojson.size()>256ull*1024*1024)invalid("decoded geometry exceeds 256 MiB");
-            } else if(name=="java.util.HashMap") {if(properties_seen)invalid("duplicate ImageData property map");properties_seen=true;properties(id);}
+            } else if(is_property_map(id,name)) {
+                if(properties_seen)invalid("duplicate ImageData property map");
+                properties_seen=true;
+                try {properties(id);}
+                catch(const UnsupportedProperty& error) {invalid(error.what());}
+            }
             else if(name=="qupath.lib.color.ColorDeconvolutionStains") {
                 if(stains_seen)invalid("duplicate saved stain settings");stains_seen=true;Data d(stream,extra(id));if(d.integer(4)!=1)invalid("unsupported stain settings version");const auto text_id=d.object();if(at(text_id).kind!=Node::Text)invalid("saved stains must contain text");stains_text=at(text_id).text;d.finish();
             }
@@ -642,6 +829,14 @@ public:
     }
 };
 }
+std::optional<double> saved_qupath_length_scale(std::string_view unit) {
+    if(unit=="nm")return 1e-3;
+    if(unit==u8"\u00b5m" || unit==u8"\u03bcm" || unit=="um")return 1;
+    if(unit=="mm")return 1e3;
+    if(unit=="cm")return 1e4;
+    if(unit=="m")return 1e6;
+    return std::nullopt;
+}
 ImageAxisCalibration decode_qupath_axis_calibration(const nlohmann::json& z_calibration,
                                                      const nlohmann::json& time_calibration) {
     std::optional<double> z;
@@ -651,8 +846,14 @@ ImageAxisCalibration decode_qupath_axis_calibration(const nlohmann::json& z_cali
             invalid("invalid saved Z spacing quantity");
         const auto value=quantity.at("value").get<double>();
         if(!std::isfinite(value) || value<=0)invalid("invalid saved Z spacing");
-        if(quantity.at("unit")==u8"\u00b5m")z=value;
-        else if(quantity.at("unit")!="z-slice")invalid("unsupported saved Z spacing unit");
+        const auto& unit=quantity.at("unit").get_ref<const std::string&>();
+        if(unit!="z-slice") {
+            const auto scale=saved_qupath_length_scale(unit);
+            if(!scale)invalid("unsupported saved Z spacing unit");
+            const auto micrometers=value * *scale;
+            if(!std::isfinite(micrometers) || micrometers<=0)invalid("saved Z spacing unit conversion is not representable");
+            z=micrometers;
+        }
     }
     double factor=1;
     if(time_calibration.contains("timeUnit")) {
