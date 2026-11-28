@@ -6,18 +6,29 @@
 #include "qupathxx/label_mask.hpp"
 #include "qupathxx/ngff_label_mask.hpp"
 #include "qupathxx/provenance.hpp"
+#include "qupathxx/segmentation_model.hpp"
 #include <functional>
 #include <variant>
 
 namespace qpx {
-enum class LabelAnalysisMethod { Superpixels, Subcellular, ExternalMask, NgffMask, InstanSeg };
+enum class LabelAnalysisMethod { Superpixels, Subcellular, ExternalMask, NgffMask, InstanSeg, SegmentationModel };
 struct InstanSegOptions {
     std::string model_path;
     std::size_t max_regions = 10000;
 };
+struct SegmentationModelRunOptions {
+    std::string manifest_path; // Absolute JSON path, or empty for a registry manifest.
+    std::string model_id;
+    std::string expected_manifest_sha256;
+    std::optional<StarDistPostProcessOptions> stardist;
+    std::optional<CellposePostProcessOptions> cellpose;
+    std::size_t max_regions = 10000;
+    void validate() const;
+};
 using LabelAnalysisOptions =
     std::variant<SuperpixelOptions, SubcellularOptions, ExternalLabelMaskOptions,
-                 std::shared_ptr<const NgffLabelMaskOptions>, InstanSegOptions>;
+                 std::shared_ptr<const NgffLabelMaskOptions>, InstanSegOptions,
+                 std::shared_ptr<const SegmentationModelRunOptions>>;
 struct LabelAnalysisReport {
     std::uint64_t rejected_small = 0, rejected_large = 0, nonfinite_pixels = 0, invalid_pixels = 0;
 };
@@ -44,6 +55,9 @@ class LabelAnalysisRequest {
     static LabelAnalysisRequest instanseg(const Document&, std::uint64_t area,
                                           RawRegionRequest channel, InstanSegOptions,
                                           LabelAnalysisLimits = {});
+    static LabelAnalysisRequest segmentation_model(const Document&, std::uint64_t area,
+                                                     RawRegionRequest channels, SegmentationModelRunOptions,
+                                                     LabelAnalysisLimits = {});
     // Owner-thread metadata check; does not rescan source files or pixels.
     bool matches(const Document&) const;
     LabelAnalysisMethod method() const;

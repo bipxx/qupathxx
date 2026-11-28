@@ -10,6 +10,9 @@ inline constexpr char instanseg_weights_sha256[] =
     "118066231fb7753ffb048bcd2164186397bcc5c8fc4ad7f826efe928b515794c";
 
 bool instanseg_available();
+#ifdef QUPATHXX_HAS_INSTANSEG
+std::string instanseg_runtime_sha256(const std::atomic<bool>*);
+#endif
 
 struct InstanSegLabels {
     LabelRaster raster;

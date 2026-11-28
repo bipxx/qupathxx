@@ -12,6 +12,15 @@ if(QUPATHXX_BUILD_TESTS)
   endforeach()
   target_link_libraries(qupathxx_ngff_label_description_tests PRIVATE nlohmann_json::nlohmann_json)
   target_link_libraries(qupathxx_label_mask_archive_tests PRIVATE nlohmann_json::nlohmann_json)
+  add_executable(qupathxx_segmentation_model_tests cpp/tests/segmentation_model_tests.cpp)
+  target_include_directories(qupathxx_segmentation_model_tests PRIVATE cpp)
+  target_link_libraries(qupathxx_segmentation_model_tests PRIVATE qupathxx_core nlohmann_json::nlohmann_json)
+  if(QUPATHXX_BUILD_INSTANSEG)
+    target_compile_definitions(qupathxx_segmentation_model_tests PRIVATE QUPATHXX_HAS_INSTANSEG=1)
+  endif()
+  qupathxx_copy_runtime(qupathxx_segmentation_model_tests)
+  add_test(NAME segmentation_model COMMAND qupathxx_segmentation_model_tests)
+  set_tests_properties(segmentation_model PROPERTIES TIMEOUT 60)
   add_executable(qupathxx_ngff_label_workflow_tests cpp/tests/ngff_label_workflow_tests.cpp cpp/label_cli.cpp)
   target_include_directories(qupathxx_ngff_label_workflow_tests PRIVATE cpp)
   target_link_libraries(qupathxx_ngff_label_workflow_tests PRIVATE qupathxx_core nlohmann_json::nlohmann_json)
@@ -1022,6 +1031,7 @@ if(QUPATHXX_BUILD_TESTS)
     gui_linear_unmixing gui_dark_flat gui_organization gui_design gui_i18n
     gui_target_membership)
   _qpx_label_tests(format
+    segmentation_model
     label_analysis label_code label_mask_frame ngff_label_description
     label_mask_archive label_workflow label_cli label_mask_plugin region_export
     directory_store label_mask_plugin_configured ome_zarr ome_zarr_server
@@ -1040,6 +1050,7 @@ if(QUPATHXX_BUILD_TESTS)
   _qpx_label_tests(omero
     omero_protocol omero_exchange omero_cli)
   _qpx_label_tests(core
+    segmentation_model
     json_tree core provenance imagej_gaussian qupath_response masked_gaussian
     log_watershed cell_expansion analysis stains sha256 geometry geometry_edits
     document_edits tile_scheduler view_tiles resampling thumbnail viewer_session

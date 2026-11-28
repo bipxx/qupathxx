@@ -57,6 +57,12 @@ float percentile(const std::vector<float>& sorted, double fraction) {
 #endif
 
 namespace qpx::detail {
+#ifdef QUPATHXX_HAS_INSTANSEG
+std::string instanseg_runtime_sha256(const std::atomic<bool>* cancelled) {
+    return runtime_digest(cancelled);
+}
+#endif
+
 bool instanseg_available() {
 #ifdef QUPATHXX_HAS_INSTANSEG
     return true;

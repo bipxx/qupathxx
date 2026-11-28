@@ -187,6 +187,61 @@ This is a local CPU crop workflow. LibTorch allocations are separate from the
 native label work budget, and cancellation is observed at the boundaries of
 the model call. The verification covers a synthetic calibrated OME-TIFF fixture.
 
+## Native segmentation model runtime (O02)
+
+The C++17 API in `qupathxx/segmentation_model.hpp` runs a registered provider
+against a `qpx.segmentation-model-manifest/1` manifest. Its canonical JSON
+binds the model and provider IDs, version, material and license declaration,
+weights SHA-256, channel and calibration constraints, tensor specifications,
+normalization, and post-processing defaults. Every schema member is required.
+Optional calibration values use JSON null. Duplicate or unknown members and
+nonfinite numbers are rejected.
+
+The material category must be `admitted-open` and the manifest must use an
+exact SPDX ID from the native allowlist, such as Apache-2.0, MIT, or CC0-1.0.
+Noncommercial, proprietary, unreviewed, and unknown materials are refused.
+File-backed weights must match their declared SHA-256 and size limit.
+Synthetic manifests bind a procedural identity and have an empty weights path.
+The builders for the three synthetic providers generate deterministic tensors
+from the submitted pixels. Applications explicitly register the providers and
+can register their manifests for lookup by model ID.
+
+The input is an owned Float32 tensor made from the original level-zero crop.
+The manifest declares channel count, spatial bounds, divisibility, and one of
+`NCHW`, `NHWC`, `CHW`, `HWC`, or single-channel `HW`. Batch layouts have
+batch size one. Normalization supports percentiles, Z-score, min/max,
+scale/offset, and a direct Float32 conversion. Every output must match its
+declared name, dtype, layout, channels, and crop dimensions, with finite values.
+
+- **InstanSeg** returns one `labels` plane of exact nonnegative integer codes
+  in Float32, UInt32, or Int32. The runtime retains the sorted source IDs when
+  compacting labels. An opt-in LibTorch build registers the adapter for the
+  pinned Apache-2.0 single-channel nuclei profile above.
+- **StarDist2D** returns Float32 `prob` and `dist` heads with one probability
+  and at least three radial distances per pixel. Ray origins and coverage
+  tests use pixel centers. Ray angles advance from +X toward +Y in the image
+  frame. Instances undergo raster IoU suppression and
+  descending-probability painting before area filtering.
+- **Cellpose2D** returns Float32 `flows` in `dy, dx` order and a `cellprob`
+  logit plane. The runtime tracks foreground pixels with bilinear flow sampling,
+  clusters nearby sink cells, and applies flow-consistency and area filters.
+  StarDist2D and Cellpose2D assign dense labels by row-major first appearance.
+
+Use `LabelAnalysisRequest::segmentation_model` with an absolute manifest JSON
+path or a registered model ID. The native workflow validates document
+calibration and the crop. Profiles that permit nonrectangular areas verify
+that every foreground pixel center lies within the ROI. Labels are measured
+on the original raw channels and traced in the level-zero image frame.
+Keeping and publishing reuse the native record and undo mechanisms. Detections
+carry the architecture, model, provider, manifest, weights, runtime, SPDX ID,
+and source label as metadata.
+
+Project replay requires exact input, result, and raster SHA-256 agreement.
+File-backed recipes also pin the exact manifest bytes. Keep, publication, and
+export verify captured files, and CSV and QPL1 exports protect the manifest
+and weights paths. The synthetic OME-TIFF tests exercise publication, native
+save and reopen, exact replay, export, and tamper refusal for this C++ API.
+
 ## Keep, replay and export
 
 Creation keeps a native record and publishes the detections/counts into a new

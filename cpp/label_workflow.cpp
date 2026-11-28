@@ -33,6 +33,7 @@ static_assert(sizeof(LabelAnalysisOptions) == sizeof(LegacyLabelOptions) &&
               alignof(LabelAnalysisOptions) == alignof(LegacyLabelOptions),
               "New pointer alternative must preserve legacy captured-option storage");
 constexpr const char* records_key = "qpx.label-analysis/1";
+constexpr const char* manifest_file_key = "manifest_file_sha256";
 constexpr const char* run_key = "qpx.label-analysis.run/1";
 constexpr const char* geometry_key = "qpx.label-analysis.geometry/1";
 constexpr const char* counts_key = "qpx.subcellular-counts.run/1";
@@ -48,6 +49,40 @@ std::string decimal(std::uint64_t n) {
 }
 bool digest(const std::string& value) {
     return value.size() == 64 && value.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+// Stored behind the options pointer so the previous capture and variant layouts
+// retain their existing work charges.
+struct SegmentationModelCapture final : SegmentationModelRunOptions {
+    explicit SegmentationModelCapture(SegmentationModelRunOptions options)
+        : SegmentationModelRunOptions(std::move(options)) {}
+    std::shared_ptr<const SegmentationModelManifest> manifest;
+    std::shared_ptr<const detail::WorkflowInput> manifest_file;
+    std::shared_ptr<const SegmentationModelProvider> provider;
+    std::string manifest_sha256;
+    bool aligned_rectangle = false;
+};
+
+const SegmentationModelCapture& segmentation_capture(const LabelAnalysisOptions& options) {
+    return static_cast<const SegmentationModelCapture&>(
+        *std::get<std::shared_ptr<const SegmentationModelRunOptions>>(options));
+}
+
+std::size_t workflow_input_storage(const detail::WorkflowInput& file) {
+    return sizeof(file) + sizeof(FileVersion) + 4 * file.path().capacity() + file.sha256().capacity() + 1024;
+}
+
+std::size_t segmentation_manifest_storage(const SegmentationModelManifest& m) {
+    std::size_t bytes = sizeof(m) + m.outputs.capacity() * sizeof(SegmentationTensorSpec) +
+        m.channels.channel_names.capacity() * sizeof(std::string);
+    for (const auto* s : {&m.schema, &m.model_id, &m.version, &m.provider_id, &m.license_spdx,
+                         &m.license_notice, &m.weights_path, &m.weights_sha256, &m.input.name})
+        bytes += s->capacity();
+    for (const auto& s : m.channels.channel_names)
+        bytes += s.capacity();
+    for (const auto& output : m.outputs)
+        bytes += output.name.capacity();
+    return bytes;
 }
 std::uint64_t unsigned_value(const Json& j, std::uint64_t maximum = UINT64_MAX) {
     std::uint64_t n;
@@ -505,7 +540,7 @@ LabelAnalysisRequest LabelAnalysisRequest::instanseg(const Document& doc, std::u
     if (d->roi.kind() != RoiKind::Rectangle || bounds.x != d->region.x || bounds.y != d->region.y ||
         bounds.width != d->region.width || bounds.height != d->region.height ||
         d->region.width < 32 || d->region.width > 256 || d->region.height < 32 || d->region.height > 256)
-        throw std::invalid_argument("InstanSeg requires a pixel-aligned rectangle of 32–256 pixels per axis");
+        throw std::invalid_argument(u8"InstanSeg requires a pixel-aligned rectangle of 32\u2013256 pixels per axis");
     if (d->provenance->effective_pixel_width_um != 0.5 || d->provenance->effective_pixel_height_um != 0.5)
         throw std::invalid_argument("InstanSeg requires 0.5 micrometer XY calibration");
     d->document = doc.analysis_identity_.token;
@@ -513,6 +548,87 @@ LabelAnalysisRequest LabelAnalysisRequest::instanseg(const Document& doc, std::u
     options.model_path = detail::export_path(options.model_path);
     detail::label_charge(d->fixed, options.model_path.capacity(), 1, d->limits.work_bytes);
     d->options = std::move(options);
+    return LabelAnalysisRequest(std::move(d));
+}
+void SegmentationModelRunOptions::validate() const {
+    detail::bounded_utf8(manifest_path, 2048);
+    detail::bounded_utf8(model_id, 256);
+    if (manifest_path.empty() ? model_id.empty() : !std::filesystem::u8path(manifest_path).is_absolute())
+        throw std::invalid_argument("Select an absolute segmentation manifest path or a registered model ID");
+    if (!expected_manifest_sha256.empty() && !digest(expected_manifest_sha256))
+        throw std::invalid_argument("Invalid expected segmentation manifest SHA-256");
+    if (stardist && cellpose)
+        throw std::invalid_argument("A segmentation recipe can override only one architecture");
+    if (stardist)
+        stardist->validate();
+    if (cellpose)
+        cellpose->validate();
+    LabelRasterLimits{max_regions, 4096}.validate();
+}
+
+LabelAnalysisRequest LabelAnalysisRequest::segmentation_model(const Document& doc, std::uint64_t area,
+    RawRegionRequest channels, SegmentationModelRunOptions options, LabelAnalysisLimits limits) {
+    options.validate();
+    limits.validate();
+    auto captured = std::make_shared<SegmentationModelCapture>(std::move(options));
+    auto& registry = SegmentationModelRegistry::global();
+    if (captured->manifest_path.empty()) {
+        captured->manifest = registry.find_manifest(captured->model_id);
+        if (!captured->manifest) {
+            if (!captured->expected_manifest_sha256.empty())
+                throw WorkflowInputChanged("Saved segmentation manifest is no longer registered");
+            throw std::invalid_argument("Segmentation manifest is not registered: " + captured->model_id);
+        }
+    } else {
+        captured->manifest_path = detail::export_path(captured->manifest_path);
+        try {
+            captured->manifest_file = std::make_shared<const detail::WorkflowInput>(
+                captured->manifest_path, 65536);
+            captured->manifest = std::make_shared<const SegmentationModelManifest>(
+                detail::read_segmentation_model_manifest(*captured->manifest_file, nullptr));
+        } catch (const WorkflowInputChanged&) {
+            throw;
+        } catch (const std::exception& e) {
+            if (!captured->expected_manifest_sha256.empty())
+                throw WorkflowInputChanged(std::string("Saved segmentation manifest is unavailable or invalid: ") + e.what());
+            throw;
+        }
+    }
+    const auto& manifest = *captured->manifest;
+    captured->manifest_sha256 = manifest.sha256();
+    if (!captured->expected_manifest_sha256.empty() &&
+        captured->expected_manifest_sha256 != captured->manifest_sha256)
+        throw WorkflowInputChanged("Segmentation manifest differs from the expected SHA-256");
+    if (!captured->model_id.empty() && captured->model_id != manifest.model_id)
+        throw std::invalid_argument("Segmentation manifest model ID differs from the request");
+    captured->model_id = manifest.model_id;
+    captured->provider = registry.find_provider(manifest.provider_id);
+    if (!captured->provider)
+        throw std::runtime_error("Segmentation provider is not registered in this native build: " + manifest.provider_id);
+    if (!captured->provider->supports_architecture(manifest.architecture))
+        throw std::invalid_argument("Registered provider does not support the segmentation model architecture");
+    if ((captured->stardist && manifest.architecture != SegmentationModelArchitecture::StarDist2D) ||
+        (captured->cellpose && manifest.architecture != SegmentationModelArchitecture::Cellpose2D))
+        throw std::invalid_argument("Segmentation recipe override differs from the model architecture");
+    manifest.pixel_size.validate_calibration(doc.pixel_width_um(), doc.pixel_height_um());
+
+    auto d = std::make_shared<Data>(doc, area, limits);
+    const auto bounds = d->roi.bounds();
+    captured->aligned_rectangle = d->roi.kind() == RoiKind::Rectangle &&
+        bounds.x == static_cast<double>(d->region.x) && bounds.y == static_cast<double>(d->region.y) &&
+        bounds.width == static_cast<double>(d->region.width) &&
+        bounds.height == static_cast<double>(d->region.height);
+    if (manifest.require_rectangular_roi && !captured->aligned_rectangle)
+        throw std::invalid_argument("Segmentation model requires a pixel-aligned rectangular ROI");
+    manifest.validate_input_shape(d->region.height, d->region.width, channels.channels);
+    d->document = doc.analysis_identity_.token;
+    d->capture_raw(doc, channels);
+    detail::label_charge(d->fixed, sizeof(*captured) + captured->manifest_path.capacity() +
+        captured->model_id.capacity() + captured->expected_manifest_sha256.capacity() +
+        captured->manifest_sha256.capacity() + segmentation_manifest_storage(manifest), 1, d->limits.work_bytes);
+    if (captured->manifest_file)
+        detail::label_charge(d->fixed, workflow_input_storage(*captured->manifest_file), 1, d->limits.work_bytes);
+    d->options = std::shared_ptr<const SegmentationModelRunOptions>(std::move(captured));
     return LabelAnalysisRequest(std::move(d));
 }
 bool LabelAnalysisRequest::matches(const Document& doc) const {
@@ -560,6 +676,11 @@ struct InstanSegSource {
     std::shared_ptr<const detail::WorkflowInput> model;
     std::string runtime_sha256;
 };
+struct SegmentationModelSource {
+    std::shared_ptr<const SegmentationModelCapture> capture;
+    std::shared_ptr<const detail::WorkflowInput> weights;
+    std::string runtime_sha256;
+};
 struct LabelAnalysisRun::Data {
     std::shared_ptr<const LabelAnalysisRequest::Data> request;
     LabelRaster raster;
@@ -571,7 +692,7 @@ struct LabelAnalysisRun::Data {
     // Same pointer footprint as the legacy ReaderSource owner. Alternative is
     // controlled by the immutable request: ReaderSource for TIFF/PNG, or an
     // ImportedNgffLabelMask retaining its exact map/metadata/store snapshot,
-    // or InstanSegSource retaining the model file and execution identity.
+    // or a model source retaining the inputs and execution identity.
     std::shared_ptr<const void> mask_source;
     LabelAnalysisReport report;
     std::string input, identity, kernel_input, kernel_result;
@@ -598,10 +719,17 @@ struct LabelAnalysisKernel {
     static const InstanSegSource* instanseg(const LabelAnalysisRun& r) {
         return instanseg(*r.data_);
     }
+    static const SegmentationModelSource* segmentation_model(const LabelAnalysisRun::Data& d) {
+        return std::holds_alternative<std::shared_ptr<const SegmentationModelRunOptions>>(d.request->options)
+            ? static_cast<const SegmentationModelSource*>(d.mask_source.get()) : nullptr;
+    }
+    static const SegmentationModelSource* segmentation_model(const LabelAnalysisRun& r) {
+        return segmentation_model(*r.data_);
+    }
     static std::shared_ptr<const ReaderSource> mask_source(const LabelAnalysisRun::Data& d) {
         if (const auto* source = ngff(d))
             return source->source;
-        if (instanseg(d))
+        if (instanseg(d) || segmentation_model(d))
             return {};
         return std::static_pointer_cast<const ReaderSource>(d.mask_source);
     }
@@ -619,8 +747,13 @@ struct LabelAnalysisKernel {
             source->store->require_current(cancelled);
         else if (const auto* model = instanseg(d))
             model->model->verify(false, cancelled);
-        else if (const auto source = mask_source(d))
-            observed_current(*source, cancelled);
+        else if (const auto* segmentation = segmentation_model(d)) {
+            if (segmentation->capture->manifest_file)
+                segmentation->capture->manifest_file->verify(false, cancelled);
+            if (segmentation->weights)
+                segmentation->weights->verify(false, cancelled);
+        } else if (const auto reader = mask_source(d))
+            observed_current(*reader, cancelled);
     }
     static const LabelRaster& raster(const LabelAnalysisRun::Data& d) {
         return d.raster;
@@ -644,6 +777,11 @@ struct LabelAnalysisKernel {
         if (const auto* model = instanseg(d))
             bytes += sizeof(*model) + sizeof(detail::WorkflowInput) + sizeof(FileVersion) +
                      4 * model->model->path().capacity() + model->runtime_sha256.capacity() + 1024;
+        if (const auto* model = segmentation_model(d)) {
+            bytes += sizeof(*model) + model->runtime_sha256.capacity();
+            if (model->weights)
+                bytes += workflow_input_storage(*model->weights);
+        }
         return bytes;
     }
     static std::size_t encoding_work(const LabelAnalysisRun& run) {
@@ -720,6 +858,29 @@ struct LabelAnalysisKernel {
                     {"path", p->model_path}, {"model", detail::instanseg_weights_sha256},
                     {"max_regions", p->max_regions}, {"first_channel", d.raw.first_channel},
                     {"z", d.raw.z}, {"t", d.raw.t}};
+        if (d.options.index() == 5) {
+            const auto& p = segmentation_capture(d.options);
+            const auto& m = *p.manifest;
+            Json result{{"method", 5}, {"model_id", m.model_id}, {"manifest_path", p.manifest_path},
+                        {"manifest_sha256", p.manifest_sha256}, {"provider_id", m.provider_id},
+                        {"architecture", std::string(segmentation_model_architecture_name(m.architecture))},
+                        {"weights_sha256", m.weights_sha256}, {"license_spdx", m.license_spdx},
+                        {"max_regions", p.max_regions}, {"first_channel", d.raw.first_channel},
+                        {"channels", d.raw.channels}, {"z", d.raw.z}, {"t", d.raw.t}};
+            if (m.architecture == SegmentationModelArchitecture::StarDist2D) {
+                const auto s = p.stardist.value_or(m.stardist_defaults);
+                result["stardist"] = {{"prob_threshold", s.prob_threshold}, {"nms_iou_threshold", s.nms_iou_threshold},
+                    {"min_area_pixels", s.min_area_pixels}, {"max_regions", s.max_regions},
+                    {"ray_scale", s.ray_scale}, {"max_candidates", s.max_candidates}};
+            } else if (m.architecture == SegmentationModelArchitecture::Cellpose2D) {
+                const auto c = p.cellpose.value_or(m.cellpose_defaults);
+                result["cellpose"] = {{"cellprob_threshold", c.cellprob_threshold}, {"n_iter", c.n_iter},
+                    {"step_size", c.step_size}, {"convergence_radius", c.convergence_radius},
+                    {"flow_error_threshold", c.flow_error_threshold}, {"min_area_pixels", c.min_area_pixels},
+                    {"max_regions", c.max_regions}};
+            }
+            return result;
+        }
         const auto& p = std::get<SubcellularOptions>(d.options);
         return {{"method", 1},
                 {"channel", p.channel},
@@ -983,6 +1144,47 @@ struct LabelAnalysisKernel {
             out->measurements = measure_raw_label_regions(pixels, out->raster,
                 d.limits.work_bytes - measurement_extra, cancelled);
             out->parents.assign(out->measurements.size(), d.area);
+        } else if (const auto* segmentation_options =
+                       std::get_if<std::shared_ptr<const SegmentationModelRunOptions>>(&d.options)) {
+            const auto captured = std::static_pointer_cast<const SegmentationModelCapture>(*segmentation_options);
+            if (captured->manifest_file)
+                captured->manifest_file->verify(true, cancelled);
+            const auto& manifest = *captured->manifest;
+            auto weights = detail::capture_segmentation_model_weights(manifest, cancelled);
+            auto pixels = read_raw(d, cancelled);
+            auto used = d.fixed;
+            detail::label_charge(used, pixels.payload_bytes(), 1, d.limits.work_bytes);
+            if (weights)
+                detail::label_charge(used, workflow_input_storage(*weights), 1, d.limits.work_bytes);
+            auto result = detail::execute_captured_segmentation_model(pixels, manifest, *captured->provider,
+                weights.get(), captured->stardist, captured->cellpose, captured->max_regions,
+                d.limits.work_bytes - used, cancelled);
+            if (!captured->aligned_rectangle) {
+                if (result.postprocess.raster.foreground_pixels() > d.limits.max_membership_tests)
+                    throw WorkflowCaptureLimit("Segmentation ROI verification exceeds the membership test limit");
+                const auto width = static_cast<std::size_t>(d.region.width);
+                for (std::size_t i = 0; i < n; ++i) {
+                    if (!(i & 4095u))
+                        workflow_checkpoint(cancelled);
+                    if (result.postprocess.raster.labels()[i] &&
+                        !d.roi.contains_sample({d.grid.x().center(i % width).binary64(),
+                                                d.grid.y().center(i / width).binary64()},
+                                               RoiSamplingPolicy::GeometryCoverage))
+                        throw std::invalid_argument("Segmentation foreground lies outside the selected ROI");
+                }
+            }
+            out = std::make_shared<LabelAnalysisRun::Data>(request.data_, std::move(result.postprocess.raster),
+                detail::label_raw_input(pixels, cancelled), std::move(result.result_sha256));
+            out->source_labels = std::move(result.postprocess.source_labels);
+            out->report.rejected_small = result.postprocess.rejected_small;
+            out->mask_source = std::make_shared<const SegmentationModelSource>(
+                SegmentationModelSource{captured, std::move(weights), std::move(result.runtime_sha256)});
+            const auto measurement_extra = retained(*out) - out->raster.payload_bytes();
+            if (measurement_extra >= d.limits.work_bytes)
+                throw WorkflowCaptureLimit("No work remains for segmentation model measurements");
+            out->measurements = measure_raw_label_regions(pixels, out->raster,
+                d.limits.work_bytes - measurement_extra, cancelled);
+            out->parents.assign(out->measurements.size(), d.area);
         } else {
             const auto& p = std::get<ExternalLabelMaskOptions>(d.options);
             auto pixels = read_raw(d, cancelled);
@@ -1205,6 +1407,9 @@ std::string LabelAnalysisKernel::keep(Document& doc, const LabelAnalysisRequest&
         {"raster", Value{result.raster().sha256()}}};
     if (const auto* source = ngff(*result.data_))
         record.emplace("ngff_source", ngff_source_record(*source, cancelled));
+    if (const auto* model = segmentation_model(*result.data_))
+        if (model->capture->manifest_file)
+            record.emplace(manifest_file_key, Value{model->capture->manifest_file->sha256()});
     all.emplace(result.sha256(), Value{std::move(record)});
     auto values =
         doc.image_data_properties() ? doc.image_data_properties()->values() : Value::Map{};
@@ -1252,8 +1457,10 @@ LabelAnalysisRequest replay_label_analysis(const Document& doc, const std::strin
     const auto p = parse(text_value(r.at("parameters")));
     if (!p.is_object() || !p.contains("method"))
         throw std::invalid_argument("Missing label analysis method");
-    const auto method = unsigned_value(p.at("method"), 4);
-    if (r.size() != (method == 3 ? 6 : 5) || (method == 3 && !r.count("ngff_source")))
+    const auto method = unsigned_value(p.at("method"), 5);
+    const bool has_manifest_file = method == 5 && r.count(manifest_file_key) != 0;
+    if (r.size() != ((method == 3 || has_manifest_file) ? 6 : 5) ||
+        (method == 3 && !r.count("ngff_source")))
         throw std::invalid_argument("Saved label method/source record differs");
     auto request = [&] {
         if (!method) {
@@ -1288,6 +1495,67 @@ LabelAnalysisRequest replay_label_analysis(const Document& doc, const std::strin
             InstanSegOptions options{p.at("path").get<std::string>(),
                 std::size_t(unsigned_value(p.at("max_regions"), 1000000))};
             return LabelAnalysisRequest::instanseg(doc, area, channel, std::move(options), limits);
+        }
+        if (method == 5) {
+            if (!parents.empty() || !p.contains("architecture") || !p.at("architecture").is_string())
+                throw std::invalid_argument("Invalid saved segmentation model recipe");
+            const auto architecture = p.at("architecture").get<std::string>();
+            SegmentationModelRunOptions options;
+            auto common = p;
+            if (architecture == "stardist-2d") {
+                if (!common.erase("stardist"))
+                    throw std::invalid_argument("Missing saved StarDist options");
+                const auto& s = p.at("stardist");
+                keys(s, {"prob_threshold", "nms_iou_threshold", "min_area_pixels", "max_regions",
+                         "ray_scale", "max_candidates"});
+                options.stardist = StarDistPostProcessOptions{
+                    real_value(s.at("prob_threshold")), real_value(s.at("nms_iou_threshold")),
+                    unsigned_value(s.at("min_area_pixels"), UINT32_MAX),
+                    static_cast<std::size_t>(unsigned_value(s.at("max_regions"), 1000000)),
+                    real_value(s.at("ray_scale")),
+                    static_cast<std::size_t>(unsigned_value(s.at("max_candidates"), UINT32_MAX))};
+            } else if (architecture == "cellpose-2d") {
+                if (!common.erase("cellpose"))
+                    throw std::invalid_argument("Missing saved Cellpose options");
+                const auto& c = p.at("cellpose");
+                keys(c, {"cellprob_threshold", "n_iter", "step_size", "convergence_radius",
+                         "flow_error_threshold", "min_area_pixels", "max_regions"});
+                options.cellpose = CellposePostProcessOptions{
+                    real_value(c.at("cellprob_threshold")),
+                    static_cast<std::uint32_t>(unsigned_value(c.at("n_iter"), UINT32_MAX)),
+                    real_value(c.at("step_size")), real_value(c.at("convergence_radius")),
+                    real_value(c.at("flow_error_threshold")), unsigned_value(c.at("min_area_pixels"), UINT32_MAX),
+                    static_cast<std::size_t>(unsigned_value(c.at("max_regions"), 1000000))};
+            } else if (architecture != "instanseg")
+                throw std::invalid_argument("Unsupported saved segmentation architecture");
+            keys(common, {"method", "model_id", "manifest_path", "manifest_sha256", "provider_id",
+                          "architecture", "weights_sha256", "license_spdx", "max_regions",
+                          "first_channel", "channels", "z", "t"});
+            for (const auto* key : {"model_id", "manifest_path", "manifest_sha256", "provider_id",
+                                    "weights_sha256", "license_spdx"})
+                if (!p.at(key).is_string())
+                    throw std::invalid_argument("Invalid saved segmentation model text member");
+            options.manifest_path = p.at("manifest_path").get<std::string>();
+            options.model_id = p.at("model_id").get<std::string>();
+            options.expected_manifest_sha256 = p.at("manifest_sha256").get<std::string>();
+            if (options.model_id.empty() || !digest(options.expected_manifest_sha256) ||
+                has_manifest_file != !options.manifest_path.empty() ||
+                (has_manifest_file && !digest(text_value(r.at(manifest_file_key)))))
+                throw std::invalid_argument("Saved segmentation recipe lacks an exact manifest identity");
+            options.max_regions = static_cast<std::size_t>(unsigned_value(p.at("max_regions"), 1000000));
+            RawRegionRequest channels;
+            channels.first_channel = static_cast<std::uint32_t>(unsigned_value(p.at("first_channel"), UINT32_MAX));
+            channels.channels = static_cast<std::uint32_t>(unsigned_value(p.at("channels"), 4096));
+            channels.z = static_cast<std::uint32_t>(unsigned_value(p.at("z"), UINT32_MAX));
+            channels.t = static_cast<std::uint32_t>(unsigned_value(p.at("t"), UINT32_MAX));
+            auto model_request = LabelAnalysisRequest::segmentation_model(doc, area, channels, std::move(options), limits);
+            const auto& model = segmentation_capture(model_request.data_->options);
+            if ((has_manifest_file && model.manifest_file->sha256() != text_value(r.at(manifest_file_key))) ||
+                segmentation_model_architecture_name(model.manifest->architecture) != architecture ||
+                p.at("provider_id") != model.manifest->provider_id || p.at("weights_sha256") != model.manifest->weights_sha256 ||
+                p.at("license_spdx") != model.manifest->license_spdx)
+                throw WorkflowInputChanged("Saved segmentation model source or attribution changed");
+            return model_request;
         }
         if (method == 3) {
             keys(p, {"method", "path", "label_group", "reference_group", "level", "label_z", "label_t",
@@ -1419,13 +1687,17 @@ std::vector<std::uint64_t> LabelAnalysisKernel::publish(Document& doc,
     current(doc, request, run, cancelled);
     detail::bounded_utf8(prefix, 1024);
     const auto kept = records(doc);
-    const auto found = kept.find(run.sha256());
-    if (found == kept.end())
+    const auto kept_record = kept.find(run.sha256());
+    if (kept_record == kept.end())
         throw std::invalid_argument("Keep the label result before publishing its objects");
     const auto& d = *request.data_;
-    const auto& saved = map_value(found->second);
+    const auto& saved = map_value(kept_record->second);
     const auto* ngff_source = ngff(*run.data_);
-    if (saved.size() != (ngff_source ? 6 : 5) || (ngff_source && !saved.count("ngff_source")) ||
+    const auto* model_source = segmentation_model(*run.data_);
+    const auto* manifest_file = model_source ? model_source->capture->manifest_file.get() : nullptr;
+    if (saved.size() != ((ngff_source || manifest_file) ? 6 : 5) || (ngff_source && !saved.count("ngff_source")) ||
+        (manifest_file && (!saved.count(manifest_file_key) ||
+                           text_value(saved.at(manifest_file_key)) != manifest_file->sha256())) ||
         !saved.count("area") || !saved.count("parameters") ||
         !saved.count("parents") || !saved.count("input") || !saved.count("raster") ||
         id_value(saved.at("area")) != d.area ||
@@ -1446,6 +1718,15 @@ std::vector<std::uint64_t> LabelAnalysisKernel::publish(Document& doc,
             const auto text_bytes = property ? property->properties.size() : 0;
             detail::label_charge(publication_work, 32768 + prefix.size() + text_bytes * 4, 1, d.limits.work_bytes);
             detail::label_charge(publication_work, run.measurements()[i].channels.size(), 1024, d.limits.work_bytes);
+        }
+    }
+    if (model_source) {
+        auto publication_work = retained(*run.data_) + run.contours()->retained_bytes();
+        if (doc.image_data_properties())
+            detail::label_charge(publication_work, doc.image_data_properties()->payload_bytes(), 3, d.limits.work_bytes);
+        for (const auto& measured : run.measurements()) {
+            detail::label_charge(publication_work, 32768 + prefix.size(), 1, d.limits.work_bytes);
+            detail::label_charge(publication_work, measured.channels.size(), 1024, d.limits.work_bytes);
         }
     }
     const auto* parents = std::get_if<Value::List>(&saved.at("parents").value);
@@ -1492,6 +1773,7 @@ std::vector<std::uint64_t> LabelAnalysisKernel::publish(Document& doc,
              superpixels ? (superpixels->dog ? "dog-superpixels" : "slic")
              : request.method() == LabelAnalysisMethod::Subcellular ? "subcellular"
              : request.method() == LabelAnalysisMethod::InstanSeg ? "instanseg"
+             : model_source ? "segmentation-model"
                                                                     : "external-mask"},
             {"qpx.label-analysis.domain/1", run.measurement_domain()},
             {geometry_key, geometry_hash(geometry)}};
@@ -1528,6 +1810,17 @@ std::vector<std::uint64_t> LabelAnalysisKernel::publish(Document& doc,
             metadata["qpx.instanseg.source-label/1"] = run.source_code(index).decimal();
             metadata["qpx.instanseg.model/1"] = detail::instanseg_weights_sha256;
             metadata["qpx.instanseg.runtime/1"] = model->runtime_sha256;
+        }
+        if (model_source) {
+            const auto& m = *model_source->capture->manifest;
+            metadata["qpx.segmentation-model.id/1"] = m.model_id;
+            metadata["qpx.segmentation-model.architecture/1"] = segmentation_model_architecture_name(m.architecture);
+            metadata["qpx.segmentation-model.provider/1"] = m.provider_id;
+            metadata["qpx.segmentation-model.manifest/1"] = model_source->capture->manifest_sha256;
+            metadata["qpx.segmentation-model.weights/1"] = m.weights_sha256;
+            metadata["qpx.segmentation-model.runtime/1"] = model_source->runtime_sha256;
+            metadata["qpx.segmentation-model.license/1"] = m.license_spdx;
+            metadata["qpx.segmentation-model.source-label/1"] = run.source_code(index).decimal();
         }
         if (ngff_source) {
             const auto& p = *std::get<std::shared_ptr<const NgffLabelMaskOptions>>(d.options);
@@ -1588,6 +1881,7 @@ std::vector<std::uint64_t> LabelAnalysisKernel::publish(Document& doc,
     current(doc, request, run, cancelled);
     return doc.execute(edits, request.method() == LabelAnalysisMethod::NgffMask ? "Import NGFF label regions" :
                               request.method() == LabelAnalysisMethod::InstanSeg ? "Add InstanSeg nuclei" :
+                              model_source ? "Add segmentation model labels" :
                               superpixels ? (superpixels->dog ? "Add DoG regions" : "Add SLIC regions")
                                   : "Add subcellular spots");
 }
@@ -1680,6 +1974,12 @@ std::vector<std::string> protected_outputs(const LabelAnalysisRun& run,
     }
     if (const auto* model = LabelAnalysisKernel::instanseg(run))
         files.push_back(model->model->path());
+    if (const auto* model = LabelAnalysisKernel::segmentation_model(run)) {
+        if (model->capture->manifest_file)
+            files.push_back(model->capture->manifest_file->path());
+        if (model->weights)
+            files.push_back(model->weights->path());
+    }
     return files;
 }
 void protect_output(const LabelAnalysisRun& run, const std::string& path,
