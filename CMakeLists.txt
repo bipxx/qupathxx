@@ -281,8 +281,8 @@ if(QUPATHXX_BUILD_OPENSLIDE)
 endif()
 function(qupathxx_copy_runtime target)
   if(QUPATHXX_BUILD_GEOS AND WIN32)
-    add_custom_command(TARGET ${target} POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-      $<TARGET_FILE:GEOS::geos_c> $<TARGET_FILE:GEOS::geos> "$<TARGET_FILE_DIR:${target}>")
+    set_property(DIRECTORY APPEND PROPERTY QUPATHXX_GEOS_RUNTIME_DIRS "$<TARGET_FILE_DIR:${target}>")
+    add_dependencies(${target} qupathxx_geos_runtime)
   endif()
   if((QUPATHXX_BUNDLE_OPENSLIDE OR QUPATHXX_BUNDLE_GEOS) AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_target_properties(${target} PROPERTIES INSTALL_RPATH "$ORIGIN")
@@ -458,6 +458,17 @@ if(QUPATHXX_BUILD_PYTHON)
 endif()
 if(QUPATHXX_BUILD_TESTS)
   include(Tests)
+endif()
+if(QUPATHXX_BUILD_GEOS AND WIN32)
+  # Stage once per configuration, including when building a single consumer.
+  get_property(geos_runtime_dirs DIRECTORY PROPERTY QUPATHXX_GEOS_RUNTIME_DIRS)
+  add_custom_target(qupathxx_geos_runtime
+    COMMAND "${CMAKE_COMMAND}"
+      "-DGEOS_RUNTIME_FILES=$<TARGET_FILE:GEOS::geos_c>;$<TARGET_FILE:GEOS::geos>"
+      "-DGEOS_RUNTIME_DIRS=$<REMOVE_DUPLICATES:${geos_runtime_dirs}>"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CopyGeosRuntime.cmake"
+    COMMENT "Staging GEOS runtime DLLs"
+    VERBATIM)
 endif()
 if(QUPATHXX_USE_PCH)
   target_precompile_headers(qupathxx_core PRIVATE

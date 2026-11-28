@@ -1,5 +1,6 @@
 if(QUPATHXX_BUILD_TESTS)
   add_executable(qupathxx_json_tree_tests cpp/tests/json_tree_tests.cpp)
+  target_compile_features(qupathxx_json_tree_tests PRIVATE cxx_std_17)
   target_include_directories(qupathxx_json_tree_tests PRIVATE cpp/include)
   add_test(NAME json_tree COMMAND qupathxx_json_tree_tests)
   foreach(label_test label_analysis label_code label_mask_frame ngff_label_description label_mask_archive label_workflow label_cli label_mask_plugin region_export)

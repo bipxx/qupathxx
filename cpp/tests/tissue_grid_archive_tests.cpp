@@ -1,7 +1,9 @@
 #include "../tissue_archive.hpp"
 #include "../provenance_codec.hpp"
+#include "../filesystem_access.hpp"
 #include "../scientific_grid_codec.hpp"
 #include "../sha256.hpp"
+#include "legacy_batch_boundary.hpp"
 #include "qupathxx/project.hpp"
 #include "qupathxx/project_batch.hpp"
 #include "qupathxx/measurement_tables.hpp"
@@ -153,11 +155,13 @@ void check_tissue_grid_archives() {
         options.kind=ProjectBatchKind::Cells;reject([&]{options.validate();});
         // Only retire this test's named output under its current build directory.
         require(directory.parent_path()==std::filesystem::current_path(),"batch output cleanup stays inside test directory");
-        std::filesystem::remove_all(directory);
+        // The batch checkpoint can exceed MAX_PATH even when directory itself does not.
+        std::filesystem::remove_all(detail::access_path(directory,true));
     }
     std::filesystem::remove(path);
 #if defined(_MSC_VER) && defined(_WIN64)
-    // Pinned MSVC/x64 old archive and exact stored admission boundaries, all three parameter groups.
+    // The original MSVC/x64 receipt opened this fixture under scientific-grid-159.
+    constexpr std::size_t recorded_path_bytes=106;
     auto legacy=Project::open((std::filesystem::path(QUPATHXX_TEST_FIXTURES)/"tissue-grid-v1/pre-grid.qpxproj").u8string());
     const auto d=legacy->document(1);
     constexpr std::array<std::array<std::size_t,6>,3> expected{{
@@ -170,9 +174,8 @@ void check_tissue_grid_archives() {
         require(record->result->retained_bytes()==e[0] && record->payload_bytes()==e[1],"pre-grid retained/payload exact boundaries");
         MeasurementTableOptions opt;opt.snapshot_budget=e[2];
         require(MeasurementTableRequest(*d,MeasurementTableKind::Tissue,{id},opt).snapshot_bytes()==e[2],"pre-grid table exact bound");
-        ProjectBatchOptions batch;batch.kind=ProjectBatchKind::Tissue;batch.tissue=record->result->parameters();batch.snapshot_budget=e[3];
-        const ProjectBatchRequest request(*legacy,transform,{},batch);
-        require(request.snapshot_bytes()==e[3] && request.parameters_json().size()==e[4],"pre-grid batch exact bound/json");
+        ProjectBatchOptions batch;batch.kind=ProjectBatchKind::Tissue;batch.tissue=record->result->parameters();
+        qpx_test::check_legacy_batch_boundary(*legacy,transform,batch,recorded_path_bytes,e[3],e[4]);
         require(TissueRequest::replay(*d,id).estimated_work_bytes()==e[5],"pre-grid replay exact work bound");
     }
 #endif

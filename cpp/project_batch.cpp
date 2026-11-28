@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <charconv>
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -495,9 +496,12 @@ ProjectBatchRequest::ProjectBatchRequest(const Project& project,const StainTrans
         for(const auto& item:selection) chosen.push_back({item});
     }
     if(options.tma_only && selection.empty()) {chosen.erase(std::remove_if(chosen.begin(),chosen.end(),[&](const auto& item){return !project.entry(item.image_id).document->tma_core_count();}),chosen.end());if(chosen.empty()) throw std::invalid_argument("project has no TMA grids");}
-    std::sort(chosen.begin(),chosen.end(),[](const auto& a,const auto& b){return a.image_id<b.image_id;});std::set<std::uint64_t> ids;// Keep legacy unfiltered snapshot accounting inside the existing bookkeeping
-    // allowance; smoothed requests fully charge their new sigma metadata.
-    std::size_t charge=sizeof(Data)-sizeof(d->protected_stores)-detail::inactive_tissue_parameter_bytes(options.tissue)-
+    std::sort(chosen.begin(),chosen.end(),[](const auto& a,const auto& b){return a.image_id<b.image_id;});std::set<std::uint64_t> ids;
+    // Inactive options fit the existing bookkeeping allowance. Active options
+    // retain the full charge for the aligned storage added after tissue_grid.
+    constexpr auto option_extension_bytes=sizeof(ProjectBatchOptions)-offsetof(ProjectBatchOptions,raw_pixel_model_grid);
+    const auto inactive_options_bytes=(options.raw_pixel_model_grid || options.use_saved_stains)?0:option_extension_bytes;
+    std::size_t charge=sizeof(Data)-sizeof(d->protected_stores)-inactive_options_bytes-detail::inactive_tissue_parameter_bytes(options.tissue)-
         (options.tissue_grid?0:sizeof(options.tissue_grid))+(options.tissue_grid?sizeof(TissueGridSampling):0)+65536+d->json.capacity()+d->sha.capacity();
     if(options.kind==ProjectBatchKind::Pixels) charge+=4ULL*options.pixel_model->bytes().size()+64ULL*options.pixel_model->forest().node_count()+65536;
     if(raw_classifier_batch(options.kind)) charge+=4ULL*options.raw_pixel_model->bytes().size()+64ULL*options.raw_pixel_model->forest().node_count()+65536;
@@ -545,7 +549,10 @@ ProjectBatchRequest::ProjectBatchRequest(const Project& project,const StainTrans
         if(options.kind==ProjectBatchKind::Raw && item.object_ids.size()>10000-doc.raw_analysis_record_count()) throw std::length_error("raw batch exceeds per-image record limit");
         if(options.kind==ProjectBatchKind::Pixels && item.object_ids.size()>10000-doc.pixel_stream_record_count()) throw std::length_error("pixel batch exceeds per-image stream catalog limit");
         if(options.kind==ProjectBatchKind::RawPixels && item.object_ids.size()>10000-doc.raw_pixel_stream_record_count()) throw std::length_error("raw pixel batch exceeds per-image stream catalog limit");
-        if(item.object_ids.size()>100000-d->objects) throw std::length_error("batch exceeds 100000 source objects");d->objects+=item.object_ids.size();charge+=sizeof(Data::Selection)+item.object_ids.capacity()*sizeof(std::uint64_t);
+        if(item.object_ids.size()>100000-d->objects) throw std::length_error("batch exceeds 100000 source objects");
+        d->objects+=item.object_ids.size();
+        const auto selection_bytes=item.filtered_all_raw_objects?sizeof(Data::Selection):sizeof(ProjectBatchSelection);
+        charge+=selection_bytes+item.object_ids.capacity()*sizeof(std::uint64_t);
     }
     if(charge>=options.snapshot_budget) throw std::length_error("batch capture exceeds snapshot budget");std::size_t bytes=0;d->snapshot=project.snapshot_for_save(options.snapshot_budget-charge,bytes,&ids);d->bytes=bytes+charge;d->selections=std::move(chosen);d->capture=std::chrono::duration<double,std::milli>(Clock::now()-start).count();data_=std::move(d);
 }

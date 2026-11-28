@@ -3,6 +3,7 @@
 #include "qupathxx/project_batch.hpp"
 #include "qupathxx/measurement_tables.hpp"
 #include "../region_statistics_codec.hpp"
+#include "legacy_batch_boundary.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -135,14 +136,18 @@ void check_region_intensity(const char* fixture) {
     auto original=Project::open(fixture);auto legacy=original->document(1);
     constexpr std::array<std::size_t,5> payload{2141,2141,2149,2149,2141},table{67948,67948,67956,67956,67948};
 #if defined(_MSC_VER) && defined(_WIN64)
+    // The original MSVC/x64 receipt opened this fixture under scientific-grid-159.
+    constexpr std::size_t recorded_path_bytes=117;
     for(std::size_t i=0;i<5;++i) {
         const auto id=std::uint64_t(i+4);const auto record=legacy->analysis_record(id);
         check(record.payload_bytes()==payload[i],"old region payload boundary changed");
         MeasurementTableOptions options;options.snapshot_budget=table[i];
         check(MeasurementTableRequest(*legacy,MeasurementTableKind::Roi,{id},options).snapshot_bytes()==table[i],"old region table boundary changed");
         const auto transform=StainTransform::from_normalized(record.result.stains,record.result.white);
-        ProjectBatchOptions batch;batch.roi_kind=record.result.kind;batch.roi_sampling_policy=record.result.sampling_policy();batch.snapshot_budget=i==2 || i==3?111137:111105;
-        check(ProjectBatchRequest(*original,transform,{},batch).snapshot_bytes()==batch.snapshot_budget,"old region batch boundary changed");
+        ProjectBatchOptions batch;batch.roi_kind=record.result.kind;batch.roi_sampling_policy=record.result.sampling_policy();
+        const bool winding=i==2 || i==3;
+        qpx_test::check_legacy_batch_boundary(*original,transform,batch,recorded_path_bytes,
+            winding?111137:111105,winding?1526:1502);
     }
 #endif
     auto doc=std::make_shared<Document>(*legacy);auto project=std::make_shared<Project>();const auto image=project->add_document(doc);

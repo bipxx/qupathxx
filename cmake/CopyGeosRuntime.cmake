@@ -1,0 +1,7 @@
+foreach(directory IN LISTS GEOS_RUNTIME_DIRS)
+  file(MAKE_DIRECTORY "${directory}")
+  foreach(dll IN LISTS GEOS_RUNTIME_FILES)
+    get_filename_component(name "${dll}" NAME)
+    file(COPY_FILE "${dll}" "${directory}/${name}" ONLY_IF_DIFFERENT)
+  endforeach()
+endforeach()

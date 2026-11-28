@@ -1,4 +1,5 @@
 #pragma once
+#include "filesystem_access.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -47,6 +48,8 @@ public:
         export_checkpoint(cancelled_);temporary_=destination_;std::random_device random;constexpr char hex[]="0123456789abcdef";std::string suffix=".qpx-tmp-";
         for(int i=0;i<24;++i) suffix.push_back(hex[random()&15]);temporary_+=std::filesystem::u8path(suffix);
 #ifdef _WIN32
+        destination_=access_path(destination_);
+        temporary_=access_path(temporary_);
         if(_wsopen_s(&fd_,temporary_.c_str(),_O_WRONLY|_O_CREAT|_O_EXCL|_O_BINARY,_SH_DENYRW,_S_IREAD|_S_IWRITE)!=0) fd_=-1;
 #else
         fd_=::open(temporary_.c_str(),O_WRONLY|O_CREAT|O_EXCL,0600);

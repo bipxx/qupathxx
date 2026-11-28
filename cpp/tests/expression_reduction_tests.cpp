@@ -88,6 +88,23 @@ void exercise(const fs::path& root){
         check(run_project_batch(batch,output).reused==1,"Exact restored QPR could not reuse");
     }
     save_expression_embedding_csv(*raw,(root/"embedding.csv").u8string());save_expression_loadings_csv(*raw,(root/"loadings.csv").u8string());save_expression_reduction_svg(*raw,(root/"scatter.svg").u8string());check(read(root/"embedding.csv").find("\"O0\"")!=std::string::npos && read(root/"scatter.svg").find("data-index=\"5\"")!=std::string::npos && read(root/"scatter.svg").find(raw->id())!=std::string::npos,"Native exports lost IDs/plot associations");rejects([&]{save_expression_embedding_csv(*raw,(root/"embedding.csv").u8string());});rejects([&]{save_expression_reduction_svg(*raw,(root/"small.svg").u8string(),10);});check(!fs::exists(root/"small.svg"),"Failed SVG export published partial output");
+#ifdef _WIN32
+    const auto long_dir = root / std::string(140, 'a') / std::string(140, 'b');
+    const auto physical_dir = detail::access_path(long_dir);
+    fs::create_directories(physical_dir);
+    const auto long_csv = long_dir / "embedding.csv";
+    const auto physical_csv = detail::access_path(long_csv);
+    save_expression_embedding_csv(*raw, long_csv.u8string());
+    rejects<std::runtime_error>([&] { save_expression_embedding_csv(*raw, long_csv.u8string()); });
+    check(read(physical_csv) == read(root / "embedding.csv"), "Long-path export changed CSV bytes");
+    rejects<std::length_error>([&] {
+        save_expression_reduction_svg(*raw, (long_dir / "limited.svg").u8string(), 10);
+    });
+    fs::remove(physical_csv);
+    check(fs::is_empty(physical_dir), "Long-path export refusal left an output or temporary file");
+    fs::remove(physical_dir);
+    fs::remove(detail::access_path(long_dir.parent_path()));
+#endif
     for (const auto kind : {detail::ReductionExport::Embedding, detail::ReductionExport::Loadings,
                             detail::ReductionExport::Plot}) {
         const auto destination = root / "guarded-export";
