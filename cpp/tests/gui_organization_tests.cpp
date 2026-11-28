@@ -444,6 +444,7 @@ static void close_dialogs(const std::filesystem::path& directory) {
 #include "gui_translation_checks.hpp"
 #include "gui_layout_checks.hpp"
 #include "gui_visual_design_checks.hpp"
+#include "gui_macro_recorder_checks.hpp"
 int main(int argc,char** argv) {std::cout<<std::unitbuf;std::cerr<<std::unitbuf;
     std::cout<<std::unitbuf;
     try {
@@ -469,7 +470,16 @@ int main(int argc,char** argv) {std::cout<<std::unitbuf;std::cerr<<std::unitbuf;
         if(argc>2 && std::string(argv[2])=="--result-state") {result_state_checks::run();return 0;}
         if(argc>2 && std::string(argv[2])=="--analysis-task-paths") {analysis_tasks_checks::source_paths();return 0;}
         if(argc>3 && std::string(argv[2])=="--analysis-tasks") {analysis_tasks_checks::run(std::filesystem::u8path(argv[1]),argv[3]);return 0;}
-        const auto dir=argc>1?std::filesystem::u8path(argv[1]):std::filesystem::temp_directory_path()/("qpx-ui-organization-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));std::filesystem::create_directories(dir);
+        const bool macro_only=(argc==2 && std::string_view(argv[1])=="--macro-recorder") ||
+            (argc>2 && std::string_view(argv[2])=="--macro-recorder");
+        const auto dir=argc>1 && !(argc==2 && macro_only)?std::filesystem::u8path(argv[1]):std::filesystem::temp_directory_path()/("qpx-ui-organization-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));std::filesystem::create_directories(dir);
+        const auto check_macros=[&] {
+            const auto macro_dir=dir/"macro-recorder";
+            gui_macro_recorder_checks::run(macro_dir);
+            gui_macro_recorder_checks::json_boundaries(macro_dir);
+            gui_macro_recorder_checks::reentrant_run();
+        };
+        if(macro_only) {check_macros();return 0;}
         if(argc>2 && std::string(argv[2])=="--milestone4-review") {milestone4_review_checks::run(dir);return 0;}
         if(argc>2 && std::string(argv[2])=="--region-shortcut") {auto project=fixture(dir/"navigation.qpxproj");auto doc=project->document(1);doc->add_rectangle({400,300,80,60});project->save(project->path());region_shortcut(dir,project,doc);return 0;}
         if(argc>2 && std::string(argv[2])=="--reasons-help") {reasons_help_checks::run(dir,argc>3?argv[3]:"all");return 0;}
@@ -495,6 +505,7 @@ int main(int argc,char** argv) {std::cout<<std::unitbuf;std::cerr<<std::unitbuf;
         geometry();inspector_controls();project_filter_controls();docking_controls();right_docking_controls(dir/"docking");tool_catalog_controls();simplification_checks::headless();workflow_safety_checks::headless();
         if(argc>2 && std::string(argv[2])=="--path-field") {dialog_checks::metadata_views(dir);return 0;}
         if(argc>2 && std::string(argv[2])=="--simplification-tools") {simplification_tools_checks::headless(dir);return 0;}
+        check_macros();
         if(!std::getenv("QUPATHXX_TEST_GUI")) {std::cout<<"Native organization replay skipped: opt-in QUPATHXX_TEST_GUI\n";return 0;}
         if(argc>2 && std::string(argv[2])=="--core-paths") {core_path_checks::workflows(dir,argc>3?argv[3]:"all",argc>4?std::stoi(argv[4]):-1);return 0;}
         if(argc>2 && std::string(argv[2])=="--workflow-safety") {refusal_checks::analysis_action_context();workflow_safety_checks::workflows(dir);return 0;}

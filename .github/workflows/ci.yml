@@ -24,6 +24,10 @@ on:
         description: Build and qualify CPython 3.11/3.12 manylinux wheels and test fresh Debian consumers
         type: boolean
         default: false
+      desktop_cross_platform:
+        description: Build and package native Linux and macOS desktop workbench without Python
+        type: boolean
+        default: false
       live_reference:
         description: Also run the downloaded QuPath reference on Windows
         type: boolean
@@ -37,13 +41,13 @@ permissions:
   contents: read
 
 concurrency:
-  # Independent engine, Mac and portable gates must not cancel one another.
-  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.candidate_release_tag && 'candidate' || inputs.macos_native && 'macos' || inputs.portable_linux && 'portable' || 'engine' }}
+  # Independent engine, Mac, portable and desktop gates must not cancel one another.
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.candidate_release_tag && 'candidate' || inputs.macos_native && 'macos' || inputs.portable_linux && 'portable' || inputs.desktop_cross_platform && 'desktop' || 'engine' }}
   cancel-in-progress: true
 
 jobs:
   validate:
-    if: ${{ !inputs.candidate_release_tag && !inputs.portable_linux && !inputs.macos_native }}
+    if: ${{ !inputs.candidate_release_tag && !inputs.portable_linux && !inputs.macos_native && !inputs.desktop_cross_platform }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -132,6 +136,138 @@ jobs:
             build/ci/job/gui-overview.png
             build/ci/job/wheels/*.whl
             build/ci/job/qupathxx-windows-x64-candidate.zip
+
+  desktop-cross-platform:
+    if: ${{ inputs.desktop_cross_platform && !inputs.candidate_release_tag && !inputs.portable_linux && !inputs.macos_native }}
+    name: Native desktop (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x86_64
+          - os: macos-15
+            platform: macos-arm64
+    defaults:
+      run:
+        shell: bash
+    env:
+      BUILD_DIR: build/native-desktop
+      STAGE_DIR: build/native-desktop-stage
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Verify pinned workbench source
+        run: |
+          mkdir -p "$BUILD_DIR"
+          archive=third_party/rmlui_visual-source.zip
+          read -r expected < third_party/rmlui_visual-source.sha256
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sha256sum "$archive"
+          else
+            shasum -a 256 "$archive"
+          fi | tee "$BUILD_DIR/workbench-source.sha256"
+          read -r actual _ < "$BUILD_DIR/workbench-source.sha256"
+          test "$actual" = "$expected"
+      - name: Linux X11 and software OpenGL
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorg-dev libgl1-mesa-dev libgl1-mesa-dri xvfb xauth
+      - name: Configure GUI without Python or nanobind
+        run: |
+          platform_args=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            platform_args=(-DGLFW_BUILD_WAYLAND=OFF)
+          fi
+          cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release \
+            -DQUPATHXX_BUILD_PYTHON=OFF -DQUPATHXX_BUILD_GUI=ON -DQUPATHXX_BUILD_TESTS=ON \
+            -DQUPATHXX_BUILD_OME_ZARR=ON \
+            -DCMAKE_DISABLE_FIND_PACKAGE_Python=TRUE -DCMAKE_DISABLE_FIND_PACKAGE_Python3=TRUE \
+            -DCMAKE_DISABLE_FIND_PACKAGE_nanobind=TRUE \
+            --graphviz=build/native-desktop/targets.dot "${platform_args[@]}"
+          grep -qx 'QUPATHXX_BUILD_PYTHON:BOOL=OFF' "$BUILD_DIR/CMakeCache.txt"
+          if grep -E 'label = "(_native|nanobind)[^"]*"' "$BUILD_DIR/targets.dot"; then
+            echo 'Unexpected Python binding target'
+            exit 1
+          fi
+      - name: Build desktop tests and install targets
+        run: |
+          cmake --build "$BUILD_DIR" --parallel 2 --target \
+            qupathxx_app qupathxx_gui_design_tests qupathxx_gui_i18n_tests \
+            qupathxx_gui_organization_tests qupathxx_gui_shell_tests \
+            qupathxx_region qupathxx_format_import qupathxx_batch qupathxx_labels qupathxx_spatial_counts
+      - name: Exercise headless desktop
+        run: |
+          unset QUPATHXX_TEST_GUI
+          display=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            export LIBGL_ALWAYS_SOFTWARE=1
+            display=(xvfb-run -a)
+          fi
+          {
+            "$BUILD_DIR/qupathxx_gui_design_tests"
+            "$BUILD_DIR/qupathxx_gui_i18n_tests"
+            "${display[@]}" "$BUILD_DIR/qupathxx_app" --smoke
+            "${display[@]}" "$BUILD_DIR/qupathxx_gui_organization_tests"
+            "$BUILD_DIR/qupathxx_gui_shell_tests" "$BUILD_DIR/shell-checks" --macro-recorder
+          } > "$BUILD_DIR/headless.log" 2>&1
+          cat "$BUILD_DIR/headless.log"
+          if grep -E 'Dock host|imgui-error' "$BUILD_DIR/headless.log"; then
+            exit 1
+          fi
+      - name: Verify installed desktop and package it
+        run: |
+          cmake --install "$BUILD_DIR" --prefix "$PWD/$STAGE_DIR"
+          python_files=$(find "$STAGE_DIR" \( -iname '*.py' -o -iname '*.pyc' -o -iname '*.pyd' -o -iname '*_native*.so' \) -print)
+          if [[ -n "$python_files" ]]; then
+            printf 'Unexpected Python products:\n%s\n' "$python_files"
+            exit 1
+          fi
+          for tool in qupathxx_app qupathxx_region qupathxx_format_import qupathxx_batch qupathxx_labels qupathxx_spatial_counts; do
+            binary="$STAGE_DIR/qupathxx/$tool"
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              ldd "$binary"
+            else
+              otool -L "$binary"
+            fi
+          done > "$BUILD_DIR/dependencies.log"
+          cat "$BUILD_DIR/dependencies.log"
+          if grep -Ei 'python|not found' "$BUILD_DIR/dependencies.log"; then
+            echo 'Python or unresolved native dependency'
+            exit 1
+          fi
+          display=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            export LIBGL_ALWAYS_SOFTWARE=1
+            display=(xvfb-run -a)
+          fi
+          {
+            "${display[@]}" "$STAGE_DIR/qupathxx/qupathxx_app" --smoke
+            "$STAGE_DIR/qupathxx/qupathxx_region" --readers
+            for tool in qupathxx_format_import qupathxx_batch qupathxx_labels qupathxx_spatial_counts; do
+              "$STAGE_DIR/qupathxx/$tool" --help
+            done
+          } > "$BUILD_DIR/installed.log" 2>&1
+          cat "$BUILD_DIR/installed.log"
+          tar -czf "$BUILD_DIR/qupathxx-$PLATFORM-native-desktop.tar.gz" -C "$STAGE_DIR" .
+      - name: Desktop evidence and archive
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: desktop-cross-platform-${{ matrix.platform }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            build/native-desktop/CMakeCache.txt
+            build/native-desktop/targets.dot
+            build/native-desktop/workbench-source.sha256
+            build/native-desktop/*.log
+            build/native-desktop/qupathxx-*-native-desktop.tar.gz
 
   windows-candidate:
     if: ${{ inputs.candidate_release_tag && !inputs.portable_linux && !inputs.macos_native }}

@@ -17,11 +17,13 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string_view>
 using namespace qpx::ui;
 static void check(bool ok,const std::string& reason) {if(!ok) throw std::runtime_error(reason);}
 static std::string read(const std::filesystem::path& p) {std::ifstream f(p,std::ios::binary);return {std::istreambuf_iterator<char>(f),{}};}
 static void write(const std::filesystem::path& p,const std::string& s) {std::ofstream f(p,std::ios::binary);f<<s;check(bool(f),"fixture write");}
 #include "gui_workbench_action_checks.hpp"
+#include "gui_macro_recorder_checks.hpp"
 #include "gui_segmentation_command_checks.hpp"
 #include "gui_view_header_checks.hpp"
 #include "gui_panel_alignment_checks.hpp"
@@ -523,9 +525,12 @@ static void toolbar_overflow_contract(const std::filesystem::path& directory,
 }
 
 int main(int argc,char** argv) {std::cout<<std::unitbuf;std::cerr<<std::unitbuf;
-    if(!std::getenv("QUPATHXX_TEST_GUI")) {std::cout<<"RmlUi GL tests skipped: opt-in QUPATHXX_TEST_GUI\n";return 0;}
     try {
-        const auto directory=argc>1?std::filesystem::u8path(argv[1]):std::filesystem::temp_directory_path()/("qpx-rmlui-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        const bool macro_only=(argc==2 && std::string_view(argv[1])=="--macro-recorder") ||
+            (argc>2 && std::string_view(argv[2])=="--macro-recorder");
+        const auto directory=argc>1 && !(argc==2 && macro_only)?std::filesystem::u8path(argv[1]):std::filesystem::temp_directory_path()/("qpx-rmlui-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        if(macro_only) {gui_macro_recorder_checks::run(directory/"macro-recorder");return 0;}
+        if(!std::getenv("QUPATHXX_TEST_GUI")) {std::cout<<"RmlUi GL tests skipped: opt-in QUPATHXX_TEST_GUI\n";return 0;}
 #ifdef _WIN32
         if(argc>2 && std::string_view(argv[2])=="--accessibility") {
             accessibility_checks::run(directory);accessibility_checks::calibration(directory/"calibration");return 0;
@@ -617,6 +622,7 @@ int main(int argc,char** argv) {std::cout<<std::unitbuf;std::cerr<<std::unitbuf;
         extension_lifecycle_checks::run(directory/"extension-lifecycle");
         command_center_checks::run(directory/"command-center");
         widget_management_checks::run(directory/"widget-management");
+        gui_macro_recorder_checks::run(directory/"macro-recorder");
         components_checks::run(directory/"components");
         if(argc>2) {
             const auto source=std::filesystem::u8path(argv[2]);const auto bytes=read(source);auto specimen=qpx::Project::open(source.u8string());

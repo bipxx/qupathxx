@@ -30,6 +30,28 @@ namespace qpx {
 class GuiWorkspace {
 public:
     enum class Placement {Left,Right,StackRight,Floating,Default};
+    enum class LayoutPreset { Default, AnalysisFocus, FullWidthTables };
+
+    static constexpr const char* layout_preset_key(LayoutPreset preset) {
+        switch (preset) {
+        case LayoutPreset::AnalysisFocus: return "analysis-focus";
+        case LayoutPreset::FullWidthTables: return "full-width-tables";
+        default: return "default";
+        }
+    }
+    static constexpr const char* layout_preset_title(LayoutPreset preset) {
+        switch (preset) {
+        case LayoutPreset::AnalysisFocus: return "Analysis Focus";
+        case LayoutPreset::FullWidthTables: return "Full-Width Tables";
+        default: return "Default";
+        }
+    }
+    static std::optional<LayoutPreset> parse_layout_preset(std::string_view key) {
+        for (auto preset : {LayoutPreset::Default, LayoutPreset::AnalysisFocus, LayoutPreset::FullWidthTables})
+            if (key == layout_preset_key(preset)) return preset;
+        return std::nullopt;
+    }
+
     // Keep the old native window ID so existing primary sidebar splits load.
     static constexpr auto primary_views_pane="Primary Side Bar###Workbench Results Sidebar";
     static constexpr auto secondary_views_pane="Secondary Side Bar###Workbench Secondary Views";
@@ -79,7 +101,10 @@ private:
     rmlui_visual::SideBarPosition last_sidebar_position_=views_.sidebar_position();
     rmlui_visual::PanelPosition last_panel_position_=views_.panel_position();
     rmlui_visual::ActivityBarPosition last_activity_position_=views_.activity_bar_position();
+    rmlui_visual::ActivityBarPosition last_visible_activity_position_ = rmlui_visual::ActivityBarPosition::Side;
     rmlui_visual::PanelAlignment last_panel_alignment_=views_.panel_alignment();
+    LayoutPreset layout_preset_ = LayoutPreset::Default;
+    LayoutPreset observed_layout_preference_ = LayoutPreset::Default;
     rmlui_visual::ViewStack project_stack_{views_,keys[0]};
     std::set<std::string> presented_stacks_;
     std::array<ImGuiID,legacy_panes> stack_windows_{};
@@ -185,7 +210,8 @@ private:
                 return {FocusRegion::EditorToolbar,rmlui_visual::editor_action_view};
             return {FocusRegion::ActivityBar,{}};
         }
-        for(auto* window=ImGui::GetCurrentContext()->NavWindow;window;window=window->ParentWindow) {
+        const auto* context=ImGui::GetCurrentContext();
+        for(auto* window=context?context->NavWindow:nullptr;window;window=window->ParentWindow) {
             if(project_stacked())for(int pane:{0,2})if(window->ID==stack_windows_[pane])
                 return {view_region(keys[pane]),keys[pane]};
             if(window->ID==rail_window_)return {FocusRegion::ActivityBar,{}};
@@ -202,6 +228,83 @@ private:
             }
         }
         return {};
+    }
+
+    void sync_layout_context() {
+        controller_.sync_context_keys(shell_ ? &shell_->workbench() : nullptr, keyboard_focus(shell_).view,
+            editor_group_count_, editor_has_document_, blocked_);
+    }
+
+    LayoutPreset layout_preference() const {
+        return parse_layout_preset(preferences.layout_preset()).value_or(LayoutPreset::Default);
+    }
+
+    void configure_layout_preset(LayoutPreset preset) {
+        using rmlui_visual::ActivityBarPosition;
+        using rmlui_visual::PanelAlignment;
+        layout_preset_ = preset;
+        const bool analysis = preset == LayoutPreset::AnalysisFocus;
+        const bool tables = preset == LayoutPreset::FullWidthTables;
+        const auto position = views_.activity_bar_position();
+        if (!analysis) last_visible_activity_position_ = ActivityBarPosition::Side;
+        else if (position != ActivityBarPosition::Hidden) last_visible_activity_position_ = position;
+        views_.set_activity_bar_position(analysis ? ActivityBarPosition::Hidden : ActivityBarPosition::Side);
+        views_.set_sidebar_position(rmlui_visual::SideBarPosition::Left);
+        views_.set_panel_position(rmlui_visual::PanelPosition::Bottom);
+        views_.set_panel_alignment(analysis ? PanelAlignment::EditorWidth : PanelAlignment::FullWidth);
+        if (tables) {
+            if (views_.area(ui::BottomPanel::results) != Area::Panel)
+                views_.reset_view_location(ui::BottomPanel::results);
+            views_.reveal(ui::BottomPanel::results);
+            views_.extent(Area::Panel).fraction = 0.45f;
+        }
+        views_.set_collapsed(Area::PrimarySideBar, analysis || tables);
+        views_.set_collapsed(Area::SecondarySideBar, tables);
+        views_.set_collapsed(Area::Panel, preset == LayoutPreset::Default);
+        views_.extent(Area::Panel).maximized = false;
+        sync_layout_context();
+        portable_layout_ = true;
+        reset_ = true;
+    }
+
+    void sync_layout_preference() {
+        const auto preset = layout_preference();
+        if (preset == observed_layout_preference_) return;
+        observed_layout_preference_ = preset;
+        configure_layout_preset(preset);
+    }
+
+    void reset_layout_preference() {
+        if (preferences.values().override_value(ui::SettingScope::Workspace, ui::layout_preset_setting))
+            preferences.change(ui::SettingScope::Workspace, false, ui::layout_preset_setting, std::nullopt);
+        observed_layout_preference_ = layout_preference();
+    }
+
+    void register_layout_preset_actions() {
+        const auto add = [this](const char* id, std::string title, int group, int order,
+                std::function<void()> invoke, std::function<bool()> checked = {}) {
+            actions_.add({id,std::move(title),"View",{}, {},{{"view.layout",group,order},{"palette",group,order}}},
+                std::move(invoke), [this,checked=std::move(checked)] {
+                    return rmlui_visual::ActionStatus{true,!blocked_,checked && checked(),blocked_ ? "Finish the current dialog first." : ""};
+                });
+        };
+        add("workbench.activityBar.toggleVisibility", "Toggle Activity Bar Visibility", 4, 3,
+            [this] { toggle_activity_bar_visibility(); }, [this] {
+                return views_.activity_bar_position() != rmlui_visual::ActivityBarPosition::Hidden;
+            });
+        add("workbench.sideBar.toggleSide", "Toggle Side Bar Position", 5, 2,
+            [this] { toggle_sidebar_side(); }, [this] {
+                return views_.sidebar_position() == rmlui_visual::SideBarPosition::Right;
+            });
+        const auto add_preset = [&](const char* id, LayoutPreset preset, int order) {
+            add(id, std::string("Layout Preset: ") + layout_preset_title(preset), 6, order,
+                [this,preset] { apply_layout_preset(preset); }, [this,preset] { return layout_preset_ == preset; });
+        };
+        add_preset("workbench.layout.preset.default", LayoutPreset::Default, 0);
+        add_preset("workbench.layout.preset.analysisFocus", LayoutPreset::AnalysisFocus, 1);
+        add_preset("workbench.layout.preset.fullWidthTables", LayoutPreset::FullWidthTables, 2);
+        add("workbench.layout.preset.reset", "Reset Layout Preset", 6, 3,
+            [this] { reset_layout_preset(); });
     }
 
     bool focus_native_region(FocusRegion region) {
@@ -546,6 +649,7 @@ public:
                     return rmlui_visual::ActionStatus{true,!blocked_ && sidebar_area(views_.area(keys[0])),project_stacked(),{}};
                 });
             controller_.register_layout_actions("view.layout","palette",[this]{return blocked_;});
+            register_layout_preset_actions();
             extensions_.register_sidebar(Area::PrimarySideBar,primary_views);
             extensions_.register_sidebar(Area::SecondarySideBar,secondary_views);
             extensions_.reserve_shortcuts(ui::reserved_extension_shortcut);
@@ -556,6 +660,7 @@ public:
             extensions_.setting_definitions(),&extensions_);
         extensions_.use_settings(preferences.values());
         extensions_.use_shortcuts(preferences.keys());
+        observed_layout_preference_ = layout_preference();
         if(path_.empty()) return;
         if(path_.size()>32768 || path_.find('\0')!=std::string::npos || std::filesystem::u8path(path_).extension()!=std::filesystem::path(".ini"))
             throw std::invalid_argument("workspace layout path must be an .ini file");
@@ -576,6 +681,7 @@ public:
             if(data.rfind("; qupathxx workspace layout v1\n",0)!=0 && data.rfind("; qupathxx workspace layout v1\r\n",0)!=0) {if(reset_) return;throw std::runtime_error("unrecognized workspace layout; reset layout to replace it");}
             const auto header_end=data.find("[Window]");const auto header=data.substr(0,header_end);
             preferences.read_workspace(header);
+            observed_layout_preference_ = layout_preference();
             constexpr std::string_view disabled_marker="\n; qupathxx ui-extension-disabled=";
             std::vector<std::string> disabled_extensions;
             for(auto at=header.find(disabled_marker);at!=std::string::npos;at=header.find(disabled_marker,at+disabled_marker.size())) {
@@ -609,7 +715,10 @@ public:
                 if(header.find(marker+"\n")!=std::string::npos || header.find(marker+"\r\n")!=std::string::npos) task_=static_cast<ui::WorkflowTask>(i);
             }
             if(!reset_ && !portable_layout_)panel_.restore(header,task_==ui::WorkflowTask::Tables);
-            if(reset_) return;
+            if(reset_) {
+                reset_layout_preference();
+                return;
+            }
             const auto preference=[&](const char* key) {
                 const auto marker=std::string("\n; qupathxx ")+key+"=";
                 const auto found=header.find(marker);
@@ -617,6 +726,14 @@ public:
                 const auto start=found+marker.size();
                 return header.substr(start,header.find_first_of("\r\n",start)-start);
             };
+            const auto preset = parse_layout_preset(preference("layout-preset")).value_or(observed_layout_preference_);
+            if (!portable_layout_ && preset != LayoutPreset::Default) configure_layout_preset(preset);
+            else layout_preset_ = preset;
+            using rmlui_visual::ActivityBarPosition;
+            const auto position = views_.activity_bar_position();
+            if (position != ActivityBarPosition::Hidden) last_visible_activity_position_ = position;
+            else if (preference("activity-bar-last-visible") == "top")
+                last_visible_activity_position_ = ActivityBarPosition::Top;
             if(portable_layout_) {
                 const auto view=preference("stack-focus");
                 const auto group=views_.container(view);
@@ -646,6 +763,31 @@ public:
         } catch(const std::exception& e) {error_=e.what();writable_=false;}
     }
     bool enabled() const {return enabled_;}
+    LayoutPreset layout_preset() const { return layout_preset_; }
+    bool apply_layout_preset(LayoutPreset preset) {
+        if (!preferences.change(ui::SettingScope::Workspace, false, ui::layout_preset_setting,
+                ui::SettingValue{std::string(layout_preset_key(preset))})) return false;
+        observed_layout_preference_ = preset;
+        configure_layout_preset(preset);
+        return true;
+    }
+    void toggle_activity_bar_visibility() {
+        using rmlui_visual::ActivityBarPosition;
+        const auto position = views_.activity_bar_position();
+        if (position == ActivityBarPosition::Hidden) views_.set_activity_bar_position(last_visible_activity_position_);
+        else {
+            last_visible_activity_position_ = position;
+            views_.set_activity_bar_position(ActivityBarPosition::Hidden);
+        }
+        sync_layout_context();
+    }
+    void toggle_sidebar_side() {
+        using rmlui_visual::SideBarPosition;
+        views_.set_sidebar_position(swapped_sides() ? SideBarPosition::Left : SideBarPosition::Right);
+        sync_layout_context();
+    }
+    void reset_layout_preset() { reset(); }
+
     void set_activity_badge(std::string_view key,std::string text,bool alert=false) {
         if(text.empty()) {
             if(const auto it=activity_badges_.find(key);it!=activity_badges_.end()) {
@@ -1039,6 +1181,9 @@ public:
     void reset() {
         if(protected_)return;
         reset_=true;loaded_=false;writable_=true;error_.clear();
+        layout_preset_ = LayoutPreset::Default;
+        last_visible_activity_position_ = rmlui_visual::ActivityBarPosition::Side;
+        reset_layout_preference();
         views_.reset();
         last_sidebar_position_=views_.sidebar_position();
         last_panel_position_=views_.panel_position();
@@ -1051,11 +1196,13 @@ public:
         place_floating_.fill(false);
         restored_primary_=restored_secondary_=-1;
         restore_selection_=true;
+        sync_layout_context();
     }
     void dockspace(bool blocked=false,ui::RmlShell* shell=nullptr) {
         if(!enabled_) return;
         blocked_=blocked;
         shell_=shell;
+        sync_layout_preference();
         for(auto& mount:sidebar_mounts_)mount.submitted=false;
         stack_presented_=false;
         presented_stacks_.clear();
@@ -1362,6 +1509,7 @@ public:
     bool save() {
         if(!enabled_ || path_.empty() || !writable_) return false;
         try {
+            sync_layout_preference();
             std::string stack_focus;
             const auto focused=keyboard_focus(shell_).view;
             if(views_.stacked(views_.container(focused))) {
@@ -1374,6 +1522,11 @@ public:
             if(kept_result_preference.size()>65664 || kept_result_preference.find_first_of("\r\n")!=std::string::npos)
                 throw std::invalid_argument("Invalid kept result workspace preference");
             std::string layout_preferences="; qupathxx view-layout="+views_.serialize()+"\n";
+            layout_preferences += std::string("; qupathxx layout-preset=") + layout_preset_key(layout_preset_) + "\n";
+            using rmlui_visual::ActivityBarPosition;
+            if (views_.activity_bar_position() == ActivityBarPosition::Hidden &&
+                    last_visible_activity_position_ == ActivityBarPosition::Top)
+                layout_preferences += "; qupathxx activity-bar-last-visible=top\n";
             if(!stack_focus.empty())layout_preferences+="; qupathxx stack-focus="+stack_focus+"\n";
             layout_preferences+=preferences.workspace_header();
             for(const auto& record:slide_sessions)

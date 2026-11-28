@@ -402,20 +402,18 @@ components with the next workflow that needs them.
     [VS Code context keys](https://code.visualstudio.com/api/references/when-clause-contexts) ·
     [VS Code extension host](https://code.visualstudio.com/api/advanced-topics/extension-host)
 
-10. **Add whole-region layout options when a workflow calls for them.**
-    `PanelAlignment { FullWidth, EditorWidth }` handles the two tested bottom
-    layouts. A user can move individual views between regions. VS Code also
-    repositions the entire Panel, aligns it beneath one sidebar and lets users
-    hide or reposition the Activity Bar. The final staged build verified both
-    bottom alignments and side-by-side slide comparison. Future layout presets
-    or alignments depend on a concrete workflow requirement. Independent top-level
-    workbenches need a runtime ownership change because the renderer currently
-    permits one `Workbench` per process.
-    [Alignment model](../../rmlui_visual/include/rmlui_visual/views.hpp#L13) ·
-    [Panel alignment replay](../build/native-format-closeout/workbench-live-provider/windows-panel-alignment.log) ·
-    [Slide comparison replay](../build/native-format-closeout/workbench-live-provider/windows-slide-session.log) ·
-    [Runtime ownership](../../rmlui_visual/src/workbench.cpp#L792) ·
-    [VS Code layout customization](https://code.visualstudio.com/docs/configure/custom-layout#panel)
+10. **O05 whole-region layout presets and toggles.** View → Layout and the
+    Command Palette offer Default, Analysis Focus, and Full-Width Tables.
+    Default opens both Side Bars and collapses the Panel. Analysis Focus hides
+    the Activity Bar, collapses the Primary Side Bar, and opens the Panel at
+    editor width. Full-Width Tables collapses both Side Bars and opens Results
+    in the full-width bottom Panel. Toggle Activity Bar Visibility restores the
+    previous Side or Top position. Toggle Side Bar Position swaps the sides.
+    The workspace `.ini` keeps the preset and any subsequent geometry changes.
+    Reset Layout Preset restores the default regions and clears the workspace
+    preset override. [Workspace layout](../cpp/gui_workspace.hpp) ·
+    [Workspace setting](../cpp/gui_preferences.hpp) ·
+    [Native save and reopen checks](../cpp/tests/gui_macro_recorder_checks.hpp)
 
 ### Workbench navigation and contributions
 
@@ -555,6 +553,9 @@ Tools section instead of inserting a long list into its continuous form.
 | Family | Retained features | Entry and nested surfaces | Evidence / boundary |
 | --- | --- | --- | --- |
 | Workspace | Activity rail, viewer toolbar, fit/pan/zoom, undo/redo, object visibility, theme, scale, language, docking/stacking/floating/reset/persistence | View, Language, workspace settings, pane layout icons, Ctrl+1–4 | `gui_workspace.hpp`, `gui_shell.*`, docking/shell/i18n tests; presentation only |
+| Whole-region layout (O05) | Default, Analysis Focus, Full-Width Tables, Activity Bar visibility and Side Bar position | View → Layout, Command Palette, Layout Preset setting | Portable workspace `.ini`, including custom geometry, the last visible Activity Bar position, and reset. [Workspace layout](../cpp/gui_workspace.hpp) |
+| Action macros | Native C++ recording of registered header, project, viewer and analysis dispatches and workflow focus. Deterministic JSON export and load preserve typed parameter metadata and action context. | Start Macro Recording, Stop Macro Recording, Clear Recorded Macro, Validate Recorded Macro, Run Recorded Macro in the Command Palette. The native recorder API saves and loads `.json` files. | Validation checks registered action availability and optional current-target bindings without dispatching. Run uses the existing action handlers and their live settings. [Macro recorder](../cpp/gui_macro_recorder.hpp) · [Headless checks](../cpp/tests/gui_macro_recorder_checks.hpp) |
+| Native desktop CI | Ubuntu 24.04 x86-64 and macOS 15 arm64 Release builds, headless GUI tests and installed smoke checks | `native-desktop` on matching changes, `desktop-cross-platform` through the `desktop_cross_platform` dispatch input | Jobs verify the workbench source pin and inspect the Python-free install and runtime linkage before archiving the desktop. [Native CI](../.github/workflows/native-only.yml) · [Manual desktop CI](../.github/workflows/ci.yml) |
 | Projects | New/open/native/QuPath import review, add/readers, save/as, replace/close, recovery/checkpoints | File, Project switcher/settings, registered confirmation dialogs | `gui.cpp`, entry/startup/project/recovery checks; native project services retained |
 | Image catalogue | Thumbnails, search, metadata grouping, recent projects, missing-file filter, row actions/relink/remove, rename, metadata/description/tags | Project list, row/context menu, lower metadata inspector | `gui_project_*`, metadata/relink/remove contracts; selection is not image activation |
 | Image | Display mode, black/white/gamma/reset, calibration apply/clear/undo, overview, image information/imported properties/analysis profile | Image inspector and registered information/calibration dialogs | `gui_calibration_editor.hpp`, inspector checks; display never changes raw samples |
@@ -581,6 +582,9 @@ Tools section instead of inserting a long list into its continuous form.
 | Spatial import | Existing open-format sources including indexed/H5AD paths, input previews, image/project choice, calibration/alignment, validation/commit/cancel | Tools/Analyze → Import spatial expression; file picker | `gui_spatial_import.hpp`, indexed-import/file-picker contracts; native import interpretation retained |
 | Source and files | Checksums, active/file source, source review/acceptance, optional output/progress/cancel, recorded source state | Workflow → Source and files | Native fingerprint/source verification; exact stored identity is not relaxed |
 | Dialogs and menus | All 13 registered modal kinds, action roles/ownership, cancel/escape/close, replacement and destructive choices | `gui_dialog_contract.hpp` inventory and shared menu components | Existing registry/action tests retained; no modal or target enum entry removed |
+
+The desktop matrices enable OME-Zarr for the existing headless TMA fixture.
+`cmake/Tests.cmake` sets `/bigobj` on `qupathxx_gui_shell_tests` for MSVC builds.
 
 ## Coverage limits
 

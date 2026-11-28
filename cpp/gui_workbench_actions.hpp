@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui_header.hpp"
+#include "gui_macro_recorder.hpp"
 #include "gui_shell.hpp"
 #include "gui_tool_catalog.hpp"
 #include "gui_workflow.hpp"
@@ -95,13 +96,71 @@ public:
     };
 private:
     const Frame* frame_=nullptr;
+    GuiMacroRecorder owned_recorder_;
+    GuiMacroRecorder* recorder_ = &owned_recorder_;
+    rmlui_visual::ActionRegistry* actions_ = nullptr;
+
+    void bind_macro_actions() {
+        enum class Control { Start, Stop, Clear, Validate, Run };
+        struct Entry { Control control; const char* id; const char* title; };
+        constexpr Entry entries[] = {
+            {Control::Start, "workbench.macro.start", "Start Macro Recording"},
+            {Control::Stop, "workbench.macro.stop", "Stop Macro Recording"},
+            {Control::Clear, "workbench.macro.clear", "Clear Recorded Macro"},
+            {Control::Validate, "workbench.macro.validate", "Validate Recorded Macro"},
+            {Control::Run, "workbench.macro.run", "Run Recorded Macro"}
+        };
+        int order = 0;
+        for (const auto& entry : entries) {
+            actions_->add({entry.id,entry.title,"Analyze",{}, {},{{"palette",5,order++}}},
+                [this,control=entry.control] {
+                    switch (control) {
+                    case Control::Start: recorder_->start(); break;
+                    case Control::Stop: recorder_->stop(); break;
+                    case Control::Clear: recorder_->clear(); break;
+                    case Control::Validate: recorder_->validate(*actions_); break;
+                    case Control::Run: recorder_->replay(*actions_); break;
+                    }
+                }, [this,control=entry.control] {
+                    const bool recording = recorder_->recording();
+                    const char* reason = nullptr;
+                    if (!frame_) reason = "Open the workbench to use macro controls.";
+                    else if (frame_->tools.blocked) reason = "Finish the current dialog first.";
+                    else if (recorder_->replaying()) reason = "A macro is already running.";
+                    else {
+                        switch (control) {
+                        case Control::Start:
+                            if (recording) reason = "Macro recording is already active.";
+                            break;
+                        case Control::Stop:
+                            if (!recording) reason = "Macro recording is stopped.";
+                            break;
+                        case Control::Clear:
+                            if (recorder_->step_count() == 0) reason = "Record a macro first.";
+                            break;
+                        case Control::Validate:
+                        case Control::Run:
+                            if (recording) reason = "Stop macro recording first.";
+                            else if (recorder_->step_count() == 0) reason = "Record a macro first.";
+                            break;
+                        }
+                    }
+                    return rmlui_visual::ActionStatus{true,!reason,control == Control::Start && recording,reason ? reason : ""};
+                });
+        }
+    }
 
 public:
     GuiWorkbenchActions(const GuiWorkbenchActions&)=delete;
     GuiWorkbenchActions& operator=(const GuiWorkbenchActions&)=delete;
 
-    GuiWorkbenchActions(rmlui_visual::ActionRegistry& actions,const ToolLauncher& tools) {
-        bind_header_actions(actions,[this](HeaderCommand id){frame_->header(id);},[this](HeaderCommand id) {
+    GuiWorkbenchActions(rmlui_visual::ActionRegistry& actions,const ToolLauncher& tools,
+            GuiMacroRecorder* external_recorder = nullptr) : actions_(&actions) {
+        set_macro_recorder(external_recorder);
+        bind_header_actions(actions,[this](HeaderCommand id) {
+            frame_->header(id);
+            recorder_->record_command(command_id(id), {}, {}, "Header");
+        },[this](HeaderCommand id) {
             return frame_?frame_->header_status(id):rmlui_visual::ActionStatus{false,false,false,{}};
         });
         tools.contribute(actions,[this]{return frame_?frame_->tools:ToolContext{false,false,false,true};});
@@ -110,7 +169,10 @@ public:
                 std::vector<rmlui_visual::ActionPlacement> placements,const char* title=nullptr,bool show_shortcut=true) {
             const auto& info=command(id);
             actions.add({info.legacy_id,title?title:info.caption,category,"","",std::move(placements)},
-                [this,id,owner]{(frame_->*owner).invoke(id);},
+                [this,id,owner,category] {
+                    (frame_->*owner).invoke(id);
+                    recorder_->record_command(id, {}, {}, category);
+                },
                 [this,id,owner] {
                     if(!frame_)return rmlui_visual::ActionStatus{false,false,false,{}};
                     return (frame_->*owner).status(id);
@@ -167,7 +229,10 @@ public:
                 const auto& info=command(id);
                 actions.add_contextual({info.legacy_id,info.caption,region_run?"Analyze":commands->title,"",
                         region_run?"region roi preview stain intensity":"",std::move(placements)},
-                    [this,id](const auto& context){frame_->analysis.invoke(id,context);},
+                    [this,id,region_run,commands](const auto& context) {
+                        frame_->analysis.invoke(id,context);
+                        recorder_->record_command(id, context, {}, region_run ? "Analyze" : commands->title);
+                    },
                     [this,id](const auto& context) {
                         return frame_?frame_->analysis.status(id,context):rmlui_visual::ActionStatus{false,false,false,{}};
                     },[id]{return std::string(command_chord(id));});
@@ -190,13 +255,21 @@ public:
             const auto task=static_cast<WorkflowTask>(i);
             actions.add({workflow_action_id(task),task==WorkflowTask::Tables?"Export tables":workflow_task_labels[i],"Analyze","",keywords[i],
                     {{"analyze.workflow",0,static_cast<int>(i)},{"palette",2,static_cast<int>(i)}}},
-                [this,i]{frame_->focus_task(static_cast<WorkflowTask>(i));},[this] {
+                [this,i,task] {
+                    frame_->focus_task(task);
+                    recorder_->record(workflow_action_id(task), {}, {{"task", std::string(workflow_task_keys[i])}}, "Analyze");
+                },[this] {
                     if(!frame_)return rmlui_visual::ActionStatus{false,false,false,{}};
                     return rmlui_visual::ActionStatus{true,!frame_->tools.blocked,false,
                         frame_->tools.blocked?"Finish the current dialog first.":""};
                 });
         }
+        bind_macro_actions();
     }
+
+    GuiMacroRecorder& macro_recorder() { return *recorder_; }
+    const GuiMacroRecorder& macro_recorder() const { return *recorder_; }
+    void set_macro_recorder(GuiMacroRecorder* external) { recorder_ = external ? external : &owned_recorder_; }
 
     // All callbacks execute on the drawing thread. The frame owns the currently
     // active document, selection and dispatch targets and expires before they do.

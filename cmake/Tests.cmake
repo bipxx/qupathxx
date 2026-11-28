@@ -577,7 +577,7 @@ if(QUPATHXX_BUILD_TESTS)
       QPX_TEST_UI_LIVE_EXTENSION_SOURCE="${QPX_GUI_ARCHIVE_EXTENSION_SOURCE}"
       QPX_TEST_UI_DOCUMENT_EXTENSION_SOURCE="${QPX_GUI_DOCUMENT_EXTENSION_SOURCE}")
     if(MSVC)
-      target_compile_options(qupathxx_gui_shell_tests PRIVATE /utf-8)
+      target_compile_options(qupathxx_gui_shell_tests PRIVATE /utf-8 /bigobj)
     endif()
     target_link_libraries(qupathxx_gui_shell_tests PRIVATE qupathxx_gui glfw)
     if(WIN32)

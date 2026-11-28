@@ -15,6 +15,7 @@ namespace qpx::ui {
 using rmlui_visual::SettingScope;
 using rmlui_visual::SettingValue;
 inline constexpr auto language_setting="appearance.language";
+inline constexpr auto layout_preset_setting="workbench.layoutPreset";
 
 inline const char* shortcut_context(KeyScope scope) {
     switch(scope) {
@@ -106,6 +107,8 @@ class GuiPreferences {
         for(const auto& language:i18n::languages)choices.emplace_back(language.code);
         definitions.push_back({language_setting,"Display Language","Appearance",std::string("auto"),
             std::move(choices),{},"language locale translation"});
+        definitions.push_back({layout_preset_setting,"Layout Preset","Appearance",std::string("default"),
+            std::vector<std::string>{"default","analysis-focus","full-width-tables"},{},"layout preset workspace panels"});
         definitions.insert(definitions.end(),contributed.begin(),contributed.end());
         return definitions;
     }
@@ -250,6 +253,7 @@ public:
     const std::string& error() const {return error_;}
     const std::string& theme() const {return std::get<std::string>(values_.value(rmlui_visual::theme_setting));}
     const std::string& language() const {return std::get<std::string>(values_.value(language_setting));}
+    const std::string& layout_preset() const {return std::get<std::string>(values_.value(layout_preset_setting));}
     double scale() const {return std::get<double>(values_.value(rmlui_visual::scale_setting));}
     void read_workspace(std::string_view header) {
         constexpr auto scope=SettingScope::Workspace;
@@ -258,6 +262,7 @@ public:
         } else {
             if(auto theme=field(header,"; qupathxx theme="))values_.set(scope,rmlui_visual::theme_setting,std::string(*theme));
             if(auto language=field(header,"; qupathxx language="))values_.set(scope,language_setting,std::string(*language));
+            if(auto preset=field(header,"; qupathxx layout-preset="))values_.set(scope,layout_preset_setting,std::string(*preset));
         }
         if(const auto keys=field(header,keys_prefix)) {
             auto proposed=keys_;
