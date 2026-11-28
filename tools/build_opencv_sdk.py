@@ -49,6 +49,58 @@ def cmake_config_directory(prefix):
     return matches[0]
 
 
+def prepare_code_only_install_rules(source: str | Path) -> None:
+    """Adapt the pinned CMake install rules for the curated source tree."""
+    valgrind = b'''  if(UNIX)
+    install(FILES "${OpenCV_SOURCE_DIR}/platforms/scripts/valgrind.supp"
+                  "${OpenCV_SOURCE_DIR}/platforms/scripts/valgrind_3rdparty.supp"
+            DESTINATION "${OPENCV_OTHER_INSTALL_PATH}" COMPONENT "dev")
+  endif()'''
+    guarded_valgrind = valgrind.replace(
+        b'if(UNIX)',
+        b'if(UNIX AND EXISTS "${OpenCV_SOURCE_DIR}/platforms/scripts/valgrind.supp" '
+        b'AND EXISTS "${OpenCV_SOURCE_DIR}/platforms/scripts/valgrind_3rdparty.supp")',
+    )
+    license_install = b'''    install(
+      FILES "${filepath}"
+      DESTINATION "${OPENCV_LICENSES_INSTALL_PATH}"
+      COMPONENT licenses
+      RENAME "${library}-${name}"
+    )'''
+    licenses = b'''function(ocv_install_3rdparty_licenses library)
+  foreach(filename ${ARGN})
+    set(filepath "${filename}")
+    if(NOT IS_ABSOLUTE "${filepath}")
+      set(filepath "${CMAKE_CURRENT_LIST_DIR}/${filepath}")
+    endif()
+    get_filename_component(name "${filename}" NAME)
+''' + license_install + b'''
+  endforeach()
+endfunction()'''
+    guarded_licenses = licenses.replace(
+        license_install,
+        b'    if(EXISTS "${filepath}")\n'
+        + b'\n'.join(b'  ' + line for line in license_install.splitlines())
+        + b'\n    endif()',
+    )
+
+    path = Path(source)/'cmake/OpenCVUtils.cmake'
+    original = path.read_bytes()
+    updated = original
+    for name, upstream, adapted in (('Valgrind', valgrind, guarded_valgrind),
+                                    ('third-party license', licenses, guarded_licenses)):
+        for newline in (b'\n', b'\r\n'):
+            before = upstream.replace(b'\n', newline)
+            after = adapted.replace(b'\n', newline)
+            if before in updated or after in updated:
+                updated = updated.replace(before, after)
+                break
+        else:
+            raise RuntimeError(f'Unexpected OpenCV {name} install rule in {path}')
+    if updated != original:
+        path.write_bytes(updated)
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser()
@@ -74,6 +126,7 @@ def main():
                 if not (source_parent/member.name).resolve().is_relative_to(source_parent):
                     raise ValueError('invalid OpenCV archive path')
             package.extractall(source_parent, filter='data')
+    prepare_code_only_install_rules(source)
     prefix, build = args.prefix.resolve(), args.build_dir.resolve()
     cmake = shutil.which('cmake') or str(root/('.venv/Scripts/cmake.exe' if sys.platform == 'win32' else '.venv/bin/cmake'))
     configure = [cmake, '-S', str(source), '-B', str(build), f'-DCMAKE_INSTALL_PREFIX={prefix}']
