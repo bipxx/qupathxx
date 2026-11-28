@@ -44,13 +44,40 @@ preview transfers to16MiB; `--preview-bytes` can lower or raise that transfer ca
 up to64MiB. Preview-project decoding additionally admits at most1M pixels by
 default, independently of the existing codec's bounded private workspace.
 
-HTTPS certificate validation stays enabled. The client does not accept URL
-credentials or use implicit Windows authentication. Public requests discard cookies. Redirects
-are explicit, limited to three and restricted to the selected HTTPS server/base
-path. HTML login/viewer pages, unsupported API versions and HTTP errors refuse;
-server error bodies are not printed. Cancellation is checked around requests,
-response chunks and output; an in-flight synchronous Windows call remains subject
-to its configured I/O timeout.
+The client refuses URL credentials and disables implicit Windows authentication.
+Public requests discard cookies. Redirects are explicit, limited to three and
+restricted to the selected HTTPS server and base path. HTML login/viewer pages and
+unsupported API versions are errors. HTTP failure messages omit server error
+bodies. Cancellation is checked around requests, response chunks and output.
+Synchronous network calls use Windows I/O timeouts.
+
+## HTTPS trust on Windows
+
+The native transport uses TLS 1.2 and 1.3 with Windows system roots and certificate
+revocation checking enabled by default. It uses TLS 1.2 alone if WinHTTP rejects
+the TLS 1.3 protocol option. Add `--ca-bundle PATH` to any network command to use
+an explicit set of CA certificates for a deployment with its own trust roots.
+
+~~~powershell
+qupathxx_omero image --server https://omero.example/ --id 7 --ca-bundle C:/TLS/omero-ca.pem
+~~~
+
+The bundle must be a regular file of at most 2 MiB containing PEM-encoded
+X.509 certificates. The CLI validates it before discovery or login. The native
+transport loads the certificates into a private in-memory store and validates
+every server against the bundle's trust anchors when supplied. The bundle also
+governs HTTPS requests to linked NGFF hosts made through that transport.
+Certificate errors refuse the request and report the reason, such as an
+untrusted issuer, hostname mismatch, invalid validity dates, revocation or
+unavailable revocation status, invalid usage or signature, or a failed TLS
+handshake. Diagnostics omit credentials and response bodies. Requests to
+literal `127.0.0.1` connect directly to loopback.
+[WinHTTP protocol and certificate options](https://learn.microsoft.com/en-us/windows/win32/winhttp/option-flags) ·
+[CryptoAPI exclusive root trust](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/ns-wincrypt-cert_chain_engine_config)
+
+C++ callers can pass `OmeroTlsOptions` to `native_omero_transport`. An empty
+`ca_bundle_path` selects system roots. `check_revocation` defaults to `true` and
+the CLI uses that default. `require_tls12_or_higher` must be `true`.
 
 ## Private read access
 
@@ -220,16 +247,26 @@ credential-provider | qupathxx_omero roi-write --server https://omero.example/ -
 ```
 
 The command reads current ROIs and submits one batch of changed existing
-vector shapes with their original IDs and types. Omitted and unchanged shapes
-stay in place. New shapes, deletions, type conversions, raster edits and
-result-table upload are outside this profile. Class and measurement data can
-still be saved through `roi-exchange`. [OMERO.iviewer endpoint](https://github.com/ome/omero-iviewer/blob/v0.21.0/plugin/omero_iviewer/views.py)
+Point, Label, Rectangle, Ellipse, Line, Polygon and Polyline shapes. A batch can
+mix these types across ROIs. Polygon edits require one shell with at least
+three distinct vertices and no holes. Rectangle and Ellipse edits retain
+their native analytic hints. Lines retain exactly two endpoints. Points and
+Labels each retain one coordinate. Live raster-mask write-back remains
+owner-deferred. Use `roi-exchange` to save class and measurement results.
+[OMERO.iviewer endpoint](https://github.com/ome/omero-iviewer/blob/v0.21.0/plugin/omero_iviewer/views.py)
 
-`server-verified` requires the expected acknowledgement IDs and exact readback
-of the selected ROI collection. The endpoint offers separate read, write and
-readback requests. Concurrent changes or a lost response can leave the result
-uncertain. The client sends no automatic retry. Reread the current ROIs if the
-command cannot verify the update. [Verification](current-task.md#verified-locally---omeroiviewer-point-write-back)
+`roi-write` refuses new or duplicate IDs, type conversions, altered C/Z/T
+fields and stale source digests or revisions. Omitted and unchanged shapes
+stay in place. `server-verified` requires an acknowledgement containing exactly
+the submitted IDs and no errors, followed by matching image metadata and
+exact readback of the selected shape IDs, geometry, style, text, lock and plane
+fields. The report's `updated_types` object lists each submitted `roi:shape`
+key and its shape type.
+
+Read, write and readback are separate requests. Concurrent changes or a lost
+response can leave the result uncertain. The client issues a single update
+request. Reread the current ROIs if verification fails.
+[Point write-back verification](current-task.md#verified-locally---omeroiviewer-point-write-back)
 
 ## Open-source and public-reference evidence
 
@@ -238,8 +275,9 @@ optional. See [OME licensing](https://www.openmicroscopy.org/licensing/) and
 the [documented JSON API](https://omero.readthedocs.io/en/stable/developers/json-api.html).
 This independent client is covered by this repository's AGPL-3.0-only license.
 It links no OMERO SDK/server code and requires no local Java/Python runtime or
-paid OMERO component. Windows WinHTTP is an operating-system transport; the
-existing JPEG adapter/codec keep their own recorded licenses and notices.
+paid OMERO component. Windows WinHTTP and CryptoAPI are operating-system
+libraries. The existing JPEG adapter and codec keep their own recorded
+licenses and notices.
 
 The live reference is IDR project51, dataset51, image1884807, from Lawo et al,
 *Subdiffraction imaging of centrosomes reveals higher-order organizational
@@ -270,8 +308,11 @@ Enable `QUPATHXX_BUILD_OME_ZARR` for raw blocks and `QUPATHXX_BUILD_GEOS` plus
 supports preview projects; Windows codec use also needs the existing reader-plugin
 host. These optional capabilities are not enabled merely by selecting OMERO.
 
-Native HTTPS transport is currently Windows-only; the authored protocol tests
-use an injected native transport and do not contact external servers.
+Native HTTPS transport is currently Windows-only. The protocol tests cover
+PEM validation, in-memory certificates and refusal of plaintext on an HTTPS
+loopback connection. The exchange and CLI suites use injected transports to
+exercise mixed vector writes and acknowledgement, revision and readback failures.
+The raster-mask refusal checks run with the existing PNG reader plugin.
 `preview-project` also needs native project storage and the configured JPEG
 reader plugin. See the [evidence](benchmarks/omero/README.md) for the actual local
 native/public/offline checks. No desktop controls, SDK/wheel, packaged release or

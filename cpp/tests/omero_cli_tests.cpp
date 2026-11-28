@@ -1,4 +1,5 @@
 #include "omero_cli.hpp"
+#include "qupathxx/geometry.hpp"
 #include "qupathxx/project.hpp"
 #include "qupathxx/ome_zarr.hpp"
 #include "qupathxx/interchange.hpp"
@@ -71,17 +72,31 @@ struct Transport : OmeroSessionTransport {
               "OMERO write did not use a fresh token in the authenticated session");
         ++roi_writes;
         last_roi_write = Json::parse(body);
-        auto update = last_roi_write.at("rois").at("modified").at(0);
-        const auto old_id = update.at("oldId").get<std::string>();
-        update.erase("oldId");
-        if (apply_roi_write) {
-            const auto route = server + "api/v0/m/images/1/rois/?offset=0&limit=200";
-            auto current = Json::parse(lookup(route).body);
-            current.at("data").at(0).at("shapes").at(0).update(update);
-            json(route, current);
+        const auto image = last_roi_write.at("imageId").get<std::uint64_t>();
+        const auto route = server + "api/v0/m/images/" + std::to_string(image) + "/rois/?offset=0&limit=200";
+        auto current = Json::parse(lookup(route).body);
+        Json ids = Json::object();
+        for (auto update : last_roi_write.at("rois").at("modified")) {
+            const auto old_id = update.at("oldId").get<std::string>();
+            update.erase("oldId");
+            Json* match = nullptr;
+            for (auto& roi : current.at("data")) {
+                const auto prefix = std::to_string(roi.at("@id").get<std::uint64_t>()) + ":";
+                for (auto& value : roi.at("shapes"))
+                    if (prefix + std::to_string(value.at("@id").get<std::uint64_t>()) == old_id)
+                        match = &value;
+            }
+            check(match && !ids.contains(old_id) && match->at("@id") == update.at("@id") &&
+                      match->at("@type") == update.at("@type"),
+                  "CLI ROI update changed or repeated an oldId");
+            if (apply_roi_write && !reject_roi_write)
+                match->update(update);
+            ids[old_id] = old_id;
         }
+        if (apply_roi_write && !reject_roi_write)
+            json(route, current);
         const auto ack = reject_roi_write ? R"({"ids":{},"errors":["fixture failure"]})"
-                                          : Json{{"ids", {{old_id, old_id}}}}.dump();
+                                          : Json{{"ids", ids}}.dump();
         return {200, "application/json", {}, {ack.begin(), ack.end()}};
     }
     OmeroHttpResponse lookup(const std::string& url) const {
@@ -193,6 +208,119 @@ Json report(const Result& result) {
           "CLI report contract changed");
     return json;
 }
+
+void ca_bundle_options(const fs::path& root) {
+    const auto invalid = root / "invalid-ca.pem";
+    std::ofstream(invalid, std::ios::binary) << "this is not a PEM certificate\n";
+    for (const auto& path : {(root / "missing-ca.pem").u8string(), invalid.u8string(), std::string{}}) {
+        auto transport = fixture();
+        std::istringstream credentials("viewer &\npa%ss&= +\n");
+        const auto failure = invoke({"image", "--server", server, "--id", "7", "--login-stdin", "2",
+                                     "--ca-bundle", path}, transport, false, &credentials);
+        check((failure.status == 1 || failure.status == 2) && failure.output.empty() &&
+                  (failure.error.find("CA bundle") != std::string::npos ||
+                   failure.error.find("--ca-bundle") != std::string::npos) &&
+                  transport->requests.empty() && transport->session_requests.empty() && !transport->open &&
+                  transport->login_calls == 0 && transport->closed == 0,
+              "Invalid CA bundle was not refused before any CLI network I/O");
+    }
+#ifdef _WIN32
+    // Authored public-only X.509 fixture. No private key is retained.
+    const auto valid = root / "valid-ca.pem";
+    std::ofstream(valid, std::ios::binary) << R"pem(-----BEGIN CERTIFICATE-----
+MIIBWzCCAQKgAwIBAgIJAMJrOt2rYnPyMAoGCCqGSM49BAMCMCgxJjAkBgNVBAMT
+HVF1UGF0aFhYIE9NRVJPIENMSSBGaXh0dXJlIENBMCAXDTI0MDEwMTAwMDAwMFoY
+DzIwOTkwMTAxMDAwMDAwWjAoMSYwJAYDVQQDEx1RdVBhdGhYWCBPTUVSTyBDTEkg
+Rml4dHVyZSBDQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABEs8ywzzEuO8N56C
+TXRvXj5yrWKpz+YzQRBFATnBlX566J7Rsj8ia2DgSaQEzDsKGGThJ9AKxv/ftLe4
+faCsikejEzARMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDRwAwRAIgTOHM
+rQyNRBAUflY5MvJDmxJ12dq/sNlrB2nFhR7y/isCIAzpoxmjU3gZAz/KlOxFm2PI
+2empbUAgvfWUFS0oce8M
+-----END CERTIFICATE-----
+)pem";
+    auto transport = fixture();
+    const auto read = report(run("image", {"--id", "7", "--ca-bundle", valid.u8string()}, transport));
+    check(read.at("image").at("pixels") == 19 && transport->requests.size() == 2,
+          "CLI option parsing did not admit a valid PEM CA bundle");
+#endif
+}
+
+void vector_roi_write(const fs::path& root) {
+    auto transport = fixture(32);
+    transport->private_fixture = true;
+    transport->apply_roi_write = true;
+    transport->json(server + "api/v0/token/", {{"data", "token132"}});
+    const std::string success = R"({"success":true})";
+    transport->login_reply.body.assign(success.begin(), success.end());
+    const auto route = server + "api/v0/m/images/7/rois/?offset=0&limit=200";
+    auto page = Json::parse(transport->lookup(route).body);
+    const auto untouched = page.at("data").at(0).at("shapes").at(0).dump();
+    const auto rectangle = Json{{"@id", 31}, {"@type", schema + "Rectangle"},
+                                {"X", 1}, {"Y", 2}, {"Width", 5}, {"Height", 4}, {"TheC", 0}};
+    const auto ellipse = Json{{"@id", 32}, {"@type", schema + "Ellipse"},
+                              {"X", 8}, {"Y", 8}, {"RadiusX", 3}, {"RadiusY", 2}};
+    const auto line = Json{{"@id", 33}, {"@type", schema + "Line"},
+                           {"X1", 1}, {"Y1", 2}, {"X2", 3}, {"Y2", 5}};
+    const auto polygon = Json{{"@id", 34}, {"@type", schema + "Polygon"}, {"Points", "1,1 6,1 4,5"}};
+    page["data"][0]["shapes"].push_back(rectangle);
+    page["data"][0]["shapes"].push_back(ellipse);
+    page["data"].push_back({{"@id", 23}, {"@type", schema + "ROI"},
+                             {"shapes", Json::array({line, polygon})}});
+    page["meta"]["totalCount"] = 2;
+    transport->json(route, page);
+    const auto auth = [&](const std::string& command, const std::string& flag, const fs::path& file) {
+        std::istringstream credentials("viewer &\npa%ss&= +\n");
+        return report(invoke({command, "--server", server, "--id", "7", "--login-stdin", "2",
+                              flag, file.u8string()}, transport, false, &credentials));
+    };
+    const auto original = root / "vector-source.geojson", edited = root / "vector-edited.geojson";
+    const auto source = auth("rois", "--output", original);
+    check(source.at("shapes") == 5, "CLI lost source shapes before vector write");
+    auto geojson = Json::parse(std::ifstream(original, std::ios::binary));
+    const auto feature = [&](const char* id) -> Json& {
+        for (auto& value : geojson.at("features"))
+            if (value.at("properties").at("metadata").at("qpx.omero.shape") == id)
+                return value.at("geometry");
+        throw std::runtime_error("CLI vector edit lost a source feature");
+    };
+    const auto set_analytic = [](Json& geometry, const Roi& roi) {
+        const auto paths = roi.paths();
+        Json ring = Json::array();
+        for (const auto& point : paths.front())
+            ring.push_back({point.x, point.y});
+        ring.push_back(Json(ring.front()));
+        const auto b = roi.bounds();
+        geometry["coordinates"] = Json::array({ring});
+        geometry["qupathxx"]["bounds"] = {b.x, b.y, b.width, b.height};
+    };
+    set_analytic(feature("31"), Roi::rectangle({2, 4, 5, 3}));
+    set_analytic(feature("32"), Roi::ellipse({3, 6, 8, 4}));
+    feature("33")["coordinates"] = {{1.25, 2}, {7, 5.5}};
+    feature("34")["coordinates"] = {{{1, 1}, {7, 1}, {5, 5}, {1, 1}}};
+    std::ofstream(edited, std::ios::binary) << geojson.dump();
+
+    const auto written = auth("roi-write", "--input", edited);
+    const Json ids = {{"22:31", "22:31"}, {"22:32", "22:32"},
+                      {"23:33", "23:33"}, {"23:34", "23:34"}};
+    const Json types = {{"22:31", "Rectangle"}, {"22:32", "Ellipse"},
+                        {"23:33", "Line"}, {"23:34", "Polygon"}};
+    check(written.at("state") == "server-verified" && written.at("updated") == 4 &&
+              written.at("ids") == ids && written.at("updated_types") == types &&
+              written.at("before_rois_sha256") == source.at("rois_sha256") &&
+              written.at("after_rois_sha256") != source.at("rois_sha256") &&
+              transport->roi_writes == 1 && transport->requests.empty(),
+          "CLI vector batch did not verify the exact types, identities and digests in one POST");
+    const auto& posted = transport->last_roi_write.at("rois").at("modified");
+    check(posted.size() == 4 && posted.at(0).at("TheC") == 0 && posted.at(0).at("X") == 2.0 &&
+              posted.at(0).at("Height") == 3.0 && posted.at(1).at("X") == 7.0 &&
+              posted.at(1).at("RadiusX") == 4.0 && posted.at(2).at("X1") == 1.25 &&
+              posted.at(2).at("Y2") == 5.5 && posted.at(3).at("Points") == "1,1 7,1 5,5",
+          "CLI vector batch changed original planes or exact geometry");
+    const auto after = Json::parse(transport->lookup(route).body);
+    check(after.at("data").at(0).at("shapes").at(0).dump() == untouched,
+          "CLI vector write changed an untouched original shape");
+}
+
 void private_routes(const fs::path& root) {
     const auto credentials = "viewer &\r\npa%ss&= +\r\n";
     const auto authenticated_fixture = [] {
@@ -323,7 +451,9 @@ void captured_private_routes(const fs::path& root, const fs::path& capture) {
     const std::vector<std::string> plane{"--id", "1", "--z", "1", "--t", "1", "--input"};
     auto flags = plane;
     flags.push_back(original.u8string());
-    check(read("roi-write", flags).at("state") == "unchanged" && transport->roi_writes == 0,
+    const auto unchanged = read("roi-write", flags);
+    check(unchanged.at("state") == "unchanged" && unchanged.at("updated_types") == Json::object() &&
+              transport->roi_writes == 0,
           "Unchanged OMERO shapes were sent to the server");
     flags.back() = edited.u8string();
     check(run("roi-write", flags, transport).status == 2 && transport->roi_writes == 0,
@@ -344,6 +474,7 @@ void captured_private_routes(const fs::path& root, const fs::path& capture) {
     const auto written = read("roi-write", flags);
     check(written.at("state") == "server-verified" && written.at("updated") == 1 &&
           written.at("ids") == Json{{"1:1", "1:1"}} &&
+          written.at("updated_types") == Json{{"1:1", "Point"}} &&
           written.at("before_rois_sha256") != written.at("after_rois_sha256"),
           "ROI update did not report exact verified IDs and digests");
     auto expected_write = shape;
@@ -553,7 +684,9 @@ int main(int argc, char** argv) {
         auto transport = fixture();
         routes(root, transport);
         refusals(root);
+        ca_bundle_options(root);
         private_routes(root);
+        if (has_geos()) vector_roi_write(root);
         if (captured) captured_private_routes(root, fs::u8path(argv[2]));
         if (argc == 5) {
             check(std::string(argv[1]) == "--reader-plugins" &&

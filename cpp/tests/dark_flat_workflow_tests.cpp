@@ -1,10 +1,12 @@
 #include "qupathxx/dark_flat_workflow.hpp"
+#include "qupathxx/fluorescence_display.hpp"
 #include "qupathxx/image_data_properties.hpp"
 #include "qupathxx/project.hpp"
 #include "qupathxx/project_source.hpp"
 #include "qupathxx/workflow.hpp"
 #include "../dark_flat_cli.hpp"
 #include "quantitative_tiff_fixture.hpp"
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -34,7 +36,41 @@ void exercise(const fs::path& root){
     const auto properties=doc->image_data_properties();auto corrupt=properties->values();auto& all=std::get<V::Map>(corrupt.at("qupathxx.dark-flat-recipes/1").value);auto& record=std::get<V::Map>(all.at(id).value);record["derived_source_sha256"]=V{std::string(64,'a')};doc->set_image_data_properties(std::make_shared<ImageDataProperties>(std::move(corrupt)));rejects<std::invalid_argument>([&]{load_dark_flat_recipe(*doc,id);});doc->set_image_data_properties(properties);
     doc->set_calibration(1,1);rejects<WorkflowInputChanged>([&]{keep_dark_flat_recipe(*doc,request);});doc->undo();check(request.matches(*doc),"Calibration Undo restores capture authority");
     if(has_project()){
-        Project project;project.add_document(doc);project.save_new(project_file.u8string());auto reopened=Project::open(project_file.u8string())->document(1);const auto replay=replay_dark_flat_recipe(*reopened,id);check(replay.recipe().sha256()==id && read_dark_flat_block(replay,region)->sha256()==digest && std::signbit(replay.recipe().options.minimum_denominator),"Project save/reopen exactly replays correction recipe/source/block");
+        auto display = capture_fluorescence_display_profile(*doc);
+        display.icc_profile = IccProfileDescriptor{
+            "8168bc1d891cbb70efa8c92e69f4d4a7b651d556200dca1df3fff9c162fe098f", 252,
+            "2.1.0", "mntr", "RGB ", "XYZ ", 1, "QuPathXX scope", "custom"};
+        display.working_color_space = "icc-source";
+        display.channels[0].display_min = -100;
+        display.channels[1].gamma = 2.0;
+        const auto display_recipe = propagate_to_derived_display_profile(display, load_dark_flat_recipe(*doc, id));
+        check(display_recipe.value_domain == "qpx.dark-flat-corrected-samples/1" && display_recipe.source_record == id &&
+            display_recipe.icc_profile == display.icc_profile && display_recipe.working_color_space == display.working_color_space &&
+            display_recipe.channels == display.channels && display_recipe.composite_mode == display.composite_mode,
+            "Correction propagation preserves ICC and channel LUTs");
+        auto missing = display_recipe;
+        missing.source_record = std::string(64, '0');
+        rejects<std::invalid_argument>([&]{set_fluorescence_display_profile(*doc, missing);});
+        auto wrong_channel = display_recipe;
+        wrong_channel.channels.back().channel_index = 2;
+        rejects<std::invalid_argument>([&]{set_fluorescence_display_profile(*doc, wrong_channel);});
+        const auto display_sha = set_fluorescence_display_profile(*doc, display_recipe);
+        const auto exact_block = [&](const DarkFlatBlock& after) {
+            const auto& after_values = std::get<std::vector<double>>(after.samples().storage());
+            check(after.sha256() == digest && after.source_sha256() == result->source_sha256() &&
+                after.samples().valid() == result->samples().valid() && values.size() == after_values.size() &&
+                std::memcmp(values.data(), after_values.data(), values.size() * sizeof(double)) == 0,
+                "ICC/LUT edits preserve exact dark/flat samples, block and source identity");
+        };
+        check(request.matches(*doc), "Derived display profile preserves the dark/flat request authority");
+        exact_block(*read_dark_flat_block(request, region));
+
+        Project project;project.add_document(doc);project.save_new(project_file.u8string());auto reopened=Project::open(project_file.u8string())->document(1);
+        const auto saved_display = fluorescence_display_profile(*reopened);
+        check(saved_display == display_recipe && saved_display->sha256() == display_sha, "Derived dark/flat display profile survives reopen");
+        const auto replay=replay_dark_flat_recipe(*reopened,id);
+        check(replay.matches(*reopened) && replay.recipe().sha256()==id && std::signbit(replay.recipe().options.minimum_denominator),"Project save/reopen exactly replays correction recipe");
+        exact_block(*read_dark_flat_block(replay, region));
         *reopened=Document(reopened->server());check(!replay.matches(*reopened),"Same-address document replacement refuses old Keep authority");
         const auto original=bytes(project_file);const auto output=root/"kept.qpx";std::atomic<bool> cancel{false};
         // Use a different normalization so the existing record does not duplicate.

@@ -7,12 +7,15 @@
 #include "reader_registry.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <map>
+#include <string_view>
 using namespace qpx;
 using Json = nlohmann::json;
 namespace fs = std::filesystem;
@@ -30,6 +33,15 @@ template <class E = std::exception, class F> void refuses(F f) {
         return;
     }
     throw std::runtime_error("Invalid raw/ROI input accepted");
+}
+template <class F> void refuses_write(F f, std::string_view reason) {
+    try {
+        f();
+    } catch (const std::exception& error) {
+        check(std::string_view(error.what()).find(reason) != std::string_view::npos, error.what());
+        return;
+    }
+    throw std::runtime_error("Invalid OMERO ROI write accepted");
 }
 OmeroHttpResponse response(std::string s) {
     return {200, "application/json", {}, {s.begin(), s.end()}};
@@ -180,9 +192,9 @@ void raw_test(const fs::path& root, bool fortran, bool blosc) {
     refuses<WorkflowCancelled>([&] { save_omero_raw_bundle(*result, path + ".cancelled", &stop); });
     check(!fs::exists(fs::u8path(path + ".cancelled")), "Cancelled bundle left an output");
     refuses<WorkflowCancelled>([&] { client.raw(7, request, {}, &stop); });
-    for (const auto& p : s->calls)
-        if (p.first.rfind(store + "0/", 0) == 0 && p.first.find(".zarray") == std::string::npos)
-            check(p.second == 2, "Chunk stability check count changed");
+    for (const auto& call : s->calls)
+        if (call.first.rfind(store + "0/", 0) == 0 && call.first.find(".zarray") == std::string::npos)
+            check(call.second == 2, "Chunk stability check count changed");
 }
 void raw_failures() {
     {
@@ -427,6 +439,319 @@ void roi_failures() {
         refuses([&] { c.rois(7); });
     }
 }
+
+const std::string roi_route = origin + "api/v0/m/images/7/rois/?offset=0&limit=200";
+const std::string token_route = origin + "api/v0/token/";
+
+std::string shape_key(const Json& roi, const Json& value) {
+    return std::to_string(roi.at("@id").get<std::uint64_t>()) + ":" +
+           std::to_string(value.at("@id").get<std::uint64_t>());
+}
+Json& shape_with_key(Json& page, const std::string& key) {
+    for (auto& roi : page.at("data"))
+        for (auto& value : roi.at("shapes"))
+            if (shape_key(roi, value) == key)
+                return value;
+    throw std::runtime_error("Mock ROI update used an unknown oldId");
+}
+struct WriteTransport final : OmeroSessionTransport {
+    Transport reads;
+    Json page, image = image_row();
+    Json last_write;
+    unsigned posts = 0;
+    bool opened = false, authenticated = false;
+    std::function<void(WriteTransport&, Json&)> after_post;
+
+    explicit WriteTransport(Json source) : page(std::move(source)) { refresh_reads(); }
+    void refresh_reads() {
+        set_image(reads, image);
+        reads.json(roi_route, page);
+        reads.json(token_route, {{"data", "writeToken123"}});
+    }
+    OmeroHttpResponse get(const std::string& url, std::size_t limit, std::uint32_t timeout,
+                          const std::atomic<bool>* cancelled) override {
+        check(!opened, "Private ROI request used the anonymous transport");
+        return reads.get(url, limit, timeout, cancelled);
+    }
+    void begin_session(const std::string& base) override {
+        check(!opened && base == origin, "Unexpected ROI write session");
+        opened = true;
+    }
+    void end_session() noexcept override { opened = authenticated = false; }
+    OmeroHttpResponse session_get(const std::string& url, std::size_t limit, std::uint32_t timeout,
+                                  const std::atomic<bool>* cancelled) override {
+        check(opened && (authenticated || url == origin + "api/" || url == token_route),
+              "ROI request preceded authenticated login");
+        return reads.get(url, limit, timeout, cancelled);
+    }
+    OmeroHttpResponse post_login(const std::string& form, std::size_t, std::uint32_t,
+                                 const std::atomic<bool>*) override {
+        check(opened && !authenticated && reads.calls[token_route] == 1 &&
+                  form == "server=2&username=editor&password=fixture&csrfmiddlewaretoken=writeToken123",
+              "Unexpected test login");
+        authenticated = true;
+        return response(R"({"success":true})");
+    }
+    OmeroHttpResponse post_roi_update(const std::string& body, const std::string& csrf, std::size_t,
+                                      std::uint32_t, const std::atomic<bool>* cancelled) override {
+        workflow_checkpoint(cancelled);
+        check(opened && authenticated && csrf == "writeToken123" && reads.calls[token_route] == 2,
+              "ROI write omitted its authenticated CSRF token");
+        ++posts;
+        last_write = Json::parse(body);
+        check(last_write.at("imageId") == 7, "ROI update used another image ID");
+        Json ids = Json::object();
+        for (auto edit : last_write.at("rois").at("modified")) {
+            const auto old_id = edit.at("oldId").get<std::string>();
+            auto& existing = shape_with_key(page, old_id);
+            check(!ids.contains(old_id) && edit.at("@type") == existing.at("@type") &&
+                      edit.at("@id") == existing.at("@id"),
+                  "ROI write altered or repeated a shape's identity");
+            edit.erase("oldId");
+            existing.update(edit);
+            ids[old_id] = old_id;
+        }
+        Json ack = {{"ids", std::move(ids)}, {"errors", Json::array()}};
+        if (after_post)
+            after_post(*this, ack);
+        refresh_reads();
+        return response(ack.dump());
+    }
+};
+
+Json write_page() {
+    auto page = roi_page();
+    auto& shapes = page.at("data").at(0).at("shapes");
+    shapes.at(0)["Version"] = 3;
+    shapes.at(0)["omero:details"] = {{"updateEvent", {{"@id", 501}}}};
+    shapes.at(3)["Transform"] = nullptr;
+    // Admit both forms of a source polygon. New OMERO Points omit closure.
+    shapes.at(4)["Points"] = "1,1 6,1 5,4 1,1";
+    auto label = std::move(shapes.back());
+    shapes.erase(shapes.size() - 1);
+    const auto untouched = shape("Point", 108, {{"X", -0.0}, {"Y", 5.25}, {"Text", "Untouched"},
+                                                 {"StrokeColor", -16711936}, {"TheC", 0},
+                                                 {"Locked", true}, {"Version", 2}});
+    page["data"].push_back({{"@id", 23}, {"@type", schema + "ROI"},
+                             {"shapes", Json::array({label, untouched})}});
+    page["meta"]["totalCount"] = 2;
+    return page;
+}
+void login_writer(OmeroClient& client) { client.connect_authenticated({2, "editor", "fixture"}); }
+
+Json& feature_for(Json& edit, std::uint64_t id) {
+    for (auto& feature : edit.at("features"))
+        if (feature.at("properties").at("metadata").at("qpx.omero.shape") == std::to_string(id))
+            return feature;
+    throw std::runtime_error("Missing ROI fixture feature");
+}
+void analytic_geometry(Json& geometry, const Roi& roi) {
+    const auto b = roi.bounds();
+    const auto paths = roi.paths();
+    Json ring = Json::array();
+    for (const auto& point : paths.front())
+        ring.push_back({point.x, point.y});
+    ring.push_back(Json(ring.front()));
+    geometry["coordinates"] = Json::array({ring});
+    geometry["qupathxx"]["bounds"] = {b.x, b.y, b.width, b.height};
+}
+Json edit_vector(Json& edit, std::uint64_t id) {
+    auto& feature = feature_for(edit, id);
+    auto& geometry = feature.at("geometry");
+    switch (id) {
+    case 101:
+        analytic_geometry(geometry, Roi::rectangle({2, 1, 4, 3}));
+        feature["properties"]["name"] = "Edited rectangle";
+        feature["properties"]["isLocked"] = true;
+        feature["properties"]["color"] = {12, 34, 56};
+        return {{"X", 2.0}, {"Y", 1.0}, {"Width", 4.0}, {"Height", 3.0},
+                {"Text", "Edited rectangle"}, {"Locked", true}, {"StrokeColor", 0x0c223800}};
+    case 102:
+        analytic_geometry(geometry, Roi::ellipse({1.5, 1.25, 5, 3.5}));
+        return {{"X", 4.0}, {"Y", 3.0}, {"RadiusX", 2.5}, {"RadiusY", 1.75}};
+    case 103:
+        geometry["coordinates"] = {1.25, 1.75};
+        return {{"X", 1.25}, {"Y", 1.75}};
+    case 104:
+        geometry["coordinates"] = {{2, 1}, {6.5, 4}};
+        return {{"X1", 2.0}, {"Y1", 1.0}, {"X2", 6.5}, {"Y2", 4.0}};
+    case 105:
+        geometry["coordinates"] = {{{1, 1}, {7, 1}, {5.5, 4}, {1, 1}}};
+        return {{"Points", "1,1 7,1 5.5,4"}};
+    case 106:
+        geometry["coordinates"] = {{1, 1}, {3, 2.5}, {6, 5}, {1, 1}};
+        return {{"Points", "1,1 3,2.5 6,5 1,1"}};
+    case 107:
+        geometry["coordinates"] = {2.5, 3.5};
+        feature["properties"]["name"] = "Edited label";
+        return {{"X", 2.5}, {"Y", 3.5}, {"Text", "Edited label"}};
+    default:
+        throw std::logic_error("Unknown vector fixture edit");
+    }
+}
+
+void vector_writes() {
+    const std::array<std::uint64_t, 7> all{101, 102, 103, 104, 105, 106, 107};
+    const auto run = [&](const auto& changes) {
+        auto transport = std::make_shared<WriteTransport>(write_page());
+        auto expected = transport->page;
+        const auto untouched = shape_with_key(expected, "23:108").dump();
+        OmeroClient client(origin, transport);
+        login_writer(client);
+        const auto source = client.rois(7);
+        auto edit = Json::parse(omero_rois_geojson(*source));
+        // An omitted feature remains covered by readback.
+        edit["features"].erase(edit.at("features").size() - 1);
+        Json ids = Json::object(), types = Json::object(), modified = Json::array();
+        for (const auto id : changes) {
+            const auto old_id = (id == 107 ? "23:" : "22:") + std::to_string(id);
+            auto& target = shape_with_key(expected, old_id);
+            target.update(edit_vector(edit, id));
+            auto submitted = target;
+            submitted.erase("omero:details");
+            submitted["oldId"] = old_id;
+            modified.push_back(std::move(submitted));
+            ids[old_id] = old_id;
+            types[old_id] = target.at("@type").get<std::string>().substr(schema.size());
+        }
+        const auto report = Json::parse(client.write_roi_edits(7, edit.dump()));
+        check(report.at("image") == 7 && report.at("state") == "server-verified" &&
+                  report.at("updated") == changes.size() && report.at("ids") == ids &&
+                  report.at("updated_types") == types &&
+                  report.at("before_rois_sha256") == source->sha256() &&
+                  report.at("after_rois_sha256") != source->sha256(),
+              "ROI write report lost exact IDs, types or source digests");
+        check(transport->posts == 1 && transport->reads.calls[roi_route] == 6 &&
+                  transport->last_write == Json{{"imageId", 7}, {"rois", {{"modified", modified}}}} &&
+                  transport->page.dump() == expected.dump() &&
+                  shape_with_key(transport->page, "23:108").dump() == untouched,
+              "Vector batch payload, exact readback or untouched shape differed");
+    };
+    for (const auto id : all)
+        run(std::array<std::uint64_t, 1>{id});
+    run(all);
+}
+
+void write_refusals() {
+    const auto before_post = [](const auto& alter, std::string_view reason = {}) {
+        auto transport = std::make_shared<WriteTransport>(write_page());
+        OmeroClient client(origin, transport);
+        login_writer(client);
+        auto edit = Json::parse(omero_rois_geojson(*client.rois(7)));
+        edit_vector(edit, 101);
+        alter(edit, *transport, client);
+        refuses_write([&] { client.write_roi_edits(7, edit.dump()); }, reason);
+        check(transport->posts == 0 && transport->reads.calls[token_route] == 1,
+              "Invalid ROI preflight reached write I/O");
+    };
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        feature_for(edit, 101)["geometry"].erase("qupathxx");
+    }, "same shape type");
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        feature_for(edit, 104)["geometry"]["coordinates"] = {{1, 1}, {3, 2}, {6, 5}};
+    }, "Line to Polyline");
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        edit["omero_source_shapes"]["103"]["source"]["@type"] = schema + "Label";
+    }, "same shape type");
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        edit["omero"]["rois_sha256"] = std::string(64, '0');
+    }, "exact source");
+    for (const auto* field : {"Version", "omero:details"}) {
+        before_post([&](Json& edit, WriteTransport& transport, OmeroClient& client) {
+            shape_with_key(transport.page, "22:101")[field] = 4;
+            transport.refresh_reads();
+            // A fresh digest alone cannot authorize an edit to an older revision.
+            edit["omero"]["rois_sha256"] = client.rois(7)->sha256();
+        }, "source shape facts or revision");
+    }
+    for (const auto* field : {"TheC", "TheZ", "TheT"}) {
+        before_post([&](Json& edit, WriteTransport&, OmeroClient&) {
+            edit["omero_source_shapes"]["101"]["source"][field] = nullptr;
+            // TheC is absent on the source Rectangle, so adding it is a change too.
+        }, "source shape facts or revision");
+    }
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        feature_for(edit, 101)["geometry"]["plane"] = {{"z", 1}};
+    }, "cannot alter C/Z/T");
+    for (const auto* key : {"qpx.omero.roi", "qpx.omero.shape"}) {
+        before_post([&](Json& edit, WriteTransport&, OmeroClient&) {
+            feature_for(edit, 101)["properties"]["metadata"][key] = "999";
+        }, "shape/ROI source identity");
+    }
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        edit["omero_source_shapes"]["999"] = edit["omero_source_shapes"]["101"];
+    }, "Unknown OMERO source shape ID");
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        auto duplicate = feature_for(edit, 101);
+        duplicate["id"] = "duplicate-source-id";
+        edit["features"].push_back(std::move(duplicate));
+    }, "identity is invalid or duplicated");
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        feature_for(edit, 101)["geometry"]["qupathxx"]["bounds"][2] = 0;
+    });
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        feature_for(edit, 102)["geometry"]["qupathxx"]["bounds"][3] = -1;
+    });
+    for (const auto id : {104u, 106u}) {
+        before_post([&](Json& edit, WriteTransport&, OmeroClient&) {
+            feature_for(edit, id)["geometry"]["coordinates"] = {{1, 1}};
+        }, "at least two points");
+    }
+    for (const auto id : {103u, 107u}) {
+        before_post([&](Json& edit, WriteTransport&, OmeroClient&) {
+            feature_for(edit, id)["geometry"] = {{"type", "MultiPoint"}, {"coordinates", {{1, 1}, {2, 2}}}};
+        }, "exactly one point");
+    }
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        feature_for(edit, 103)["geometry"]["coordinates"][0] = nullptr;
+    }, "coordinate must be numeric");
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        feature_for(edit, 105)["geometry"]["coordinates"] = {{{1, 1}, {2, 2}, {1, 1}, {1, 1}}};
+    });
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        feature_for(edit, 105)["geometry"]["coordinates"] =
+            {{{0, 0}, {7, 0}, {7, 6}, {0, 6}, {0, 0}}, {{1, 1}, {1, 2}, {2, 1}, {1, 1}}};
+    }, "one shell without holes");
+    before_post([](Json& edit, WriteTransport&, OmeroClient&) {
+        feature_for(edit, 105)["geometry"] = {
+            {"type", "MultiPolygon"},
+            {"coordinates", {{{{0, 0}, {2, 0}, {0, 2}, {0, 0}}},
+                             {{{4, 4}, {6, 4}, {4, 6}, {4, 4}}}}}};
+    }, "one shell without holes");
+
+    {
+        auto transport = std::make_shared<WriteTransport>(write_page());
+        OmeroClient client(origin, transport);
+        client.connect();
+        refuses_write([&] { client.write_roi_edits(7, "{}"); }, "authenticated session");
+        check(transport->posts == 0 && !transport->reads.calls.count(roi_route),
+              "Unauthenticated write reached ROI I/O");
+    }
+
+    const auto rejected_write = [](const auto& fail, bool readback) {
+        auto transport = std::make_shared<WriteTransport>(write_page());
+        OmeroClient client(origin, transport);
+        login_writer(client);
+        auto edit = Json::parse(omero_rois_geojson(*client.rois(7)));
+        edit_vector(edit, 101);
+        edit_vector(edit, 105);
+        transport->after_post = fail;
+        refuses_write([&] { client.write_roi_edits(7, edit.dump()); }, "not verified");
+        check(transport->posts == 1 && transport->reads.calls[roi_route] == (readback ? 6u : 4u),
+              "Failed acknowledgement/readback was retried or allowed to advance");
+    };
+    rejected_write([](WriteTransport&, Json& ack) { ack["ids"].erase("22:105"); }, false);
+    rejected_write([](WriteTransport&, Json& ack) { ack["ids"]["22:999"] = "22:999"; }, false);
+    rejected_write([](WriteTransport&, Json& ack) { ack["ids"]["22:105"] = "22:101"; }, false);
+    rejected_write([](WriteTransport&, Json& ack) { ack["errors"] = {"server error"}; }, false);
+    rejected_write([](WriteTransport& t, Json&) { shape_with_key(t.page, "22:101")["X"] = 2.00001; }, true);
+    rejected_write([](WriteTransport& t, Json&) { shape_with_key(t.page, "23:108")["Y"] = 5.5; }, true);
+    rejected_write([](WriteTransport& t, Json&) { shape_with_key(t.page, "23:108")["Text"] = "Drift"; }, true);
+    rejected_write([](WriteTransport& t, Json&) { t.page["data"][1]["shapes"].erase(0); }, true);
+    rejected_write([](WriteTransport& t, Json&) { shape_with_key(t.page, "23:108")["@id"] = 999; }, true);
+    rejected_write([](WriteTransport& t, Json&) { t.image["Name"] = "Drift"; }, true);
+}
+
 void mask_test() {
     const std::vector<std::uint8_t> png = {
         0x89, 0x50, 0x4e, 0x47, 0xd,  0xa,  0x1a, 0xa,  0x0,  0x0,  0x0,  0xd,  0x49, 0x48,
@@ -494,6 +819,28 @@ void mask_test() {
         client.connect();
         refuses([&] { client.rois(7, options); });
     }
+
+    auto writer = std::make_shared<WriteTransport>(page);
+    writer->reads.values[origin + "webgateway/render_shape_mask/202/"] = {200, "image/png", {}, png};
+    OmeroClient mask_client(origin, writer);
+    login_writer(mask_client);
+    const auto original = omero_rois_geojson(*mask_client.rois(7, options));
+    const auto unchanged = Json::parse(mask_client.write_roi_edits(7, original, options));
+    check(unchanged.at("state") == "unchanged" && unchanged.at("updated_types") == Json::object(),
+          "Unchanged raster mask did not remain in place");
+    auto mask_edit = Json::parse(original);
+    feature_for(mask_edit, 202)["properties"]["name"] = "Edited mask";
+    refuses_write([&] { mask_client.write_roi_edits(7, mask_edit.dump(), options); },
+                  "raster-mask write-back is owner-deferred");
+    mask_edit = Json::parse(original);
+    feature_for(mask_edit, 202)["geometry"] = {{"type", "Point"}, {"coordinates", {2, 2}}};
+    refuses_write([&] { mask_client.write_roi_edits(7, mask_edit.dump(), options); },
+                  "raster-mask write-back is owner-deferred");
+    mask_edit = Json::parse(original);
+    mask_edit["omero_source_shapes"]["202"]["mask"]["bits_hex"] = "0000";
+    refuses_write([&] { mask_client.write_roi_edits(7, mask_edit.dump(), options); },
+                  "raster-mask write-back is owner-deferred");
+    check(writer->posts == 0, "Raster mask was sent to the live write endpoint");
 }
 void plugin_failures(const fs::path& root) {
     auto bytes = frame(std::vector<std::uint8_t>(32, 17), 1);
@@ -552,6 +899,8 @@ int main(int argc, char** argv) {
         roi_test(root);
         roi_exact_ids();
         roi_failures();
+        vector_writes();
+        write_refusals();
         if (plugins) {
             raw_test(root, false, true);
             plugin_failures(root);
@@ -559,7 +908,7 @@ int main(int argc, char** argv) {
         }
         std::cout << "Native OMERO exchange: exact raw bits/axes/endian/chunks/calibration, "
                      "bounded/stable source, ROI geometry/planes/IDs/styles/results, source-frame "
-                     "refusals and new-only export pass"
+                     "refusals, verified vector batches and new-only export pass"
                   << (plugins ? "; optional Blosc ABI passes" : "") << '\n';
         return 0;
     } catch (const std::exception& e) {

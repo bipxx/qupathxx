@@ -54,6 +54,41 @@ CSV/save/replay, batch and stale/no-overwrite cases. It does not establish
 fluorescence cell-detector accuracy, spectral unmixing, compensation, positivity
 thresholds or general multiplex/vendor compatibility.
 
+## O01 Fluorescence display profiles, ICC metadata and channel LUTs
+
+`capture_fluorescence_display_profile` builds display defaults from raw channel
+names and sample types. For ICC profiles exposed by the native TIFF or reader
+plug-in hooks, it records the exact source byte SHA-256, byte size, header fields
+and description. The descriptor supports ICC v2 ASCII and ICC v4 UTF-16BE
+descriptions, using the first localized entry for v4. The RGBA8 preview carries
+the descriptor and working color space as metadata. [ICC profile specifications](https://www.color.org/icc_specs2a/)
+
+Use `set_fluorescence_display_profile` to save a profile with channel windows,
+visibility, color, LUT, gamma, opacity and optional wavelengths. A profile is an
+undoable image property with its own digest, including the exact floating-point
+bits and channel order. `propagate_fluorescence_display_profile` copies it to
+another compatible document. `propagate_to_derived_display_profile` binds it to
+a retained dark/flat or linear-unmixing recipe. Dark/flat keeps the original LUTs.
+Unmixing assigns styles by measured input index and labels outputs in component
+and residual order. Wavelengths follow measured residuals where available.
+
+`render_fluorescence_display_view` maps each sample into its display window,
+applies the selected linear or normalized `log1p` curve, then raises the
+normalized value to `1 / gamma` and applies opacity. Composite mode adds the
+visible colors and clamps to RGB8. Single-channel mode renders the first visible
+channel in grayscale or its configured pseudocolor. Valid pixels with a nonfinite
+displayed sample are magenta, and invalid pixels are transparent.
+`project_to_tiff_view` maps the first three visible channels and their windows
+while preserving the TIFF plane and canvas geometry.
+
+Inspect the saved profile or the defaults captured from the source with
+`qupathxx_batch --inspect-fluorescence-display PROJECT --image ID`. The JSON
+report includes the profile digest, sample domain, ICC descriptor and channel
+LUTs. Display metadata is independent of quantitative input and result identity.
+Native regressions compare raw sample bytes, ROI statistics, cell masks and
+measurements, and corrected and unmixed sample bytes and digests across display
+edits and project reopen.
+
 ## Spatial counts: import selected genes at explicit positions
 
 Prepare three **uncompressed** open text files following this association profile.

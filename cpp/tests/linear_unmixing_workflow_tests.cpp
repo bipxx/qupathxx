@@ -1,4 +1,5 @@
 #include "qupathxx/linear_unmixing_workflow.hpp"
+#include "qupathxx/fluorescence_display.hpp"
 #include "qupathxx/project.hpp"
 #include "qupathxx/project_source.hpp"
 #include "qupathxx/linear_unmixing_io.hpp"
@@ -11,6 +12,7 @@
 #include <future>
 #include <iostream>
 #include <cstring>
+#include <utility>
 using namespace qpx;
 namespace fs=std::filesystem;
 using V=ImageDataValue;
@@ -97,8 +99,46 @@ void exercise(const fs::path& root,bool handoff){
     auto changed_operator=original.recipe();changed_operator.operator_sha256=std::string(64,'a');rejects<WorkflowInputChanged>([&]{restore_linear_unmix_recipe(*doc,changed_operator);});
     rejects<WorkflowInputChanged>([&]{restore_linear_unmix_recipe(*doc,corrected.recipe());});rejects<WorkflowInputChanged>([&]{restore_linear_unmix_recipe(*doc,original.recipe(),correction);});same(corrected_out,restore_linear_unmix_recipe(*doc,corrected.recipe(),correction).source()->read(region));
     auto orphan=properties->values();orphan.erase("qupathxx.dark-flat-recipes/1");doc->set_image_data_properties(std::make_shared<ImageDataProperties>(std::move(orphan)));check(!corrected.matches(*doc),"Corrupt/orphan parent never falls back to original samples");rejects<std::out_of_range>([&]{replay_linear_unmix_recipe(*doc,corrected_id);});doc->set_image_data_properties(properties);check(corrected.matches(*doc),"Restoring exact parent restores match");
-    if(has_project()){Project project;project.add_document(doc);project.save_new(project_file.u8string());auto reopened=Project::open(project_file.u8string())->document(1);
-        auto replay=replay_linear_unmix_recipe(*reopened,id);check(replay.recipe().sha256()==id && replay.source()->sha256()==original.source()->sha256(),"Project restores exact original unmix source/recipe");same(out,replay.source()->read(region));same(corrected_out,replay_linear_unmix_recipe(*reopened,corrected_id).source()->read(region));
+    if(has_project()){
+        auto display = capture_fluorescence_display_profile(*doc);
+        display.icc_profile = IccProfileDescriptor{
+            "8168bc1d891cbb70efa8c92e69f4d4a7b651d556200dca1df3fff9c162fe098f", 252,
+            "2.1.0", "mntr", "RGB ", "XYZ ", 1, "QuPathXX scope", "custom"};
+        display.working_color_space = "icc-source";
+        display.composite_mode = false;
+        display.channels[0].color_rgb = 0x80ffffu;
+        display.channels[0].excitation_nm = 488;
+        display.channels[1].opacity = 0.5;
+        std::swap(display.channels[0], display.channels[1]);
+        const auto retained = load_linear_unmix_recipe(*doc, corrected_id);
+        const auto display_recipe = propagate_to_derived_display_profile(display, retained);
+        const auto names = retained.matrix.output_names();
+        check(display_recipe.value_domain == "qpx.linear-unmixed-samples/1" && display_recipe.source_record == corrected_id &&
+            display_recipe.icc_profile == display.icc_profile && display_recipe.working_color_space == display.working_color_space &&
+            !display_recipe.composite_mode && display_recipe.channels.size() == names.size(), "Unmixing propagation preserves ICC and display mode");
+        for (std::size_t i = 0; i < names.size(); ++i)
+            check(display_recipe.channels[i].channel_index == i && display_recipe.channels[i].channel_name == names[i],
+                "Unmixing display channels follow component and residual order");
+        check(display_recipe.channels[0].color_rgb == display.channels[1].color_rgb &&
+            display_recipe.channels[1].opacity == display.channels[0].opacity && !display_recipe.channels[0].excitation_nm &&
+            display_recipe.channels[2].excitation_nm == display.channels[1].excitation_nm,
+            "Unmixing uses the measured-index style and preserves residual wavelength metadata");
+        auto wrong_channel = display_recipe;
+        wrong_channel.channels.back().channel_index = static_cast<std::uint32_t>(names.size());
+        rejects<std::invalid_argument>([&]{set_fluorescence_display_profile(*doc, wrong_channel);});
+        const auto source_sha = corrected.source()->sha256();
+        const auto display_sha = set_fluorescence_display_profile(*doc, display_recipe);
+        check(corrected.matches(*doc) && corrected.source()->sha256() == source_sha, "Display profile preserves the unmix request and source identity");
+        same(corrected_out, corrected.source()->read(region));
+
+        Project project;project.add_document(doc);project.save_new(project_file.u8string());auto reopened=Project::open(project_file.u8string())->document(1);
+        const auto saved_display = fluorescence_display_profile(*reopened);
+        check(saved_display == display_recipe && saved_display->sha256() == display_sha, "Unmixing display profile survives project reopen");
+        auto replay=replay_linear_unmix_recipe(*reopened,id);check(replay.recipe().sha256()==id && replay.source()->sha256()==original.source()->sha256(),"Project restores exact original unmix source/recipe");same(out,replay.source()->read(region));
+        const auto corrected_replay = replay_linear_unmix_recipe(*reopened, corrected_id);
+        check(corrected_replay.matches(*reopened) && corrected_replay.source()->sha256() == source_sha,
+            "Reopened display profile preserves exact corrected unmixing authority and source digest");
+        same(corrected_out, corrected_replay.source()->read(region));
         auto zero_replay=replay_linear_unmix_recipe(*reopened,zero_id);check(std::signbit(zero_replay.recipe().matrix.coefficients[1]),"Project round trip preserves signed-zero matrix");
         cli(root,project_file,signal,dark,flat,corrected_matrix,correction_id);
         *reopened=Document(reopened->server());check(!replay.matches(*reopened),"Same-address document replacement invalidates capture");}

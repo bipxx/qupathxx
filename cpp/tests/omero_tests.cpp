@@ -1,3 +1,10 @@
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include "omero_tls.hpp"
+#endif
 #include "qupathxx/omero.hpp"
 #include "qupathxx/workflow.hpp"
 #include "qupathxx/project.hpp"
@@ -8,6 +15,7 @@
 #include <fstream>
 #include <future>
 #include <iostream>
+#include <string_view>
 using namespace qpx;
 using Json = nlohmann::json;
 namespace fs = std::filesystem;
@@ -24,6 +32,259 @@ template <class E = std::exception, class F> void refuses(F action) {
     }
     throw std::runtime_error("Invalid OMERO operation was accepted");
 }
+template <class F> void refuses_with(F action, std::string_view reason) {
+    try {
+        action();
+    } catch (const std::exception& error) {
+        check(std::string_view(error.what()).find(reason) != std::string_view::npos, error.what());
+        return;
+    }
+    throw std::runtime_error("Invalid OMERO TLS operation was accepted");
+}
+
+#ifdef _WIN32
+using Certificate = std::unique_ptr<const CERT_CONTEXT, decltype(&CertFreeCertificateContext)>;
+struct KeyProvider {
+    HCRYPTPROV value = 0;
+    ~KeyProvider() {
+        if (value)
+            CryptReleaseContext(value, 0);
+    }
+};
+struct Key {
+    HCRYPTKEY value = 0;
+    ~Key() {
+        if (value)
+            CryptDestroyKey(value);
+    }
+};
+Certificate self_signed(const wchar_t* name, bool expired = false) {
+    CRYPT_KEY_PROV_INFO key_info{};
+    key_info.dwProvType = PROV_RSA_AES;
+    key_info.dwFlags = CRYPT_VERIFYCONTEXT;
+    key_info.dwKeySpec = AT_SIGNATURE;
+    KeyProvider provider;
+    check(CryptAcquireContextW(&provider.value, nullptr, nullptr, key_info.dwProvType,
+                               key_info.dwFlags) != FALSE,
+          "Could not open an ephemeral RSA provider");
+    Key key;
+    check(CryptGenKey(provider.value, key_info.dwKeySpec, 2048u << 16, &key.value) != FALSE,
+          "Could not generate an ephemeral RSA signing key");
+    DWORD name_size = 0;
+    check(CertStrToNameW(X509_ASN_ENCODING, name, CERT_X500_NAME_STR, nullptr,
+                        nullptr, &name_size, nullptr) != FALSE,
+          "Could not size the fixture certificate name");
+    std::vector<BYTE> encoded_name(name_size);
+    check(CertStrToNameW(X509_ASN_ENCODING, name, CERT_X500_NAME_STR, nullptr,
+                        encoded_name.data(), &name_size, nullptr) != FALSE,
+          "Could not encode the fixture certificate name");
+    CERT_NAME_BLOB subject{name_size, encoded_name.data()};
+    // RSA/SHA-1 uses the legacy signing path supported by this in-memory key.
+    char signature_oid[] = szOID_RSA_SHA1RSA;
+    CRYPT_ALGORITHM_IDENTIFIER signature{signature_oid, {}};
+    SYSTEMTIME start{2020, 1, 0, 1, 0, 0, 0, 0};
+    SYSTEMTIME end{2045, 1, 0, 1, 0, 0, 0, 0};
+    if (expired) {
+        start.wYear = 2000;
+        end.wYear = 2001;
+    }
+    const auto certificate = CertCreateSelfSignCertificate(
+        provider.value, &subject, CERT_CREATE_SELFSIGN_NO_KEY_INFO,
+        &key_info, &signature, &start, &end, nullptr);
+    if (!certificate) {
+        const auto error = GetLastError();
+        throw std::runtime_error("Could not create an ephemeral self-signed X.509 certificate (GetLastError " +
+                                 std::to_string(error) + ")");
+    }
+    return Certificate(certificate, CertFreeCertificateContext);
+}
+struct CloseStore {
+    void operator()(HCERTSTORE store) const noexcept { CertCloseStore(store, 0); }
+};
+std::unique_ptr<void, CloseStore> roots_for(PCCERT_CONTEXT certificate = nullptr) {
+    std::unique_ptr<void, CloseStore> store(CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, 0, nullptr));
+    check(bool(store), "Could not create the test root store");
+    if (certificate)
+        check(CertAddCertificateContextToStore(store.get(), certificate, CERT_STORE_ADD_NEW, nullptr) != FALSE,
+              "Could not add a test root certificate");
+    return store;
+}
+std::string pem(PCCERT_CONTEXT certificate) {
+    DWORD size = 0;
+    constexpr DWORD flags = CRYPT_STRING_BASE64HEADER;
+    check(CryptBinaryToStringA(certificate->pbCertEncoded, certificate->cbCertEncoded,
+                               flags, nullptr, &size) != FALSE,
+          "Could not size the fixture certificate PEM");
+    std::string result(size, '\0');
+    check(CryptBinaryToStringA(certificate->pbCertEncoded, certificate->cbCertEncoded,
+                               flags, result.data(), &size) != FALSE,
+          "Could not encode the fixture certificate PEM");
+    result.resize(size);
+    return result;
+}
+#endif
+
+void tls_options(const fs::path& root) {
+    OmeroTlsOptions options;
+    options.validate();
+    options.require_tls12_or_higher = false;
+    refuses_with([&] { options.validate(); }, "requires TLS 1.2");
+    refuses_with([&] { native_omero_transport(options); }, "requires TLS 1.2");
+    options.require_tls12_or_higher = true;
+    options.ca_bundle_path = std::string("ca\0.pem", 7);
+    refuses_with([&] { options.validate(); }, "CA bundle path");
+    options.ca_bundle_path = std::string(4097, 'a');
+    refuses_with([&] { options.validate(); }, "CA bundle path");
+
+    const auto path = root / "ca-bundle.pem";
+    options.ca_bundle_path = path.u8string();
+    refuses_with([&] { options.validate(); }, "CA bundle");
+    const auto write = [&](std::string_view contents) {
+        std::ofstream file(path, std::ios::binary | std::ios::trunc);
+        file.write(contents.data(), static_cast<std::streamsize>(contents.size()));
+        file.close();
+        check(bool(file), "Could not write the test CA bundle");
+    };
+    for (const auto* invalid : {
+             "", "  \n", "invalid PEM",
+             "-----BEGIN CERTIFICATE-----\nMAMCAQA=\n",
+             "-----BEGIN CERTIFICATE-----\nMAMCAQA=\n-----END PRIVATE KEY-----\n",
+             "-----BEGIN CERTIFICATE-----\n%%==\n-----END CERTIFICATE-----\n",
+             "-----BEGIN CERTIFICATE-----\nMAMCAQA=\n-----END CERTIFICATE-----\n"}) {
+        write(invalid);
+        refuses_with([&] { options.validate(); }, "CA bundle");
+    }
+    write(std::string(2u * 1024 * 1024 + 1, ' '));
+    refuses_with([&] { options.validate(); }, "CA bundle");
+#ifdef _WIN32
+    const auto valid = self_signed(L"CN=localhost");
+    const auto alternate = self_signed(L"CN=alternate.invalid");
+    const auto valid_pem = pem(valid.get());
+    write(valid_pem + "\n" + pem(alternate.get()));
+    options.validate();
+    check(bool(native_omero_transport(options)), "Valid CA bundle did not construct a native transport");
+    write(valid_pem + "trailing data\n");
+    refuses_with([&] { options.validate(); }, "PEM certificate framing");
+#endif
+}
+
+#ifdef _WIN32
+void certificate_policy() {
+    const auto local = self_signed(L"CN=localhost");
+    const auto wrong_name = self_signed(L"CN=other.invalid");
+    const auto old = self_signed(L"CN=localhost", true);
+    const auto empty = roots_for();
+    const auto local_roots = roots_for(local.get());
+    const auto wrong_roots = roots_for(wrong_name.get());
+    const auto old_roots = roots_for(old.get());
+    const auto verify = [](PCCERT_CONTEXT certificate, HCERTSTORE roots) {
+        return detail::verify_omero_server_certificate(certificate, roots, L"localhost", false);
+    };
+    for (const auto store : {empty.get(), wrong_roots.get()}) {
+        const auto result = verify(local.get(), store);
+        check(!result.verified && result.reason &&
+                  std::string_view(result.reason).find("untrusted root CA") != std::string_view::npos,
+              "A certificate outside the exclusive root store was accepted or misdiagnosed");
+    }
+    const auto mismatch = verify(wrong_name.get(), wrong_roots.get());
+    check(!mismatch.verified && mismatch.reason &&
+              std::string_view(mismatch.reason).find("hostname mismatch") != std::string_view::npos,
+          "An explicit root bypassed TLS hostname checking");
+    const auto expired = verify(old.get(), old_roots.get());
+    check(!expired.verified && expired.reason &&
+              std::string_view(expired.reason).find("expired or not yet valid") != std::string_view::npos,
+          "An explicit root bypassed TLS date validity");
+    const auto accepted = verify(local.get(), local_roots.get());
+    check(accepted.verified && accepted.error == ERROR_SUCCESS && !accepted.reason,
+          accepted.reason ? accepted.reason : "Matching localhost trust anchor was rejected");
+}
+
+struct Winsock {
+    Winsock() {
+        WSADATA data{};
+        check(WSAStartup(MAKEWORD(2, 2), &data) == 0, "Could not initialize Winsock");
+    }
+    ~Winsock() { WSACleanup(); }
+    Winsock(const Winsock&) = delete;
+};
+struct Socket {
+    explicit Socket(SOCKET socket) : value(socket) {}
+    ~Socket() {
+        if (value != INVALID_SOCKET)
+            closesocket(value);
+    }
+    Socket(const Socket&) = delete;
+    SOCKET value;
+};
+void invalid_tls_loopback() {
+    const Winsock winsock;
+    const Socket listener(socket(AF_INET, SOCK_STREAM, IPPROTO_TCP));
+    check(listener.value != INVALID_SOCKET, "Could not open the TLS test listener");
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    int size = sizeof(address);
+    check(bind(listener.value, reinterpret_cast<const sockaddr*>(&address), size) == 0 &&
+              listen(listener.value, 1) == 0 &&
+              getsockname(listener.value, reinterpret_cast<sockaddr*>(&address), &size) == 0,
+          "Could not bind the TLS test listener");
+
+    std::atomic<bool> request_finished{false};
+    auto peer = std::async(std::launch::async, [listening_socket = listener.value, &request_finished] {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        bool exchanged_alert = false;
+        // WinHTTP can retry on a fresh connection after a fatal handshake alert.
+        while (!request_finished.load() && std::chrono::steady_clock::now() < deadline) {
+            fd_set readers;
+            FD_ZERO(&readers);
+            FD_SET(listening_socket, &readers);
+            timeval timeout{0, 25000};
+            const auto ready = select(0, &readers, nullptr, nullptr, &timeout);
+            if (ready == 0)
+                continue;
+            if (ready != 1)
+                return false;
+            const Socket client(accept(listening_socket, nullptr, nullptr));
+            if (client.value == INVALID_SOCKET)
+                return false;
+            const DWORD io_timeout = 1500;
+            const auto* option = reinterpret_cast<const char*>(&io_timeout);
+            if (setsockopt(client.value, SOL_SOCKET, SO_RCVTIMEO, option, sizeof(io_timeout)) != 0 ||
+                setsockopt(client.value, SOL_SOCKET, SO_SNDTIMEO, option, sizeof(io_timeout)) != 0)
+                return false;
+            char client_hello[4096]{};
+            if (recv(client.value, client_hello, sizeof(client_hello), 0) <= 0 || client_hello[0] != 0x16)
+                return false;
+            // TLS 1.2 alert record carrying a fatal handshake_failure.
+            constexpr std::uint8_t alert[] = {0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28};
+            const auto sent = send(client.value, reinterpret_cast<const char*>(alert), sizeof(alert), 0);
+            const auto shutdown_result = shutdown(client.value, SD_SEND);
+            if (sent != static_cast<int>(sizeof(alert)) || shutdown_result != 0)
+                return false;
+            exchanged_alert = true;
+        }
+        return exchanged_alert;
+    });
+    const auto started = std::chrono::steady_clock::now();
+    std::string diagnostic;
+    try {
+        native_omero_transport()->get(
+            "https://127.0.0.1:" + std::to_string(ntohs(address.sin_port)) + "/api/",
+            1024, 2000, nullptr);
+    } catch (const std::runtime_error& error) {
+        diagnostic = error.what();
+    }
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    request_finished.store(true);
+    if (!peer.get())
+        throw std::runtime_error("Loopback listener did not receive a ClientHello and send a fatal TLS alert. "
+                                 "Diagnostic: " + diagnostic);
+    if (diagnostic.find("OMERO HTTPS TLS refused:") == std::string::npos)
+        throw std::runtime_error("Expected WinHTTP to report a TLS refusal. Diagnostic: " + diagnostic);
+    check(elapsed < std::chrono::seconds(1), "Loopback TLS refusal took 1000 ms or more");
+}
+#endif
+
 OmeroHttpResponse response(std::string text, std::string type = "application/json",
                            unsigned status = 200) {
     return {status, std::move(type), {}, std::vector<std::uint8_t>(text.begin(), text.end())};
@@ -313,11 +574,16 @@ int main(int argc, char** argv) {
             ("omero-protocol-" +
              std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         check(fs::create_directory(root), "Unique OMERO fixture directory");
+        tls_options(root);
+#ifdef _WIN32
+        certificate_policy();
+        invalid_tls_loopback();
+#endif
         protocol(root);
         failures();
         std::cout
             << "Native OMERO protocol: typed hierarchy/metadata/exact IDs, source-bound previews, "
-               "redirects/HTTP/errors/limits/cancel/owner and atomic new-only export pass\n";
+               "TLS refusals, redirects/HTTP/errors/limits/cancel/owner and atomic new-only export pass\n";
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

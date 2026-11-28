@@ -13,6 +13,13 @@ struct OmeroLimits {
     std::uint32_t timeout_ms = 15000;
     void validate() const;
 };
+struct OmeroTlsOptions {
+    // A PEM CA bundle replaces Windows system root trust when supplied.
+    std::string ca_bundle_path;
+    bool check_revocation = true;
+    bool require_tls12_or_higher = true;
+    void validate() const;
+};
 // Bounded anonymous GET transport. Implementations disable cookies, automatic
 // redirects and implicit authentication. The client admits same-server redirects.
 struct OmeroHttpResponse {
@@ -40,6 +47,7 @@ class OmeroSessionTransport : public OmeroTransport {
                                               std::size_t, std::uint32_t, const std::atomic<bool>*);
 };
 std::shared_ptr<OmeroTransport> native_omero_transport();
+std::shared_ptr<OmeroTransport> native_omero_transport(const OmeroTlsOptions&);
 struct OmeroLogin {
     std::uint32_t server_id = 0;
     std::string username, password;
@@ -104,7 +112,7 @@ class OmeroPreview {
     explicit OmeroPreview(std::shared_ptr<const Data>);
     friend class OmeroClient;
 };
-// Read-only OMERO.web JSON API v0 profile. Each client has one native owner thread.
+// OMERO.web JSON API v0 reads and opt-in OMERO.iviewer updates. Each client has one native owner thread.
 // Metadata and rendered thumbnails are distinct from original raw samples.
 class OmeroClient {
   public:

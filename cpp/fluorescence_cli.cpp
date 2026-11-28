@@ -1,5 +1,6 @@
 #include "fluorescence_cli.hpp"
 #include "qupathxx/fluorescence_cell_objects.hpp"
+#include "qupathxx/fluorescence_display.hpp"
 #include "qupathxx/dark_flat_workflow.hpp"
 #include "qupathxx/linear_unmixing_workflow.hpp"
 #include "qupathxx/core.hpp"
@@ -10,8 +11,13 @@
 #include "json_string.hpp"
 #include <charconv>
 #include <cmath>
+#include <iomanip>
 #include <iostream>
+#include <limits>
+#include <locale>
 #include <set>
+#include <sstream>
+#include <type_traits>
 namespace qpx::detail {
 namespace {
 std::uint64_t unsigned_value(const std::string& s,std::uint64_t max) {
@@ -24,10 +30,60 @@ double real_value(const std::string& s) {
     if(s.empty() || p.ec!=std::errc{} || p.ptr!=s.data()+s.size() || !std::isfinite(n))throw std::invalid_argument("Invalid fluorescence finite number: "+s);
     return n;
 }
+
+void write_display_json(std::ostream& out, const ImageDataValue& value) {
+    std::visit([&](const auto& field) {
+        using T = std::decay_t<decltype(field)>;
+        if constexpr (std::is_same_v<T, std::monostate>) {
+            out << "null";
+        } else if constexpr (std::is_same_v<T, std::string>) {
+            out << json_string(field);
+        } else if constexpr (std::is_same_v<T, ImageDataValue::List>) {
+            out << '[';
+            for (std::size_t i = 0; i < field.size(); ++i) {
+                if (i) out << ',';
+                write_display_json(out, field[i]);
+            }
+            out << ']';
+        } else if constexpr (std::is_same_v<T, ImageDataValue::Map>) {
+            out << '{';
+            bool first = true;
+            for (const auto& [key, item] : field) {
+                if (!first) out << ',';
+                first = false;
+                out << json_string(key) << ':';
+                write_display_json(out, item);
+            }
+            out << '}';
+        } else {
+            out << field;
+        }
+    }, value.value);
+}
+
+std::string display_profile_report(const FluorescenceDisplayProfile& profile, bool persisted) {
+    const auto value = profile.to_value();
+    const auto& fields = std::get<ImageDataValue::Map>(value.value);
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::boolalpha << std::showpoint << std::setprecision(std::numeric_limits<double>::max_digits10)
+        << "{\"schema\":\"qpx.fluorescence-display-cli/1\",\"state\":\"display-profile\",\"persisted\":" << persisted
+        << ",\"profile_sha256\":" << json_string(std::get<std::string>(fields.at("profile_sha256").value))
+        << ",\"value_domain\":" << json_string(profile.value_domain)
+        << ",\"working_color_space\":" << json_string(profile.working_color_space)
+        << ",\"has_icc_profile\":" << profile.icc_profile.has_value() << ",\"icc_profile\":";
+    write_display_json(out, fields.at("icc_profile"));
+    out << ",\"channels\":";
+    write_display_json(out, fields.at("channels"));
+    out << '}';
+    return out.str();
+}
 }
 std::optional<int> fluorescence_cli(const std::vector<std::string>& args,const std::atomic<bool>& cancelled) {
-    if(args.size()<2 || (args[1]!="--detect-fluorescence" && args[1]!="--verify-fluorescence" && args[1]!="--list-fluorescence"))return {};
+    if(args.size()<2 || (args[1]!="--detect-fluorescence" && args[1]!="--verify-fluorescence" &&
+        args[1]!="--list-fluorescence" && args[1]!="--inspect-fluorescence-display"))return {};
     const bool detect=args[1]=="--detect-fluorescence",verify=args[1]=="--verify-fluorescence";
+    const bool inspect = args[1] == "--inspect-fluorescence-display";
     const std::size_t positional=detect?4:3;
     if(args.size()<positional)throw std::invalid_argument("Fluorescence commands need PROJECT, and detection needs a new OUTPUT project; see --help");
     std::uint64_t image=0,roi=0;RawRegionRequest region;FluorescenceCellOptions options;
@@ -79,6 +135,14 @@ std::optional<int> fluorescence_cli(const std::vector<std::string>& args,const s
                 for(const auto& file:files.companions)protect_spatial_path(file.path,file.identity,output);}
         };
         protect();
+        if (inspect) {
+            const auto persisted = fluorescence_display_profile(*doc);
+            const auto profile = persisted ? *persisted : capture_fluorescence_display_profile(*doc, {}, &cancelled);
+            const auto report = display_profile_report(profile, persisted.has_value());
+            protect();
+            std::cout << report << '\n';
+            return 0;
+        }
         if(!detect && !verify){const auto ids=fluorescence_cell_record_ids(*doc);protect();
             std::cout<<"{\"schema\":\"qpx.fluorescence-cli/1\",\"state\":\"records\",\"records\":[";
             for(std::size_t i=0;i<ids.size();++i){if(i)std::cout<<',';std::cout<<json_string(ids[i]);}std::cout<<"]}\n";return 0;}

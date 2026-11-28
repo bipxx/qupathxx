@@ -12,13 +12,18 @@
 #include <charconv>
 #include <cmath>
 #include <iomanip>
+#include <limits>
 #include <locale>
+#include <map>
 #include <set>
 #include <sstream>
 namespace qpx {
 namespace {
 using Json = nlohmann::json;
 constexpr std::size_t max_bytes = 16u * 1024 * 1024, max_shapes = 10000;
+constexpr std::size_t max_points_bytes = 1024u * 1024, max_vertices = 100000;
+constexpr const char* mask_write_refusal = "Live OMERO raster-mask write-back is owner-deferred";
+enum class ExchangeMode { Offline, WriteBack };
 std::string hash(const std::string& s) {
     Sha256 h;
     h.update(s.data(), s.size());
@@ -85,7 +90,7 @@ Ring points(const std::string& s) {
             !std::isfinite(y))
             throw std::invalid_argument("Invalid OMERO points syntax");
         out.emplace_back(x, y);
-        if (out.size() > 100000)
+        if (out.size() > max_vertices)
             throw std::length_error("OMERO shape vertex limit");
         p = b.ptr;
     }
@@ -109,8 +114,12 @@ Roi geometry(const Json& j) {
     transform(j);
     auto n = [&](const char* key) { return real(j.at(key)); };
     const auto k = kind(j);
-    if (k == "Rectangle")
-        return Roi::rectangle({n("X"), n("Y"), n("Width"), n("Height")});
+    if (k == "Rectangle") {
+        const auto width = n("Width"), height = n("Height");
+        if (width <= 0 || height <= 0)
+            throw std::invalid_argument("OMERO rectangle width and height must be positive");
+        return Roi::rectangle({n("X"), n("Y"), width, height});
+    }
     if (k == "Ellipse") {
         const auto x = n("X"), y = n("Y"), rx = n("RadiusX"), ry = n("RadiusY");
         if (rx <= 0 || ry <= 0)
@@ -122,9 +131,9 @@ Roi geometry(const Json& j) {
     if (k == "Line")
         return Roi::polyline({{n("X1"), n("Y1")}, {n("X2"), n("Y2")}});
     if (k == "Polygon")
-        return Roi::polygon(points(text(j.at("Points"), 1024 * 1024)));
+        return Roi::polygon(points(text(j.at("Points"), max_points_bytes)));
     if (k == "Polyline")
-        return Roi::polyline(points(text(j.at("Points"), 1024 * 1024)));
+        return Roi::polyline(points(text(j.at("Points"), max_points_bytes)));
     throw std::invalid_argument("Unsupported OMERO shape: " + k + "; no geometry was dropped");
 }
 std::optional<std::uint32_t> plane(const Json& j, const char* key, std::uint32_t count) {
@@ -168,67 +177,84 @@ class Frame final : public ImageServer {
         return false;
     }
 };
-std::string point_string(const Ring& p) {
+std::string point_string(const Ring& vertices, bool polygon) {
+    auto count = vertices.size();
+    // OMERO closes Polygon shapes implicitly. Keep every endpoint of a Polyline.
+    if (polygon && count > 1 && vertices.front().x == vertices.back().x &&
+        vertices.front().y == vertices.back().y)
+        --count;
+    if (count < (polygon ? 3u : 2u) || count > max_vertices)
+        throw std::invalid_argument("OMERO shape vertex count is out of range");
+
+    std::set<std::pair<double, double>> distinct;
     std::ostringstream s;
     s.imbue(std::locale::classic());
-    s << std::setprecision(17);
-    for (std::size_t i = 0; i < p.size(); ++i) {
+    s << std::setprecision(std::numeric_limits<double>::max_digits10);
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& p = vertices[i];
+        if (!std::isfinite(p.x) || !std::isfinite(p.y))
+            throw std::invalid_argument("OMERO coordinate must be finite");
+        if (polygon && distinct.size() < 3)
+            distinct.emplace(p.x, p.y);
         if (i)
             s << ' ';
-        s << p[i].x << ',' << p[i].y;
+        s << p.x << ',' << p.y;
     }
-    return s.str();
+    if (polygon && distinct.size() < 3)
+        throw std::invalid_argument("OMERO Polygon requires at least three distinct vertices");
+    auto result = s.str();
+    if (result.size() > max_points_bytes)
+        throw std::length_error("OMERO Points string exceeds the shape byte limit");
+    return result;
 }
-Json edited_shape(const Roi& roi, Json shape) {
+Json edited_shape(const Roi& roi, Json shape, ExchangeMode mode) {
     const auto previous = geometry(shape);
     if (previous.equals(roi))
         return shape;
     const auto old_kind = kind(shape);
     const auto b = roi.bounds();
-    for (const auto* key : {"X", "Y", "Width", "Height", "RadiusX", "RadiusY", "X1", "Y1", "X2",
-                            "Y2", "Points", "Transform"})
-        shape.erase(key);
+    Json fields;
     std::string k;
     if (roi.kind() == RoiKind::Rectangle) {
         k = "Rectangle";
-        shape["X"] = b.x;
-        shape["Y"] = b.y;
-        shape["Width"] = b.width;
-        shape["Height"] = b.height;
+        fields = {{"X", b.x}, {"Y", b.y}, {"Width", b.width}, {"Height", b.height}};
     } else if (roi.kind() == RoiKind::Ellipse) {
         k = "Ellipse";
-        shape["X"] = b.x + b.width / 2;
-        shape["Y"] = b.y + b.height / 2;
-        shape["RadiusX"] = b.width / 2;
-        shape["RadiusY"] = b.height / 2;
+        fields = {{"X", b.x + b.width / 2}, {"Y", b.y + b.height / 2},
+                  {"RadiusX", b.width / 2}, {"RadiusY", b.height / 2}};
     } else if (roi.kind() == RoiKind::Points) {
         const auto p = roi.paths().at(0);
         if (p.size() != 1)
-            throw std::invalid_argument("OMERO point exchange requires one point per shape");
+            throw std::invalid_argument("OMERO Point and Label require exactly one point");
         k = old_kind == "Label" ? "Label" : "Point";
-        shape["X"] = p[0].x;
-        shape["Y"] = p[0].y;
+        fields = {{"X", p[0].x}, {"Y", p[0].y}};
     } else if (roi.kind() == RoiKind::Polyline) {
         const auto p = roi.paths().at(0);
         if (old_kind == "Line" && p.size() == 2) {
             k = "Line";
-            shape["X1"] = p[0].x;
-            shape["Y1"] = p[0].y;
-            shape["X2"] = p[1].x;
-            shape["Y2"] = p[1].y;
+            fields = {{"X1", p[0].x}, {"Y1", p[0].y}, {"X2", p[1].x}, {"Y2", p[1].y}};
         } else {
             k = "Polyline";
-            shape["Points"] = point_string(p);
+            fields = {{"Points", point_string(p, false)}};
         }
-    } else if (roi.kind() == RoiKind::Polygon) {
+    } else {
+        // The only remaining native ROI kinds are Polygon and MultiPolygon.
         const auto p = roi.polygon_parts();
-        if (p.size() != 1 || !p[0].holes.empty())
-            throw std::invalid_argument("OMERO polygon exchange cannot discard holes/parts");
+        if (p.size() != 1 || !p.front().holes.empty())
+            throw std::invalid_argument("OMERO Polygon requires one shell without holes");
         k = "Polygon";
-        shape["Points"] = point_string(p[0].shell);
-    } else
-        throw std::invalid_argument("OMERO exchange cannot discard multi-part geometry");
-    shape["@type"] = "http://www.openmicroscopy.org/Schemas/OME/2016-06#" + k;
+        fields = {{"Points", point_string(p.front().shell, true)}};
+    }
+    if (old_kind != k) {
+        if (mode == ExchangeMode::WriteBack)
+            throw std::invalid_argument("OMERO write-back requires the same shape type (" + old_kind +
+                                        " to " + k + ")");
+        for (const auto* key : {"X", "Y", "Width", "Height", "RadiusX", "RadiusY", "X1", "Y1", "X2",
+                                "Y2", "Points", "Transform"})
+            shape.erase(key);
+        shape["@type"] = "http://www.openmicroscopy.org/Schemas/OME/2016-06#" + k;
+    }
+    shape.update(fields);
     if (!geometry(shape).equals(roi))
         throw std::invalid_argument("Edited geometry is not exactly representable by OMERO shape");
     return shape;
@@ -265,8 +291,8 @@ std::shared_ptr<const OmeroRois> OmeroClient::rois(std::uint64_t id, OmeroRoiOpt
     data->image = image(id, cancelled);
     data->options = options;
     data->server = server();
-    if (options.z && *options.z >= data->image.z_planes ||
-        options.t && *options.t >= data->image.timepoints)
+    if ((options.z && *options.z >= data->image.z_planes) ||
+        (options.t && *options.t >= data->image.timepoints))
         throw std::invalid_argument("Selected OMERO ROI plane is unavailable");
     std::set<std::uint64_t> ids, shape_ids;
     Json pages = Json::array();
@@ -309,7 +335,7 @@ std::shared_ptr<const OmeroRois> OmeroClient::rois(std::uint64_t id, OmeroRoiOpt
                 s.c = plane(shape, "TheC", data->image.channels);
                 s.z = plane(shape, "TheZ", data->image.z_planes);
                 s.t = plane(shape, "TheT", data->image.timepoints);
-                if (options.z && s.z && options.z != s.z || options.t && s.t && options.t != s.t)
+                if ((options.z && s.z && options.z != s.z) || (options.t && s.t && options.t != s.t))
                     continue;
                 s.source_json = shape.dump();
                 if (kind(shape) == "Mask") {
@@ -403,7 +429,24 @@ std::string omero_rois_geojson(const OmeroRois& source) {
         throw std::length_error("OMERO GeoJSON exceeds16MiB");
     return out;
 }
-std::string omero_rois_exchange(const std::string& geojson, const OmeroRois& current) {
+namespace {
+void validate_write_sources(const Json& supplied, const Json& current) {
+    for (const auto& [id, record] : supplied.items()) {
+        const auto found = current.find(id);
+        if (found == current.end())
+            throw std::invalid_argument("Unknown OMERO source shape ID");
+        if (record.dump() == found->dump())
+            continue;
+        const auto& original = found->at("source");
+        if (kind(original) == "Mask")
+            throw std::invalid_argument(mask_write_refusal);
+        if (record.at("source").at("@type") != original.at("@type"))
+            throw std::invalid_argument("OMERO write-back requires the same shape type");
+        throw std::invalid_argument("OMERO source shape facts or revision were altered");
+    }
+}
+
+std::string exchange_rois(const std::string& geojson, const OmeroRois& current, ExchangeMode mode) {
     const auto& expected = current.image();
     auto root = parse(geojson);
     auto source = root.at("omero");
@@ -420,6 +463,23 @@ std::string omero_rois_exchange(const std::string& geojson, const OmeroRois& cur
         source.at("selected_t") !=
             (current.options().t ? Json(*current.options().t) : Json(nullptr)))
         throw std::invalid_argument("OMERO ROI plane selection was altered");
+    const auto& source_shapes = root.at("omero_source_shapes");
+    if (!source_shapes.is_object())
+        throw std::invalid_argument("OMERO source shapes must be an object");
+    // Check plane edits before importing into the geometry-only frame.
+    if (mode == ExchangeMode::WriteBack) {
+        const auto features = root.find("features");
+        if (features != root.end() && features->is_array()) {
+            for (const auto& feature : *features) {
+                const auto geometry = feature.find("geometry");
+                if (geometry == feature.end() || !geometry->is_object())
+                    continue;
+                const auto supplied_plane = geometry->find("plane");
+                if (supplied_plane != geometry->end() && !supplied_plane->is_null())
+                    throw std::invalid_argument("OMERO write-back cannot alter C/Z/T planes");
+            }
+        }
+    }
     std::map<std::uint64_t, const OmeroShape*> originals;
     for (const auto& s : current.shapes())
         originals.emplace(s.shape_id, &s);
@@ -433,6 +493,8 @@ std::string omero_rois_exchange(const std::string& geojson, const OmeroRois& cur
     // Compare edits in the same native interchange projection. GeoJSON chooses
     // ring winding; the original OMERO point ordering/raster bytes stay exact.
     auto baseline = parse(omero_rois_geojson(current));
+    if (mode == ExchangeMode::WriteBack)
+        validate_write_sources(source_shapes, baseline.at("omero_source_shapes"));
     baseline.erase("omero");
     baseline.erase("omero_source_shapes");
     Document baseline_frame(std::make_shared<Frame>(expected));
@@ -448,17 +510,21 @@ std::string omero_rois_exchange(const std::string& geojson, const OmeroRois& cur
         if (a.parent_id || a.nucleus || a.kind != ObjectKind::Annotation)
             throw std::invalid_argument(
                 "OMERO exchange cannot discard hierarchy/nuclei/object kind");
+        if (mode == ExchangeMode::WriteBack && a.plane != ObjectPlane{})
+            throw std::invalid_argument("OMERO write-back cannot alter C/Z/T planes");
         if (!a.properties)
             throw std::invalid_argument("OMERO source shape identity is missing");
         const auto& m = a.properties->metadata();
         const auto sid = integer(parse(m.at("qpx.omero.shape")));
-        auto shape = root.at("omero_source_shapes").at(std::to_string(sid)).at("source");
         const auto rid = integer(parse(m.at("qpx.omero.roi")));
-        if (!rid || !sid || integer(shape.at("@id")) != sid || !shape_ids.insert(sid).second)
+        if (!rid || !sid || !shape_ids.insert(sid).second)
             throw std::invalid_argument("OMERO shape/ROI identity is invalid or duplicated");
         const auto found = originals.find(sid);
-        if (found == originals.end() || found->second->roi_id != rid ||
-            parse(found->second->source_json) != shape)
+        const auto record = source_shapes.find(std::to_string(sid));
+        if (found == originals.end() || found->second->roi_id != rid || record == source_shapes.end())
+            throw std::invalid_argument("Unknown or missing OMERO shape/ROI source identity");
+        auto shape = record->at("source");
+        if (integer(shape.at("@id")) != sid || parse(found->second->source_json) != shape)
             throw std::invalid_argument("OMERO original shape/ROI identity or facts were altered");
         plane(shape, "TheC", expected.channels);
         plane(shape, "TheZ", expected.z_planes);
@@ -466,13 +532,15 @@ std::string omero_rois_exchange(const std::string& geojson, const OmeroRois& cur
         const auto unchanged = a.geometry.equals(projected.at(std::to_string(sid)));
         if (!found->second->mask_bits.empty()) {
             const auto mask = detail::omero_mask_value(*found->second);
-            if (root.at("omero_source_shapes").at(std::to_string(sid)).at("mask") != mask ||
-                !unchanged)
+            if (record->at("mask") != mask || !unchanged) {
+                if (mode == ExchangeMode::WriteBack)
+                    throw std::invalid_argument(mask_write_refusal);
                 throw std::invalid_argument(
                     "OMERO mask raster/geometry was changed; explicit raster editing is required");
+            }
             masks.push_back({{"roi", rid}, {"shape", sid}, {"raster", mask}});
         } else if (!unchanged)
-            shape = edited_shape(a.geometry, std::move(shape));
+            shape = edited_shape(a.geometry, std::move(shape), mode);
         const auto old_name = shape.contains("Text") && !shape.at("Text").is_null()
                                   ? text(shape.at("Text"))
                                   : std::string("OMERO shape ") + std::to_string(sid);
@@ -528,6 +596,12 @@ std::string omero_rois_exchange(const std::string& geojson, const OmeroRois& cur
         throw std::length_error("OMERO exchange exceeds16MiB");
     return s;
 }
+} // namespace
+
+std::string omero_rois_exchange(const std::string& geojson, const OmeroRois& current) {
+    return exchange_rois(geojson, current, ExchangeMode::Offline);
+}
+
 void save_omero_roi_text(const std::string& text, const std::string& path,
                          const std::atomic<bool>* c) {
     workflow_checkpoint(c);
@@ -540,39 +614,45 @@ std::string OmeroClient::write_roi_edits(std::uint64_t id, const std::string& ed
                                         OmeroRoiOptions options, const std::atomic<bool>* cancelled) {
     require_private_session();
     const auto before = rois(id, options, cancelled);
-    const auto exchange = parse(omero_rois_exchange(edited_geojson, *before));
+    const auto exchange = parse(exchange_rois(edited_geojson, *before, ExchangeMode::WriteBack));
     using ShapeKey = std::pair<std::uint64_t, std::uint64_t>;
-    const auto values = [](const OmeroRois& collection) {
-        std::map<ShapeKey, Json> result;
-        for (const auto& shape : collection.shapes()) {
-            auto value = parse(shape.source_json);
-            value.erase("omero:details");
-            result.emplace(ShapeKey{shape.roi_id, shape.shape_id}, std::move(value));
-        }
-        return result;
+    struct ExpectedShape {
+        std::string source;
+        Roi geometry;
+        const OmeroShape& before;
     };
-    auto expected = values(*before);
-    Json changes = Json::array(), ids = Json::object();
+    std::map<ShapeKey, ExpectedShape> expected;
+    for (const auto& shape : before->shapes()) {
+        auto value = parse(shape.source_json);
+        value.erase("omero:details");
+        expected.emplace(ShapeKey{shape.roi_id, shape.shape_id},
+                         ExpectedShape{value.dump(), shape.geometry, shape});
+    }
+    Json changes = Json::array(), ids = Json::object(), types = Json::object();
     for (const auto& roi : exchange.at("data")) {
         for (auto shape : roi.at("shapes")) {
             workflow_checkpoint(cancelled);
             const ShapeKey key{integer(roi.at("@id")), integer(shape.at("@id"))};
-            auto& source = expected.at(key);
+            auto& target = expected.at(key);
             shape.erase("omero:details");
-            if (source == shape)
+            auto source = shape.dump();
+            if (target.source == source)
                 continue;
-            if (kind(source) == "Mask" || source.at("@type") != shape.at("@type"))
-                throw std::invalid_argument("OMERO write-back requires an existing vector shape of the same type");
-            source = shape;
+            const auto type = kind(shape);
+            if (type == "Mask")
+                throw std::invalid_argument(mask_write_refusal);
+            target.source = std::move(source);
+            target.geometry = geometry(shape);
             const auto old_id = std::to_string(key.first) + ":" + std::to_string(key.second);
             ids[old_id] = old_id;
+            types[old_id] = type;
             shape["oldId"] = old_id;
             changes.push_back(std::move(shape));
         }
     }
     Json report = {{"image", id}, {"state", "unchanged"}, {"updated", changes.size()},
                    {"before_rois_sha256", before->sha256()}, {"after_rois_sha256", before->sha256()},
-                   {"ids", ids}};
+                   {"ids", ids}, {"updated_types", types}};
     if (changes.empty())
         return report.dump();
     const Json request = {{"imageId", id}, {"rois", {{"modified", std::move(changes)}}}};
@@ -583,8 +663,21 @@ std::string OmeroClient::write_roi_edits(std::uint64_t id, const std::string& ed
             !ack.contains("ids") || ack.at("ids") != ids)
             throw std::runtime_error("Unexpected OMERO shape acknowledgement");
         const auto after = rois(id, options, cancelled);
-        if (after->image().metadata_sha256 != before->image().metadata_sha256 || values(*after) != expected)
+        if (after->image().metadata_sha256 != before->image().metadata_sha256 ||
+            after->shapes().size() != expected.size())
             throw WorkflowInputChanged("OMERO ROI update readback differs from the prepared edits");
+        for (const auto& actual : after->shapes()) {
+            workflow_checkpoint(cancelled);
+            const auto found = expected.find(ShapeKey{actual.roi_id, actual.shape_id});
+            auto value = parse(actual.source_json);
+            value.erase("omero:details");
+            if (found == expected.end() || value.dump() != found->second.source ||
+                !actual.geometry.equals(found->second.geometry) ||
+                actual.mask_bits != found->second.before.mask_bits ||
+                actual.mask_png_sha256 != found->second.before.mask_png_sha256 ||
+                actual.mask_decoder != found->second.before.mask_decoder)
+                throw WorkflowInputChanged("OMERO ROI update readback differs from the prepared edits");
+        }
         report["state"] = "server-verified";
         report["after_rois_sha256"] = after->sha256();
     } catch (const std::exception&) {

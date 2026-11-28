@@ -34,6 +34,7 @@ struct Options {
     std::uint32_t limit = 100;
     std::uint32_t login_server = 0;
     OmeroLimits limits;
+    OmeroTlsOptions tls;
     OmeroRawOptions raw_options;
     OmeroRoiOptions roi_options;
     RawRegionRequest raw;
@@ -43,7 +44,7 @@ constexpr const char* usage =
     "Usage: qupathxx_omero "
     "projects|datasets|images|image|preview|preview-project|raw|rois|roi-exchange|roi-write --server "
     "HTTPS_URL [--id ID --offset N --limit N --output NEW_FILE --reader-plugins ABS_MANIFEST "
-    "--timeout-ms N --preview-bytes N --login-stdin SERVER_ID]\n"
+    "--timeout-ms N --preview-bytes N --login-stdin SERVER_ID --ca-bundle PATH]\n"
     "raw: --x N --y N --width N --height N [--first-channel N --channels N --z N --t N] "
     "(--bundle NEW.zip | --output NEW.npy --receipt NEW.json) [--transfer-bytes N --max-chunks N]\n"
     "rois: --id IMAGE [--z N --t N] --output NEW.geojson [--reader-plugins ABS_MANIFEST]\n"
@@ -120,7 +121,8 @@ bool raw_option(const std::string& flag) {
 }
 void require_option(Command c, const std::string& flag) {
     bool allowed;
-    if (flag == "--server" || flag == "--timeout-ms" || flag == "--login-stdin")
+    if (flag == "--server" || flag == "--timeout-ms" || flag == "--login-stdin" ||
+        flag == "--ca-bundle")
         allowed = true;
     else if (flag == "--id")
         allowed = c != Command::Projects;
@@ -176,7 +178,8 @@ void parse_raw_option(Options& options, const std::string& flag, const std::stri
 }
 
 Options parse_options(const std::vector<std::string>& args) {
-    Options options{command(args.front())};
+    Options options{};
+    options.command = command(args.front());
     std::set<std::string> seen;
     for (std::size_t i = 1; i < args.size(); ++i) {
         const auto& flag = args[i];
@@ -186,7 +189,11 @@ Options parse_options(const std::vector<std::string>& args) {
         const auto& value = args[i];
         if (flag == "--server")
             options.server = value;
-        else if (flag == "--login-stdin") {
+        else if (flag == "--ca-bundle") {
+            if (value.empty())
+                throw std::invalid_argument("OMERO --ca-bundle requires a PEM file path");
+            options.tls.ca_bundle_path = value;
+        } else if (flag == "--login-stdin") {
             options.login_server = std::uint32_t(bounded_integer(value, UINT32_MAX, "OMERO login server ID exceeds UInt32"));
             if (!options.login_server)
                 throw std::invalid_argument("OMERO login server ID must be positive");
@@ -237,6 +244,7 @@ Options parse_options(const std::vector<std::string>& args) {
         (options.command == Command::RoiWrite && !options.login_server))
         throw std::invalid_argument("OMERO arguments do not match the selected command");
     options.limits.validate();
+    options.tls.validate();
     options.raw_options.validate();
     return options;
 }
@@ -308,7 +316,7 @@ Json execute(const Options& options, const std::atomic<bool>& cancelled,
     preflight(options);
     const auto input =
         reads_roi_edits(options.command) ? read_roi_input(options.input) : std::string{};
-    OmeroClient client(options.server, transport ? std::move(transport) : native_omero_transport(),
+    OmeroClient client(options.server, transport ? std::move(transport) : native_omero_transport(options.tls),
                        options.limits);
     if (options.login_server) {
         if (!login_input)
