@@ -1,0 +1,187 @@
+{
+  "version": "0.7.0",
+  "createTimestamp": 1795311351025,
+  "modifyTimestamp": 1795311351025,
+  "uri": "file:/C:/Users/HEQ/Projects/qupathxx/build/qupath-openslide-mirax-bounds-probe/project/project.qpproj",
+  "lastID": 2,
+  "images": [
+    {
+      "serverBuilder": {
+        "builderType": "uri",
+        "providerClassName": "qupath.lib.images.servers.openslide.OpenslideServerBuilder",
+        "uri": "file:///C:/Users/HEQ/Projects/qupathxx/build/openslide-mirax-coverage/source/CMU-1-Saved-1_16.mrxs",
+        "args": [],
+        "metadata": {
+          "name": "CMU-1-Saved-1_16.mrxs",
+          "width": 4273,
+          "height": 5940,
+          "sizeZ": 1,
+          "sizeT": 1,
+          "channelType": "DEFAULT",
+          "isRGB": true,
+          "pixelType": "UINT8",
+          "levels": [
+            {
+              "downsample": 1.0,
+              "width": 4273,
+              "height": 5940
+            },
+            {
+              "downsample": 2.0,
+              "width": 2136,
+              "height": 2970
+            },
+            {
+              "downsample": 4.0,
+              "width": 1068,
+              "height": 1485
+            },
+            {
+              "downsample": 8.0,
+              "width": 534,
+              "height": 742
+            },
+            {
+              "downsample": 16.0,
+              "width": 267,
+              "height": 371
+            },
+            {
+              "downsample": 32.0,
+              "width": 133,
+              "height": 185
+            }
+          ],
+          "channels": [
+            {
+              "name": "Red",
+              "color": -65536
+            },
+            {
+              "name": "Green",
+              "color": -16711936
+            },
+            {
+              "name": "Blue",
+              "color": -16776961
+            }
+          ],
+          "pixelCalibration": {
+            "pixelWidth": {
+              "value": 3.71723625557207,
+              "unit": "µm"
+            },
+            "pixelHeight": {
+              "value": 3.71631683168317,
+              "unit": "µm"
+            },
+            "zSpacing": {
+              "value": 1.0,
+              "unit": "z-slice"
+            },
+            "timeUnit": "SECONDS",
+            "timepoints": []
+          },
+          "magnification": 20.0,
+          "preferredTileWidth": 256,
+          "preferredTileHeight": 256
+        }
+      },
+      "entryID": 1,
+      "randomizedName": "1c4e6364-dca3-4b38-a5e8-e1ede3961771",
+      "imageName": "Aperio review",
+      "metadata": {},
+      "tags": []
+    },
+    {
+      "serverBuilder": {
+        "builderType": "uri",
+        "providerClassName": "qupath.lib.images.servers.openslide.OpenslideServerBuilder",
+        "uri": "file:///C:/Users/HEQ/Projects/qupathxx/build/openslide-mirax-coverage/source/CMU-1-Saved-1_16.mrxs",
+        "args": [
+          "--no-crop"
+        ],
+        "metadata": {
+          "name": "CMU-1-Saved-1_16.mrxs",
+          "width": 7436,
+          "height": 15494,
+          "sizeZ": 1,
+          "sizeT": 1,
+          "channelType": "DEFAULT",
+          "isRGB": true,
+          "pixelType": "UINT8",
+          "levels": [
+            {
+              "downsample": 1.0,
+              "width": 7436,
+              "height": 15494
+            },
+            {
+              "downsample": 2.0,
+              "width": 3718,
+              "height": 7747
+            },
+            {
+              "downsample": 4.0,
+              "width": 1859,
+              "height": 3873
+            },
+            {
+              "downsample": 8.0,
+              "width": 929,
+              "height": 1936
+            },
+            {
+              "downsample": 16.0,
+              "width": 464,
+              "height": 968
+            },
+            {
+              "downsample": 32.0,
+              "width": 232,
+              "height": 484
+            }
+          ],
+          "channels": [
+            {
+              "name": "Red",
+              "color": -65536
+            },
+            {
+              "name": "Green",
+              "color": -16711936
+            },
+            {
+              "name": "Blue",
+              "color": -16776961
+            }
+          ],
+          "pixelCalibration": {
+            "pixelWidth": {
+              "value": 3.71723625557207,
+              "unit": "µm"
+            },
+            "pixelHeight": {
+              "value": 3.71631683168317,
+              "unit": "µm"
+            },
+            "zSpacing": {
+              "value": 1.0,
+              "unit": "z-slice"
+            },
+            "timeUnit": "SECONDS",
+            "timepoints": []
+          },
+          "magnification": 20.0,
+          "preferredTileWidth": 256,
+          "preferredTileHeight": 256
+        }
+      },
+      "entryID": 2,
+      "randomizedName": "63e0dc6e-0aad-43d0-9aa5-fe34a960d783",
+      "imageName": "Aperio full canvas",
+      "metadata": {},
+      "tags": []
+    }
+  ]
+}

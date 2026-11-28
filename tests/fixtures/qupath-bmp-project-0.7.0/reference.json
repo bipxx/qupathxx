@@ -1,0 +1,15 @@
+{
+  "entry": "1",
+  "width": 31,
+  "height": 23,
+  "rgb_sha256": "24b5d3787af1cf5242582e2bd28481cdcc66371412f64a719d7c8df220ab3b76",
+  "annotation_id": "7a05f8fd-91ba-48e4-8fb1-83e11d3cdbfb",
+  "name": "BMP review region",
+  "bounds": [
+    3.25,
+    4.5,
+    7.125,
+    6.75
+  ],
+  "area": 48.09375
+}

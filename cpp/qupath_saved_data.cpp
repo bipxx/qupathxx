@@ -320,6 +320,9 @@ class Decoder {
             return roi_json(polygon);
         }
         if(name=="qupath.lib.roi.PolylineROI$SerializationProxy")return roi_json(Roi::polyline(coordinates(id)));
+        if(name=="qupath.lib.roi.LineROI$SerializationProxy")
+            return roi_json(Roi::polyline({{double_field(id,"x"),double_field(id,"y")},
+                                          {double_field(id,"x2"),double_field(id,"y2")}}));
         if(name=="qupath.lib.roi.PointsROI$SerializationProxy")return roi_json(Roi::points(coordinates(id)));
         if(name=="qupath.lib.roi.GeometryROI$WKBSerializationProxy") {
             const auto wkb=field(id,"wkb");if(stream.name(wkb)!="[B")invalid("invalid WKB byte array");return Wkb(at(wkb).bytes).decode();
@@ -373,7 +376,8 @@ class Decoder {
         if(depth>32 || ++count>1000000)invalid("hierarchy exceeds object/depth limit");
         if(!objects.insert(id).second)invalid("cyclic or shared hierarchy object");
         const auto name=stream.name(id);
-        const bool cell=name=="qupath.lib.objects.PathCellObject",detection=name=="qupath.lib.objects.PathDetectionObject",core=name=="qupath.lib.objects.TMACoreObject";
+        const bool tile=name=="qupath.lib.objects.PathTileObject";
+        const bool cell=name=="qupath.lib.objects.PathCellObject",detection=tile || name=="qupath.lib.objects.PathDetectionObject",core=name=="qupath.lib.objects.TMACoreObject";
         if(root?name!="qupath.lib.objects.PathRootObject":(!core && !cell && !detection && name!="qupath.lib.objects.PathAnnotationObject"))invalid("unsupported hierarchy object: "+name);
         if(core && !tma_slots.count(id))invalid("TMA core is not listed in the saved grid");
         Data d(stream,extra(id));const auto label=d.object(),color=d.object(),meta=d.object();
@@ -382,6 +386,10 @@ class Decoder {
         if(uuid.size()!=36)invalid("invalid saved object UUID");
         for(std::size_t i=0;i<uuid.size();++i) {const bool dash=i==8 || i==13 || i==18 || i==23;const auto c=uuid[i];if(dash?c!='-':!((c>='0' && c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F')))invalid("invalid saved object UUID");}
         attributes.erase(found);
+        if(tile) {
+            const auto [entry,inserted]=attributes.emplace("qpx.qupath.source-object-type/1",name);
+            if(!inserted && entry->second!=name)invalid("saved tile metadata conflicts with its source object type");
+        }
         std::string case_id;
         if(core) {
             auto entry=attributes.find("Case ID");
@@ -447,6 +455,8 @@ class Decoder {
     }
     struct UnsupportedProperty : std::runtime_error {using std::runtime_error::runtime_error;};
     using Property=ImageDataValue;
+    static constexpr const char* workflow_key="qpx.qupath.workflow-history/1";
+    Property::List workflow_history;
     std::vector<std::pair<Id,Id>> property_map(Id id) const {
         const auto name=stream.name(id);std::vector<std::pair<Id,Id>> out;
         if(name=="java.util.Collections$EmptyMap")return out;
@@ -474,22 +484,27 @@ class Decoder {
         else {const unsigned width=type=='B'?8:type=='S'?16:32;value=std::int64_t(bits);if(bits&(std::uint64_t(1)<<(width-1)))value-=(std::int64_t(1)<<width);}
         return Property{value};
     }
-    Property property_value(Id id,std::set<Id>& active,std::size_t& nodes,std::size_t depth) const {
+    Property property_value(Id id,std::set<Id>& active,std::size_t& nodes,std::size_t depth,bool workflow_parameter=false) const {
         if(depth>ImageDataProperties::max_depth || ++nodes>ImageDataProperties::max_nodes)invalid("ImageData property depth/node limit exceeded");
         if(!id)return {};
         if(at(id).kind==Node::Text)return Property{text(id)};
         if(!active.insert(id).second)throw UnsupportedProperty("cyclic value");
         struct Pop {std::set<Id>& active;Id id;~Pop(){active.erase(id);}} pop{active,id};
         const auto name=stream.name(id);
+        if(workflow_parameter && at(id).kind==Node::Enum && name=="qupath.lib.images.ImageData$ImageType") {
+            const auto& constant=at(id).text;
+            ImageAnalysisSettings validate(constant);
+            return Property{Property::Map{{"enum_class",Property{name}},{"constant",Property{constant}}}};
+        }
         static const std::pair<const char*,char> wrappers[]={{"Boolean",'Z'},{"Byte",'B'},{"Short",'S'},{"Integer",'I'},{"Long",'J'},{"Float",'F'},{"Double",'D'},{"Character",'C'}};
         for(const auto& item:wrappers)
             if(name==std::string("java.lang.")+item.first)return property_scalar(item.second,number(field(id,"value"),item.second));
-        if(name=="java.util.Collections$UnmodifiableMap")return property_value(field(id,"m"),active,nodes,depth);
-        if(name=="java.util.Collections$UnmodifiableList" || name=="java.util.Collections$UnmodifiableRandomAccessList")return property_value(field(id,"list"),active,nodes,depth);
+        if(name=="java.util.Collections$UnmodifiableMap")return property_value(field(id,"m"),active,nodes,depth,workflow_parameter);
+        if(name=="java.util.Collections$UnmodifiableList" || name=="java.util.Collections$UnmodifiableRandomAccessList")return property_value(field(id,"list"),active,nodes,depth,workflow_parameter);
         if(at(id).kind==Node::Array) {
             Property::List out;
             if(name.size()<2 || name[0]!='[')invalid("invalid property array");
-            if(name[1]=='L' || name[1]=='[') {if(at(id).values.size()>ImageDataProperties::max_entries)invalid("ImageData array exceeds 4096 entries");for(auto item:at(id).values)out.push_back(property_value(item,active,nodes,depth+1));}
+            if(name[1]=='L' || name[1]=='[') {if(at(id).values.size()>ImageDataProperties::max_entries)invalid("ImageData array exceeds 4096 entries");for(auto item:at(id).values)out.push_back(property_value(item,active,nodes,depth+1,workflow_parameter));}
             else {
                 const unsigned width=(name[1]=='B' || name[1]=='Z')?1:(name[1]=='S' || name[1]=='C')?2:(name[1]=='F' || name[1]=='I')?4:8;
                 const auto& bytes=at(id).bytes;if(bytes.size()/width>ImageDataProperties::max_entries)invalid("ImageData array exceeds 4096 entries");
@@ -503,12 +518,12 @@ class Decoder {
             else if(name=="java.util.Collections$EmptyList") {}
             else if(name=="java.util.LinkedList" || (name=="java.util.CollSer" && int_field(id,"tag")==4)) {Data d(stream,extra(id));const auto n=d.integer(4);if(n>ImageDataProperties::max_entries)invalid("ImageData list exceeds 4096 entries");for(std::size_t i=0;i<n;++i)items.push_back(d.object());d.finish();}
             else items=list(id);
-            Property::List out;for(auto item:items)out.push_back(property_value(item,active,nodes,depth+1));return Property{std::move(out)};
+            Property::List out;for(auto item:items)out.push_back(property_value(item,active,nodes,depth+1,workflow_parameter));return Property{std::move(out)};
         }
         if(name=="java.util.HashMap" || name=="java.util.LinkedHashMap" || name=="java.util.Collections$EmptyMap" || name=="java.util.Collections$SingletonMap" || (name=="java.util.CollSer" && int_field(id,"tag")==3)) {
             const auto items=property_map(id);std::set<std::string> keys;
             for(const auto& [k,v]:items) {if(at(k).kind!=Node::Text)throw UnsupportedProperty("non-string map key");if(!keys.insert(text(k)).second)invalid("duplicate property map key");}
-            Property::Map out;for(const auto& [k,v]:items)out.emplace(text(k),property_value(v,active,nodes,depth+1));return Property{std::move(out)};
+            Property::Map out;for(const auto& [k,v]:items)out.emplace(text(k),property_value(v,active,nodes,depth+1,workflow_parameter));return Property{std::move(out)};
         }
         throw UnsupportedProperty("unsupported class "+name);
     }
@@ -521,6 +536,67 @@ class Decoder {
         }
         if(!out.empty())result.data_properties=std::make_shared<const ImageDataProperties>(std::move(out));
     }
+    Property workflow_text(Id id) const {
+        if(!id)return {};
+        if(at(id).kind==Node::Text && at(id).text.size()>4096)
+            throw UnsupportedProperty("workflow text exceeds 4096 UTF-8 bytes");
+        return Property{text(id)};
+    }
+    Property workflow_step(Id id,std::size_t& nodes) const {
+        const auto name=stream.name(id);
+        if(name=="qupath.lib.plugins.workflow.DefaultScriptableWorkflowStep") {
+            std::set<Id> active{id};
+            auto parameters=property_value(field(id,"map"),active,nodes,3,true);
+            if(!std::holds_alternative<std::monostate>(parameters.value) &&
+               !std::holds_alternative<Property::Map>(parameters.value))
+                throw UnsupportedProperty("workflow parameters require a string-keyed map");
+            return Property{Property::Map{{"kind",Property{std::string("script")}},
+                {"name",workflow_text(field(id,"name"))},{"parameters",std::move(parameters)},
+                {"script",workflow_text(field(id,"script"))}}};
+        }
+        if(name=="qupath.lib.plugins.workflow.SimplePluginWorkflowStep") {
+            Data data(stream,extra(id));
+            if(data.integer(4)!=1)throw UnsupportedProperty("unsupported plugin workflow step version");
+            Property::Map fields{{"kind",Property{std::string("plugin")}}};
+            for(const auto* key:{"name","plugin_class","arguments","script_before","script_after"})
+                fields.emplace(key,workflow_text(data.object()));
+            data.finish();
+            return Property{std::move(fields)};
+        }
+        throw UnsupportedProperty("unsupported workflow step class "+name);
+    }
+    void workflow(Id id) {
+        Data data(stream,extra(id));
+        if(data.integer(4)!=1)invalid("unsupported workflow version");
+        const auto count=data.integer(4);
+        if(count>1000000)invalid("too many workflow steps");
+        std::string loss=count>ImageDataProperties::max_entries?"workflow exceeds 4096 steps":"";
+        std::size_t nodes=0;
+        for(std::uint64_t n=0;n<count;++n) {
+            if(cancelled && cancelled->load())throw std::runtime_error("QuPath import cancelled");
+            const auto step=data.object();
+            if(!loss.empty())continue;
+            try {workflow_history.push_back(workflow_step(step,nodes));}
+            catch(const UnsupportedProperty& error) {loss=error.what();}
+        }
+        data.finish();
+        if(!loss.empty()) {
+            workflow_history.clear();
+            issue("workflow_dropped","Saved workflow history could not be retained: "+loss);
+        }
+    }
+    void retain_workflow() {
+        if(workflow_history.empty())return;
+        auto values=result.data_properties?result.data_properties->values():Property::Map{};
+        if(!values.emplace(workflow_key,Property{std::move(workflow_history)}).second) {
+            issue("workflow_dropped","Saved workflow history conflicts with an existing ImageData property");
+            return;
+        }
+        try {result.data_properties=std::make_shared<const ImageDataProperties>(std::move(values));}
+        catch(const std::invalid_argument& error) {
+            issue("workflow_dropped",std::string("Saved workflow history exceeds ImageData property bounds: ")+error.what());
+        }
+    }
 public:
     explicit Decoder(const Stream& s,const std::atomic<bool>* flag):stream(s),cancelled(flag) {}
     QuPathSavedData decode(const std::vector<Id>& values) {
@@ -531,13 +607,18 @@ public:
         StrictJson strict("QuPath saved server");Json::sax_parse(at(values[1]).text,&strict);const auto server=Json::parse(at(values[1]).text);
         if(server.at("dataVersion")!=3 || server.at("qupathVersion")!="0.7.0")invalid("unsupported saved server version");
         const auto& metadata=server.at("server").at("metadata");result.server_metadata=metadata.dump();
-        bool hierarchy=false,eof=false,type_seen=false,stains_seen=false,properties_seen=false;std::string image_type="UNSET",stains_text;
+        bool hierarchy=false,eof=false,type_seen=false,stains_seen=false,properties_seen=false,workflow_seen=false;
+        std::string image_type="UNSET",stains_text;
         for(std::size_t i=2;i<values.size();++i) {
             const auto id=values[i];if(!id)continue;const auto name=stream.name(id);
             if(at(id).kind==Node::Text && at(id).text=="EOF") {if(i+1!=values.size())invalid("trailing data after EOF");eof=true;break;}
             if(name=="java.util.Locale")continue;
             if(name=="qupath.lib.images.ImageData$ImageType") {if(type_seen)invalid("duplicate saved image type");type_seen=true;image_type=at(id).text;ImageAnalysisSettings validate(image_type);}
-            else if(name=="qupath.lib.plugins.workflow.Workflow") {Data d(stream,extra(id));if(d.integer(4)!=1)invalid("unsupported workflow version");const auto count=d.integer(4);if(count>1000000)invalid("too many workflow steps");for(std::size_t n=0;n<count;++n)d.object();d.finish();if(count)issue("workflow_dropped","Saved workflow history is not executable in the native project");}
+            else if(name=="qupath.lib.plugins.workflow.Workflow") {
+                if(workflow_seen)invalid("duplicate saved workflow");
+                workflow_seen=true;
+                workflow(id);
+            }
             else if(name=="qupath.lib.objects.hierarchy.PathObjectHierarchy") {
                 if(hierarchy)invalid("multiple hierarchies");hierarchy=true;
                 grid(field(id,"tmaGrid"));
@@ -556,6 +637,7 @@ public:
             else invalid("unsupported top-level saved record: "+name);
         }
         if(!hierarchy || !eof)invalid("missing hierarchy or terminal EOF record");
+        retain_workflow();
         auto settings=stains_seen?stain_settings(image_type,stains_text):ImageAnalysisSettings(image_type);if(!settings.empty())result.image_settings=std::move(settings);return std::move(result);
     }
 };

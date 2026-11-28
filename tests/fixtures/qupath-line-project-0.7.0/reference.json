@@ -1,0 +1,51 @@
+{
+  "pitch": [
+    0.25,
+    0.5
+  ],
+  "lines": [
+    {
+      "id": "eccbca9a-e5c4-4e69-9ce2-f521240debed",
+      "name": "Diagonal span",
+      "points": [
+        [
+          3.25,
+          4.5
+        ],
+        [
+          14.125,
+          11.75
+        ]
+      ],
+      "plane": [
+        -1,
+        0,
+        0
+      ],
+      "classification": "Length review",
+      "length_um": 4.53125
+    },
+    {
+      "id": "1fc72f48-7bb2-47df-8c52-5bea940de0c7",
+      "parent": "61f0a660-435c-409c-82f9-1dbc597c3f2b",
+      "name": "Reverse horizontal span",
+      "points": [
+        [
+          12.875000000001,
+          7.125
+        ],
+        [
+          2.75,
+          7.125
+        ]
+      ],
+      "plane": [
+        0,
+        1,
+        2
+      ],
+      "classification": "Length review",
+      "length_um": 2.53125000000025
+    }
+  ]
+}

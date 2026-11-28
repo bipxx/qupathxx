@@ -1,0 +1,22 @@
+[
+  {
+    "kind": "script",
+    "name": "Prepare",
+    "parameters": {
+      "enabled": true,
+      "count": 9007199254740993,
+      "scales": [
+        0.25,
+        1.5
+      ]
+    },
+    "script": "// Recorded measurement µm\nsetImageType(\u0027BRIGHTFIELD_H_E\u0027)\n"
+  },
+  {
+    "kind": "plugin",
+    "name": "Detect cells",
+    "plugin_class": "qupath.imagej.detect.cells.WatershedCellDetection",
+    "arguments": "{\"threshold\":0.125,\"cellExpansionMicrons\":4.0}",
+    "script_before": "// Preparation\n"
+  }
+]

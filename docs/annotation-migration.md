@@ -91,10 +91,9 @@ by project entry ID. Relative relocation from the saved project URI is attempted
 when an original image path is missing. If that original reappears before apply,
 run a fresh review. An explicit source override binds the chosen path instead.
 `exchange_directory` selects a different
-exchange directory. Paths are local files; arbitrary remote URIs and transformed
-builders are unsupported. Simple URI arguments are empty or a TIFF `--series N`.
-Native adapters determine actual supported formats; recognizing a QuPath provider
-name does not load its Java implementation or add its formats.
+exchange directory. Paths are local files. Simple URI arguments are empty or a
+TIFF `--series N`. Native adapters determine supported formats. The transformation
+profiles below cover chains of quarter-turn and flip wrappers around a TIFF URI builder.
 
 The native CLI offers the same preview and publication commands.
 
@@ -157,11 +156,87 @@ QuPath project migration or arbitrary vendor-builder compatibility.
 
 ## Native saved-data decoding
 
+Explicit Bio-Formats `--series N` selections in local OME-TIFF projects
+persist as native TIFF views. The verified two-scene project uses identical
+dimensions and different sample data and XY calibration in each scene.
+[Series verification](current-task.md#verified-locally---migrate-qupath-ome-tiff-series)
+
+QuPath's explicit `cropped` wrapper can migrate a single level-zero XY crop
+over a top-left-oriented local Bio-Formats OME-TIFF. The native link persists
+the source dimensions and crop rectangle, and retains annotation coordinates
+in the cropped view. Review refuses out-of-bounds rectangles, nondefault
+crop planes, and unsupported wrapper combinations.
+Display export receipts record the saved crop and its full source dimensions
+alongside the crop-local region request.
+Raw region receipts also record the crop and its canonical view descriptor
+under `project_crop`. Offline verification checks them against the saved
+reader identity.
+[Crop verification](current-task.md#verified-locally---migrate-saved-qupath-ome-tiff-crops)
+
 With OpenSlide enabled, a project entry that names QuPath's OpenSlide
 builder uses the native OpenSlide reader for plain TIFF at the default
 series. This preserves the scanner pyramid and its display metadata during
 reopen. Named OME-TIFF files and explicit nonzero TIFF series retain the
 quantitative TIFF route.
+
+The importer recognizes the provider name `OpenslideServerBuilder` saved by
+QuPath 0.7.0. The verified Aperio project uses the full slide canvas with
+default arguments and with explicit `--no-crop`. Migration checks saved canvas
+dimensions against the native image. QuPath's `--icc-profile` request receives
+an explicit review issue. [OpenSlide verification](current-task.md#verified-locally---migrate-qupath-openslide-projects)
+
+QuPath 0.7.0 default OpenSlide entries with a valid source bounding box can
+retain the cropped canvas and integer-scale pyramid. Migration compares the
+saved level geometry with the native view. Reopen and relink verify the same
+bounds and scanner display background before decoding. Inside the canvas,
+the cropped view composites sparse tiles over that background. On the
+stored pyramid grid the verified MIRAX crops match QuPath's RGB output.
+Reduced-resolution sampling between grid points follows the native region
+contract. [Bounds verification](current-task.md#verified-locally---migrate-qupath-openslide-bounds-crops)
+
+Full-slide views from the QuPath 0.7.0 OpenSlide builder also retain RGB
+display compositing. The explicit full-slide MIRAX view keeps its native
+slide origin and shows sparse in-canvas pixels against the scanner
+background after reopen and relink. Existing projects stored with the plain
+native OpenSlide reader retain that reader's RGBA behavior.
+[Full-slide verification](current-task.md#verified-locally---preserve-sparse-openslide-full-slide-display)
+
+Local RGB PNG entries saved by the QuPath 0.7.0 Bio-Formats builder
+automatically use the admitted `org.qupathxx.png` reader. Supply the native
+reader manifest for preview, import and reopen. The verified path retains
+the source RGB samples and saved annotation data. Explicit reader choices
+still use `--source-reader`.
+
+An unwrapped QuPath 0.7.0 ImageJ URI for an opaque 8-bit RGB PNG also uses
+`org.qupathxx.png`. Native review verifies the saved RGB declaration and
+decoded opacity before import. [ImageJ PNG verification](current-task.md#verified-locally---migrate-qupath-imagej-rgb-png-projects)
+[PNG migration verification](current-task.md#verified-locally---migrate-qupath-png-projects-with-the-native-reader)
+
+Local RGB JPEG entries saved by the QuPath 0.7.0 Bio-Formats builder use
+the native JPEG reader 1.1.0 in stored-orientation mode. The native project
+retains that mode in the saved reader identity so annotation coordinates
+remain on the original JPEG grid. Uppercase `.JPG` and `.jpeg` links are
+verified. JPEG verification compares decoded samples.
+[JPEG migration verification](current-task.md#verified-locally---migrate-qupath-jpeg-projects-in-stored-orientation)
+
+QuPath 0.7.0 Bio-Formats links for the verified 24-bit BMP profile
+automatically use the admitted `org.qupathxx.bmp` reader. Import retains
+RGB, anisotropic physical pixel spacing and the saved annotation geometry.
+[BMP migration verification](current-task.md#verified-locally---migrate-calibrated-qupath-bmp-projects)
+
+Local NGFF 0.4 directory URIs saved by the QuPath 0.7.0 Bio-Formats builder
+use the native OME-Zarr reader. Project preview binds the entire store so a
+changed chunk requires a new review. Import keeps the stored raw calibration
+and the saved project's effective calibration, including explicit unknown
+spacing. [OME-Zarr migration verification](current-task.md#verified-locally---migrate-qupath-ome-zarr-directory-projects)
+
+A QuPath 0.7.0 `ImageJServerBuilder` URI without arguments can reopen an
+admitted ImageJ TIFF hyperstack through `org.qupathxx.imagej-tiff`. Supply
+the plugin manifest through `--reader-plugins` on preview, import and
+reopen. Migration preserves the calibrated C/Z/T grid and saved annotation
+planes. The plugin's TIFF layout and sample limits apply.
+[Reader profile](../plugins/imagej_tiff/README.md) ·
+[Migration verification](current-task.md#verified-locally---migrate-saved-imagej-tiff-hyperstacks)
 
 The existing preview/import API and ImGui review/apply flow also decode pinned
 QuPath0.7.0 data-file version3 `.qpdata` directly when no exchange entry exists.
@@ -170,7 +245,11 @@ ignored on failure. No Java runtime is needed for native import.
 
 Supported hierarchy records retain source UUID-to-native-ID mappings, names,
 flat classes/colors, parent links and annotations/detections/cells with an optional
-nucleus. Supported ROI proxies are rectangle, ellipse, polygon, polyline, points
+nucleus. Saved QuPath `PathTileObject` instances migrate as detections with their
+subtype in `qpx.qupath.source-object-type/1` object metadata. The rectangle and
+irregular polygon fixtures retain their source UUID mappings, class, measurements
+and parent links through reopen. [Tile migration verification](current-task.md#verified-locally---migrate-saved-qupath-tile-detections)
+Supported ROI proxies are rectangle, ellipse, polygon, straight line, polyline, points
 and GeometryROI WKB for 2D Point/MultiPoint, LineString, Polygon and MultiPolygon,
 including polygon holes. MultiLineString/geometry collections are not represented. Analytic rectangle/ellipse parameters remain analytic rather
 than inheriting polygonized export precision. Supported object planes retain
@@ -179,6 +258,11 @@ ROI/stream representations fail explicitly. See [object-plane evidence](benchmar
 A malformed/truncated stream or missing terminal EOF never publishes
 an image-only project, even with loss admission.
 
+Saved `LineROI` annotations use the native two-point polyline representation
+with the original double-precision endpoints in their saved order. Their
+plane, parent and stored length follow the ordinary object migration contract.
+[Line migration verification](current-task.md#verified-locally---migrate-saved-qupath-line-annotations)
+
 The saved XY pair overrides project-entry and acquisition spacing. Explicit
 unknown calibration remains unknown. Source dimensions, axis/channel counts
 and sample type must match.
@@ -186,8 +270,9 @@ Supported object metadata, measurements, lock/color and reported class probabili
 are retained through [object properties](object-properties.md). Root historical
 facts use [image properties](image-properties.md); recognized image types and stain
 profiles use [saved defaults](image-analysis-settings.md). Supported custom values
-use [typed ImageData properties](image-data-properties.md); unsupported whole
-properties and executable workflow history report losses before apply.
+use [typed ImageData properties](image-data-properties.md). Portable saved
+workflow steps also use that format as inert history. Unsupported custom
+properties or histories report losses before apply.
 Derived classifications retain their full display name/color
 with a class-hierarchy flattening notice. Saved workflows are never executed.
 Recognized native [saved TMA grids](qupath-saved-tma.md) retain core identities,
@@ -320,8 +405,45 @@ unsupported representations still require their existing loss review.
 Short project-entry metadata maps now have [scoped retention](project-entry-metadata.md)
 through ProjectImage/Project and manifest/exchange1/2 imports, including actual
 saved geometry routes. [Tags and description](project-entry-details.md) also have scoped retention
-through their project authority. [Project-wide metadata](benchmarks/project-metadata-r5/README.md) now has its separate schema25/import/edit/snapshot/recovery workflow. Derived class ancestry and zero-image project class defaults remain distinct gaps.
+through their project authority. [Project-wide metadata](benchmarks/project-metadata-r5/README.md) has its own schema25/import/edit/snapshot/recovery workflow. Derived class ancestry and zero-image project class defaults are verified through native and assisted import, save and reopen. [Class migration acceptance](benchmarks/class-hierarchy-r4/README.md#installed-workflow-closeout-2026-11-05)
 
+
+## Saved TIFF canvas rotations
+
+The QuPath `rotated` builder can wrap one supported TIFF URI builder with a
+clockwise 90°, 180°, or 270° turn. Preview and import retain the original file
+link and the selected series. The TIFF reader composes the saved turn with the
+file's orientation tag before displaying or reading raw samples. Odd turns swap
+the image axes and their calibration. Saved annotations stay in the coordinates
+of the rotated canvas. OpenSlide rotations and other builder types remain
+outside this profile.
+
+The project saves the turn in `qpx.tiff-view/2`. Untransformed projects use
+`qpx.tiff-view/1`. Plane and contrast edits keep the saved turn, and changing
+the turn requires a new image canvas. [QuPath 0.7.0 reference capture](../tests/fixtures/qupath-rotated-project-0.7.0/manifest.json)
+
+## Saved TIFF canvas flips
+
+The QuPath `flipped` builder can wrap one supported TIFF URI builder. Horizontal,
+vertical and dual-axis flips reflect the TIFF canvas before display and raw
+reads. Dimensions and XY pitch stay on their original axes. Saved annotations
+remain in the reflected coordinates recorded by QuPath.
+
+Views with a column reflection use `qpx.tiff-view/3`. A dual-axis flip is
+equivalent to a 180° turn and uses the existing rotation record. The project
+retains the canvas transform when it reopens or relinks the source file.
+[QuPath 0.7.0 reference](../tests/fixtures/qupath-flipped-project-0.7.0/reference.json)
+
+## Nested TIFF canvas transforms
+
+The importer composes saved `rotated` and `flipped` wrappers in their recorded
+order down to the TIFF URI builder. It checks the saved dimensions at each
+stage with metadata, then opens one native TIFF view with the combined turn
+and reflection. A chain that cancels to the original canvas uses
+`qpx.tiff-view/1`. Annotation coordinates belong to the final saved canvas
+and are imported as stored. Other wrapper types require their own reader and
+coordinate contracts.
+[QuPath 0.7.0 reference](../tests/fixtures/qupath-nested-tiff-project-0.7.0/reference.json)
 
 ## Saved PolygonROI vertex touches
 

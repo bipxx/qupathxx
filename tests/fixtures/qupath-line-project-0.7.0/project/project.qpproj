@@ -1,0 +1,71 @@
+{
+  "version": "0.7.0",
+  "createTimestamp": 1795304478401,
+  "modifyTimestamp": 1795304478401,
+  "uri": "file:project.qpproj",
+  "lastID": 1,
+  "images": [
+    {
+      "serverBuilder": {
+        "builderType": "uri",
+        "providerClassName": "qupath.lib.images.servers.bioformats.BioFormatsServerBuilder",
+        "uri": "file:../../qupath-axis-calibration-0.7.0/source.ome.tif",
+        "args": [
+          "--series",
+          "0"
+        ],
+        "metadata": {
+          "name": "source.ome.tif - Image0",
+          "width": 20,
+          "height": 16,
+          "sizeZ": 3,
+          "sizeT": 4,
+          "channelType": "DEFAULT",
+          "isRGB": false,
+          "pixelType": "UINT16",
+          "levels": [
+            {
+              "downsample": 1.0,
+              "width": 20,
+              "height": 16
+            }
+          ],
+          "channels": [
+            {
+              "name": "Channel 1",
+              "color": -1
+            }
+          ],
+          "pixelCalibration": {
+            "pixelWidth": {
+              "value": 0.25,
+              "unit": "µm"
+            },
+            "pixelHeight": {
+              "value": 0.5,
+              "unit": "µm"
+            },
+            "zSpacing": {
+              "value": 1.75,
+              "unit": "µm"
+            },
+            "timeUnit": "SECONDS",
+            "timepoints": [
+              0.0,
+              0.25,
+              0.5,
+              0.75
+            ]
+          },
+          "preferredTileWidth": 20,
+          "preferredTileHeight": 16
+        }
+      },
+      "entryID": 1,
+      "randomizedName": "4d92e5b1-3f84-4533-912c-ffa78c3e565d",
+      "imageName": "Saved line annotations",
+      "metadata": {},
+      "tags": []
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+[
+  {
+    "entry": "1",
+    "series": 0,
+    "width": 31,
+    "height": 23,
+    "pitch": [
+      0.375,
+      0.625
+    ],
+    "u16le_sha256": "0648fa662144cefb597e7b3de1e302d918c2815fceefa6b6dc3b7286dbb52228",
+    "annotation_id": "bfac9616-3c92-448c-a008-075e5d3b627e",
+    "name": "Review scene 0",
+    "bounds": [
+      3.25,
+      4.5,
+      7.125,
+      6.75
+    ],
+    "area": 48.09375
+  },
+  {
+    "entry": "2",
+    "series": 1,
+    "width": 31,
+    "height": 23,
+    "pitch": [
+      0.5,
+      0.75
+    ],
+    "u16le_sha256": "57aa2199ce2b9a4d8c39863392415574345ee5b03c086a22ccf65a897db11ef0",
+    "annotation_id": "0b7ad273-0afb-403e-9365-e4ef5be49c22",
+    "name": "Review scene 1",
+    "bounds": [
+      4.25,
+      4.5,
+      7.125,
+      6.75
+    ],
+    "area": 48.09375
+  }
+]

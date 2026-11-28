@@ -1,0 +1,15 @@
+{
+  "entry": "1",
+  "width": 32,
+  "height": 24,
+  "rgb_sha256": "01da4134bbf898fb0ec3575636cdba4a4faf1ba38fa81210e6857cb0aae7ef5d",
+  "annotation_id": "0e1ed252-ad05-4717-862d-158095b8643e",
+  "name": "PNG review region",
+  "bounds": [
+    3.25,
+    4.5,
+    7.125,
+    6.75
+  ],
+  "area": 48.09375
+}

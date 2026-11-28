@@ -1,0 +1,123 @@
+{
+  "version": "0.7.0",
+  "createTimestamp": 1795312477486,
+  "modifyTimestamp": 1795312477486,
+  "uri": "file:/C:/Users/HEQ/Projects/qupathxx/build/qupath-ome-tiff-series-migration/ascii/project/project.qpproj",
+  "lastID": 2,
+  "images": [
+    {
+      "serverBuilder": {
+        "builderType": "uri",
+        "providerClassName": "qupath.lib.images.servers.bioformats.BioFormatsServerBuilder",
+        "uri": "file:///C:/Users/HEQ/Projects/qupathxx/build/qupath-ome-tiff-series-migration/ascii/scenes.ome.tif",
+        "args": [
+          "--series",
+          "0"
+        ],
+        "metadata": {
+          "name": "scenes.ome.tif - Scene 0",
+          "width": 31,
+          "height": 23,
+          "sizeZ": 1,
+          "sizeT": 1,
+          "channelType": "DEFAULT",
+          "isRGB": false,
+          "pixelType": "UINT16",
+          "levels": [
+            {
+              "downsample": 1.0,
+              "width": 31,
+              "height": 23
+            }
+          ],
+          "channels": [
+            {
+              "name": "Channel 1",
+              "color": -1
+            }
+          ],
+          "pixelCalibration": {
+            "pixelWidth": {
+              "value": 0.375,
+              "unit": "µm"
+            },
+            "pixelHeight": {
+              "value": 0.625,
+              "unit": "µm"
+            },
+            "zSpacing": {
+              "value": 1.0,
+              "unit": "z-slice"
+            },
+            "timeUnit": "SECONDS",
+            "timepoints": []
+          },
+          "preferredTileWidth": 31,
+          "preferredTileHeight": 23
+        }
+      },
+      "entryID": 1,
+      "randomizedName": "7f8ac28d-07a5-45c3-bd72-3d00c13a059d",
+      "imageName": "Scene 0",
+      "metadata": {},
+      "tags": []
+    },
+    {
+      "serverBuilder": {
+        "builderType": "uri",
+        "providerClassName": "qupath.lib.images.servers.bioformats.BioFormatsServerBuilder",
+        "uri": "file:///C:/Users/HEQ/Projects/qupathxx/build/qupath-ome-tiff-series-migration/ascii/scenes.ome.tif",
+        "args": [
+          "--series",
+          "1"
+        ],
+        "metadata": {
+          "name": "scenes.ome.tif - Scene 1",
+          "width": 31,
+          "height": 23,
+          "sizeZ": 1,
+          "sizeT": 1,
+          "channelType": "DEFAULT",
+          "isRGB": false,
+          "pixelType": "UINT16",
+          "levels": [
+            {
+              "downsample": 1.0,
+              "width": 31,
+              "height": 23
+            }
+          ],
+          "channels": [
+            {
+              "name": "Channel 1",
+              "color": -1
+            }
+          ],
+          "pixelCalibration": {
+            "pixelWidth": {
+              "value": 0.5,
+              "unit": "µm"
+            },
+            "pixelHeight": {
+              "value": 0.75,
+              "unit": "µm"
+            },
+            "zSpacing": {
+              "value": 1.0,
+              "unit": "z-slice"
+            },
+            "timeUnit": "SECONDS",
+            "timepoints": []
+          },
+          "preferredTileWidth": 31,
+          "preferredTileHeight": 23
+        }
+      },
+      "entryID": 2,
+      "randomizedName": "e595a438-5d80-4030-8dbc-d5dca5a1ba9b",
+      "imageName": "Scene 1",
+      "metadata": {},
+      "tags": []
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+[
+  {
+    "entry": "1",
+    "crop": [
+      404,
+      694,
+      64,
+      48
+    ],
+    "width": 4273,
+    "height": 5940,
+    "pitch": [
+      3.71723625557207,
+      3.71631683168317
+    ],
+    "rgb_sha256": "0884401cf013f7b7fa4c276f1824aaaeb1b2f025ad7423ca8bf85c0e32de08db",
+    "annotation_id": "9e7ffaf4-5330-46e1-b3bb-b7313f851cc7",
+    "name": "Saved Aperio review region",
+    "bounds": [
+      407.25,
+      697.5,
+      17.125,
+      16.75
+    ],
+    "area": 286.84375
+  },
+  {
+    "entry": "2",
+    "crop": [
+      404,
+      694,
+      64,
+      48
+    ],
+    "width": 7436,
+    "height": 15494,
+    "pitch": [
+      3.71723625557207,
+      3.71631683168317
+    ],
+    "rgb_sha256": "a27a50c72e45c4f5a44249d2913d9c56b43815d800757303c49dd643c5f40818",
+    "annotation_id": "a0d9e393-da20-4ca8-8fcf-8d58b16a8857",
+    "name": "Saved Aperio review region",
+    "bounds": [
+      407.25,
+      697.5,
+      17.125,
+      16.75
+    ],
+    "area": 286.84375
+  }
+]

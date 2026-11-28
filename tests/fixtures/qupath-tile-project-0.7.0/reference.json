@@ -1,0 +1,32 @@
+[
+  {
+    "id": "59c0f82a-79b4-42ca-8fe7-d43bea5c128c",
+    "name": "Rectangle tile",
+    "parent": "5a5e6a88-8574-492a-bcfd-c1097ff77217",
+    "kind": "PathTileObject",
+    "bounds": [
+      3.0,
+      4.0,
+      6.0,
+      5.0
+    ],
+    "area": 30.0,
+    "classification": "Review tile",
+    "value": 80.125
+  },
+  {
+    "id": "78dc3064-a1db-412c-b14e-0c2d4df15b00",
+    "name": "Irregular tile",
+    "parent": "5a5e6a88-8574-492a-bcfd-c1097ff77217",
+    "kind": "PathTileObject",
+    "bounds": [
+      13.0,
+      6.0,
+      7.0,
+      7.0
+    ],
+    "area": 23.5,
+    "classification": "Review tile",
+    "value": 81.125
+  }
+]

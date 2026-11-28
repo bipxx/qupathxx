@@ -122,6 +122,161 @@ Json parse(const std::string& bytes) {detail::StrictJson strict("QuPath project"
 std::string hash(const std::string& bytes) {Sha256 sha;sha.update(bytes.data(),bytes.size());return sha.finish();}
 std::string absolute(const std::string& path) {detail::bounded_utf8(path,32768);if(path.empty()) throw std::invalid_argument("empty QuPath project path");return fs::absolute(fs::u8path(path)).lexically_normal().u8string();}
 std::string text(const Json& value,std::size_t maximum=4096) {auto s=value.get<std::string>();detail::bounded_utf8(s,maximum);return s;}
+void require_opaque_imagej_png(const Json& builder,const ImageServer& server,const std::atomic<bool>* cancelled) {
+    const auto raw=server.raw_metadata(cancelled);
+    if(!builder.at("metadata").value("isRGB",false) || !raw || raw->sample_type!=SampleType::UInt8 ||
+       raw->channels!=3 || raw->z_planes!=1 || raw->timepoints!=1)
+        throw std::invalid_argument("Saved ImageJ PNG requires an opaque 8-bit RGB source");
+    constexpr std::int64_t tile=1024;
+    for(std::int64_t y=0;y<raw->height;y+=tile) {
+        for(std::int64_t x=0;x<raw->width;x+=tile) {
+            check_cancel(cancelled);
+            const auto region=server.read_region({x,y,0,std::min(tile,raw->width-x),std::min(tile,raw->height-y)});
+            const auto& rgba=region.bytes();
+            for(std::size_t i=3;i<rgba.size();i+=4)
+                if(rgba[i]!=255)
+                    throw std::invalid_argument("Saved ImageJ PNG requires an opaque 8-bit RGB source");
+        }
+    }
+}
+struct CanvasTransform {
+    unsigned turns=0;
+    bool reflect_x=false;
+};
+CanvasTransform read_canvas_transform(const Json& builder,bool rotated) {
+    const auto field_name=rotated?"rotation":"flip";
+    for(const auto& field:builder.items())
+        if(field.key()!="builderType" && field.key()!="builder" && field.key()!=field_name && field.key()!="metadata")
+            throw std::invalid_argument("unsupported transformed builder field: "+field.key());
+    const auto value=text(builder.at(field_name));
+    if(rotated) {
+        if(value=="ROTATE_NONE")return {};
+        if(value=="ROTATE_90")return {1,false};
+        if(value=="ROTATE_180")return {2,false};
+        if(value=="ROTATE_270")return {3,false};
+        throw std::invalid_argument("unsupported image rotation");
+    }
+    if(value=="NONE")return {};
+    if(value=="HORIZONTAL")return {0,true};
+    if(value=="VERTICAL")return {2,true};
+    if(value=="BOTH")return {2,false};
+    throw std::invalid_argument("unsupported image flip");
+}
+TiffCanvasCrop read_canvas_crop(const Json& builder,const Json& source) {
+    for(const auto& field:builder.items())
+        if(field.key()!="builderType" && field.key()!="builder" && field.key()!="region" && field.key()!="metadata")
+            throw std::invalid_argument("unsupported cropped builder field: "+field.key());
+    const auto& region=builder.at("region");
+    const auto coordinate=[](const Json& value) {
+        if(!value.is_number_integer() || value<0 || value>std::numeric_limits<std::int32_t>::max())
+            throw std::invalid_argument("invalid QuPath crop coordinate");
+        return value.get<std::int32_t>();
+    };
+    if(!region.is_object() || region.size()!=6 || coordinate(region.at("z")) || coordinate(region.at("t")))
+        throw std::invalid_argument("QuPath crop requires an XY rectangle on the default plane");
+    const auto& inner=source.at("metadata");
+    const auto& levels=builder.at("metadata").at("levels");
+    const TiffCanvasCrop crop{
+        coordinate(region.at("x")),coordinate(region.at("y")),
+        coordinate(region.at("width")),coordinate(region.at("height")),
+        coordinate(inner.at("width")),coordinate(inner.at("height"))};
+    if(!levels.is_array() || levels.size()!=1 || levels[0].at("downsample")!=1 ||
+       levels[0].at("width")!=crop.width || levels[0].at("height")!=crop.height)
+        throw std::invalid_argument("QuPath crop requires one level-zero canvas");
+    TiffView view;
+    view.crop=crop;
+    view.validate();
+    return crop;
+}
+
+enum class SavedImageProvider { OpenSlide, LegacyOpenSlide, ImageJ, BioFormats, ImageIo, Unsupported };
+
+SavedImageProvider saved_image_provider(const std::string& name) {
+    if(name=="qupath.lib.images.servers.openslide.OpenslideServerBuilder")return SavedImageProvider::OpenSlide;
+    if(name=="qupath.ext.openslide.OpenSlideServerBuilder" ||
+       name=="qupath.lib.images.servers.openslide.OpenSlideServerBuilder")return SavedImageProvider::LegacyOpenSlide;
+    if(name=="qupath.imagej.images.servers.ImageJServerBuilder")return SavedImageProvider::ImageJ;
+    if(name=="qupath.lib.images.servers.bioformats.BioFormatsServerBuilder")return SavedImageProvider::BioFormats;
+    if(name=="qupath.lib.images.servers.imageio.ImageIoImageServerBuilder")return SavedImageProvider::ImageIo;
+    return SavedImageProvider::Unsupported;
+}
+
+struct SavedImageBuilder {
+    const Json* source=nullptr;
+    SavedImageProvider provider=SavedImageProvider::Unsupported;
+    TiffView tiff_view;
+    std::optional<bool> openslide_bounds;
+    std::vector<std::pair<const Json*,bool>> underlying_metadata;
+    unsigned transform_count=0;
+
+    bool uses_openslide() const {
+        return provider==SavedImageProvider::OpenSlide || provider==SavedImageProvider::LegacyOpenSlide;
+    }
+    bool requires_tiff_transform() const {
+        return tiff_view.quarter_turns_clockwise || tiff_view.reflect_x || transform_count>1;
+    }
+};
+
+SavedImageBuilder parse_saved_image_builder(const Json& builder) {
+    SavedImageBuilder result;
+    result.source=&builder;
+    if(builder.at("builderType")=="cropped") {
+        result.source=&builder.at("builder");
+        if(result.source->at("builderType")!="uri")
+            throw std::invalid_argument("QuPath crop requires an unwrapped TIFF source");
+        result.tiff_view.crop=read_canvas_crop(builder,*result.source);
+    }
+    CanvasTransform canvas;
+    for(;;) {
+        const auto& node=*result.source;
+        if(result.transform_count && node.contains("metadata"))
+            result.underlying_metadata.emplace_back(&node.at("metadata"),canvas.turns%2!=0);
+        const auto& type=node.at("builderType");
+        if(type!="rotated" && type!="flipped")break;
+        const auto inner=read_canvas_transform(node,type=="rotated");
+        // TIFF rotates before reflecting, so an inner reflection reverses the accumulated outer turn.
+        canvas.turns=(inner.turns+(inner.reflect_x?4-canvas.turns:canvas.turns))%4;
+        canvas.reflect_x=canvas.reflect_x!=inner.reflect_x;
+        result.source=&node.at("builder");
+        ++result.transform_count;
+    }
+    result.tiff_view.quarter_turns_clockwise=canvas.turns;
+    result.tiff_view.reflect_x=canvas.reflect_x;
+
+    const auto& source=*result.source;
+    const auto& source_type=source.at("builderType");
+    if(source_type=="cropped")
+        throw std::invalid_argument("saved QuPath crop requires an unsupported cropped coordinate frame");
+    if(source_type!="uri")
+        throw std::invalid_argument("unsupported image server builder");
+    result.provider=saved_image_provider(text(source.at("providerClassName")));
+    if(result.tiff_view.crop && result.provider!=SavedImageProvider::BioFormats)
+        throw std::invalid_argument("QuPath crop requires a Bio-Formats TIFF entry");
+    for(const auto& field:source.items())
+        if(field.key()!="builderType" && field.key()!="providerClassName" && field.key()!="uri" && field.key()!="args" && field.key()!="metadata")
+            throw std::invalid_argument("unsupported server builder field: "+field.key());
+    if(result.provider==SavedImageProvider::Unsupported)
+        throw std::invalid_argument("unsupported image server builder");
+
+    const auto args=source.value("args",Json::array());
+    const bool no_crop=result.uses_openslide() && args.is_array() && args.size()==1 && args[0]=="--no-crop";
+    if(!args.is_array() || (!args.empty() && !no_crop && (args.size()!=2 || args[0]!="--series")))
+        throw std::invalid_argument("unsupported image server arguments");
+    if(result.provider==SavedImageProvider::OpenSlide && (args.empty() || no_crop))
+        result.openslide_bounds=args.empty();
+    if(result.provider==SavedImageProvider::ImageJ && (result.transform_count || !args.empty()))
+        throw std::invalid_argument("Saved ImageJ builder requires one unwrapped URI without arguments");
+    if(!args.empty() && !no_crop) {
+        const auto value=text(args[1]);
+        std::size_t consumed=0;
+        const auto n=std::stoull(value,&consumed);
+        if(consumed!=value.size() || value.empty() || value.find_first_not_of("0123456789")!=std::string::npos || n>65535)
+            throw std::invalid_argument("invalid series");
+        result.tiff_view.series=std::uint32_t(n);
+    }
+    return result;
+}
+
 std::string entry_id(const Json& value) {if(!value.is_number_unsigned() || !value.get<std::uint64_t>()) throw std::invalid_argument("QuPath entryID must be a positive integer");return std::to_string(value.get<std::uint64_t>());}
 std::string uri_path(std::string uri,const fs::path& base) {
     if(uri.find_first_of("?#")!=std::string::npos) throw std::invalid_argument("unsupported image URI query/fragment");
@@ -238,22 +393,17 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
 
         const auto data_path=(base/"data"/info.source_id/"data.qpdata").u8string();const bool has_data=state->exists(data_path);if(has_data) state->observe(data_path);
         if(entries.count(info.source_id) && !has_data) throw std::invalid_argument("exchange saved image data is missing");
-        const auto& builder=image.at("serverBuilder");std::uint32_t series=0;
-        bool source_present=false,openslide_builder=false;
+        const auto& builder=image.at("serverBuilder");
+        std::optional<SavedImageBuilder> saved_builder;
+        bool source_present=false;
         try {
-            const auto provider=text(builder.at("providerClassName"));
-            openslide_builder=provider=="qupath.ext.openslide.OpenSlideServerBuilder" ||
-                              provider=="qupath.lib.images.servers.openslide.OpenSlideServerBuilder";
-            for(auto it=builder.begin();it!=builder.end();++it) if(it.key()!="builderType" && it.key()!="providerClassName" && it.key()!="uri" && it.key()!="args" && it.key()!="metadata") throw std::invalid_argument("unsupported server builder field: "+it.key());
-            if(builder.at("builderType")!="uri" || (!openslide_builder && provider!="qupath.lib.images.servers.bioformats.BioFormatsServerBuilder" && provider!="qupath.lib.images.servers.imageio.ImageIoImageServerBuilder")) throw std::invalid_argument("unsupported image server builder");
-            const auto args=builder.value("args",Json::array());if(!args.is_array() || (!args.empty() && (args.size()!=2 || args[0]!="--series"))) throw std::invalid_argument("unsupported image server arguments");
-            if(!args.empty()) {const auto value=text(args[1]);std::size_t consumed=0;const auto n=std::stoull(value,&consumed);if(consumed!=value.size() || value.empty() || value.find_first_not_of("0123456789")!=std::string::npos || n>65535) throw std::invalid_argument("invalid series");series=std::uint32_t(n);}
+            saved_builder=parse_saved_image_builder(builder);
             if(auto replacement=overrides.find(info.source_id);replacement!=overrides.end()) {
                 info.source_path=absolute(replacement->second);
                 source_present=state->exists(info.source_path);
             }
             else {
-                auto uri=builder.at("uri").get<std::string>();detail::bounded_utf8(uri,98304);info.source_path=uri_path(std::move(uri),base);
+                auto uri=saved_builder->source->at("uri").get<std::string>();detail::bounded_utf8(uri,98304);info.source_path=uri_path(std::move(uri),base);
                 source_present=state->exists(info.source_path);
                 if(!source_present && root.contains("uri")) {
                     const auto previous=fs::u8path(uri_path(root.at("uri").get<std::string>(),base)).parent_path();
@@ -269,33 +419,78 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
             }
         } catch(const std::exception& e) {state->issue("unsupported_builder",info.name+": "+e.what());state->images.push_back(info);continue;}
         if(!source_present) {state->issue("missing_image",info.name+": source image is missing");state->images.push_back(info);continue;}
+        const auto& recipe=*saved_builder;
+        const auto& tiff_view=recipe.tiff_view;
         std::shared_ptr<Document> doc;
         try {
             const auto override=options.reader_overrides.find(info.source_id);
-            const auto selection=detail::select_reader(info.source_path,
-                override==options.reader_overrides.end()?"auto":override->second.provider_id,detail::ReaderPolicy::QuPathImport);
+            auto requested=override==options.reader_overrides.end()?"auto":override->second.provider_id;
+            bool imagej_png=false;
+            if(recipe.provider==SavedImageProvider::ImageJ) {
+                auto extension=fs::u8path(info.source_path).extension().u8string();
+                detail::ascii_lower_in_place(extension);
+                imagej_png=extension==".png";
+                const auto imagej_reader=imagej_png?"org.qupathxx.png":"org.qupathxx.imagej-tiff";
+                if(requested!="auto" && requested!=imagej_reader)
+                    throw std::invalid_argument(imagej_png?"Saved ImageJ builder requires the native PNG reader":
+                        "Saved ImageJ builder requires the native ImageJ TIFF reader");
+                if(!detail::valid_reader_request(imagej_reader))
+                    throw std::invalid_argument(imagej_png?"Saved ImageJ builder requires the optional native PNG reader plugin":
+                        "Saved ImageJ builder requires the optional org.qupathxx.imagej-tiff reader plugin");
+                requested=imagej_reader;
+            }
+            const auto selection=detail::select_reader(info.source_path,requested,detail::ReaderPolicy::QuPathImport);
             info.reader=selection.provider_id;
+            if(tiff_view.crop && (info.reader!="tiff" || !is_ome_tiff_path(info.source_path)))
+                throw std::invalid_argument("QuPath crop requires a native OME-TIFF source");
+            if(info.reader=="tiff" && recipe.uses_openslide() && !tiff_view.series && has_openslide() && !is_ome_tiff_path(info.source_path))
+                info.reader="openslide";
+            if(recipe.requires_tiff_transform() && (recipe.uses_openslide() || info.reader!="tiff"))
+                throw std::invalid_argument("Saved QuPath canvas transform requires a supported native TIFF source");
             std::shared_ptr<ImageServer> plugin_server;
             if(detail::valid_reader_plugin_id(info.reader)) {
-                if(series) throw std::invalid_argument("nonzero QuPath TIFF series cannot select a plugin view");
+                if(tiff_view.series) throw std::invalid_argument("nonzero QuPath TIFF series cannot select a plugin view");
                 if(override!=options.reader_overrides.end() && override->second.options)
                     plugin_server=detail::open_reader_with_plugin_options(info.source_path,selection,*override->second.options,cancelled);
+                else if(requested=="auto" && info.reader=="org.qupathxx.jpeg") {
+                    if(recipe.provider!=SavedImageProvider::BioFormats)
+                        throw std::invalid_argument("Automatic JPEG migration requires a saved QuPath Bio-Formats URI");
+                    plugin_server=detail::open_reader_with_plugin_options(info.source_path,selection,
+                        R"({"orientation":"stored"})",cancelled);
+                }
                 else plugin_server=detail::open_reader(info.source_path,selection,{},cancelled);
+                if(imagej_png)require_opaque_imagej_png(builder,*plugin_server,cancelled);
                 info.native_id=state->project->add_document(std::make_shared<Document>(plugin_server),info.name,
                                                            plugin_server->source_locator(),info.reader);
+            } else if(recipe.openslide_bounds.has_value() && info.reader=="openslide") {
+                const auto server=detail::open_qupath_openslide_view(info.source_path,*recipe.openslide_bounds);
+                info.reader=server->reader_id();
+                if(detail::is_qupath_openslide_bounds_view(info.reader)) {
+                    const auto& saved=builder.at("metadata").at("levels");
+                    const auto& levels=server->metadata().levels;
+                    if(!saved.is_array() || saved.size()!=levels.size())
+                        throw std::invalid_argument("OpenSlide bounds pyramid differs from the saved project");
+                    for(std::size_t i=0;i<levels.size();++i)
+                        if(saved[i].at("width")!=levels[i].width || saved[i].at("height")!=levels[i].height ||
+                           saved[i].at("downsample")!=levels[i].downsample)
+                            throw std::invalid_argument("OpenSlide bounds level differs from the saved project");
+                }
+                info.native_id=state->project->add_document(std::make_shared<Document>(server),info.name,
+                                                           server->source_locator(),info.reader);
             } else {
-                if(info.reader=="tiff" && openslide_builder && !series && has_openslide() &&
-                   !is_ome_tiff_path(info.source_path))
-                    info.reader="openslide";
                 if(info.reader=="tiff") {
-                    TiffOpenOptions opening;opening.view.series=series;
+                    TiffOpenOptions opening;opening.view=tiff_view;
                     info.native_id=state->project->add_tiff_image(info.source_path,opening,info.name);
                 } else {
-                    if(series) throw std::invalid_argument("non-TIFF series selection unsupported");
+                    if(tiff_view.series) throw std::invalid_argument("non-TIFF series selection unsupported");
                     info.native_id=state->project->add_image(info.source_path,info.reader,info.name);
                 }
             }
             doc=state->project->document(info.native_id);const auto& metadata=doc->metadata();
+            for(const auto& [stage,swapped]:recipe.underlying_metadata)
+                if(stage->at("width")!=(swapped?metadata.height:metadata.width) ||
+                   stage->at("height")!=(swapped?metadata.width:metadata.height))
+                    throw std::invalid_argument("image dimensions differ from an inner transformed project builder");
             if(builder.contains("metadata")) {
                 const auto& expected=builder["metadata"];const auto raw=doc->server()->raw_metadata(cancelled);
                 if(expected.contains("sizeZ") && expected["sizeZ"]!=(raw?raw->z_planes:1)) throw std::invalid_argument("source Z count differs from project");
@@ -304,13 +499,17 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
                 if(expected.contains("pixelType")) {auto declared=text(expected["pixelType"]);detail::ascii_lower_in_place(declared);if(declared!=(raw?sample_name(raw->sample_type):"uint8")) throw std::invalid_argument("source pixel type differs from project");}
             }
             if(builder.contains("metadata") && (builder["metadata"].at("width")!=metadata.width || builder["metadata"].at("height")!=metadata.height)) throw std::invalid_argument("image dimensions differ from the project");
-            if(const auto source=doc->server()->reader_source()) {if(source->primary)state->observe(source->primary->path,source->primary.get());for(const auto& file:source->companions) state->observe(file.path,&file);}
+            const auto source=doc->server()->reader_source();
+            if(source) {if(source->primary)state->observe(source->primary->path,source->primary.get());for(const auto& file:source->companions) state->observe(file.path,&file);}
             else state->observe(info.source_path);
             if(plugin_server) {
                 const auto link=detail::capture_native_reader_plugin_link(*plugin_server);
                 if(!link) throw std::runtime_error("Selected native reader did not capture a plugin link");
                 state->reader_guards.emplace_back(plugin_server,cancelled);
                 state->reader_bindings.emplace(info.source_id,link->implementation.sha256()+link->observed.directory_sha256);
+            } else if(source && source->scope=="directory_store") {
+                state->reader_guards.emplace_back(doc->server(),cancelled);
+                state->reader_bindings.emplace(info.source_id,source->directory_sha256);
             }
         } catch(const std::exception& e) {if(info.native_id)state->project->remove_image(info.native_id);info.native_id=0;state->issue("unavailable_image",info.name+": "+e.what());state->images.push_back(info);continue;}
         const auto entry=entries.find(info.source_id);

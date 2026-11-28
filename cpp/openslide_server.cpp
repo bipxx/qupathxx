@@ -1,16 +1,39 @@
 #include <filesystem>
 #include "ascii_case.hpp"
 #include "reader_file_guard.hpp"
+#include "reader_registry.hpp"
+#include "sha256.hpp"
 #include "qupathxx/image_server.hpp"
 #include "qupathxx/workflow.hpp"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <locale>
+#include <limits>
 #include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+
+namespace qpx {
+namespace {
+constexpr std::string_view bounds_prefix="openslide-bounds-v1:";
+constexpr std::string_view full_prefix="openslide-full-v1:";
+bool is_saved_view(const std::string& id,std::string_view prefix) noexcept {
+    return id.size()==prefix.size()+64 && id.compare(0,prefix.size(),prefix)==0 &&
+           std::all_of(id.begin()+prefix.size(),id.end(),[](char c){
+               return (c>='0' && c<='9') || (c>='a' && c<='f');
+           });
+}
+}
+bool detail::is_qupath_openslide_view(const std::string& id) noexcept {
+    return is_qupath_openslide_bounds_view(id) || is_saved_view(id,full_prefix);
+}
+bool detail::is_qupath_openslide_bounds_view(const std::string& id) noexcept {
+    return is_saved_view(id,bounds_prefix);
+}
+}
+
 #ifdef QUPATHXX_HAS_OPENSLIDE
 #include <openslide.h>
 
@@ -131,9 +154,75 @@ std::optional<double> calibration(openslide_t* handle, const char* key) {
     stream >> std::ws;
     return stream.eof() ? std::optional<double>(result) : std::nullopt;
 }
+struct BoundsView {
+    std::int64_t x, y, width, height;
+};
+enum class SlideView { Native, QuPathFull, QuPathBounds };
+
+std::optional<BoundsView> qupath_bounds(openslide_t* slide,const ImageMetadata& full) {
+    const char* keys[]{OPENSLIDE_PROPERTY_NAME_BOUNDS_X,OPENSLIDE_PROPERTY_NAME_BOUNDS_Y,
+                       OPENSLIDE_PROPERTY_NAME_BOUNDS_WIDTH,OPENSLIDE_PROPERTY_NAME_BOUNDS_HEIGHT};
+    std::string_view values[4];
+    for(std::size_t i=0;i<4;++i) {
+        values[i]=property(slide,keys[i]);
+        if(values[i].empty())return {};
+    }
+    std::int64_t numbers[4];
+    for(std::size_t i=0;i<4;++i) {
+        const auto end=values[i].data()+values[i].size();
+        const auto parsed=std::from_chars(values[i].data(),end,numbers[i]);
+        if(parsed.ec!=std::errc{} || parsed.ptr!=end)
+            throw std::invalid_argument("invalid OpenSlide bounding box");
+    }
+    const auto [x,y,w,h]=numbers;
+    if(full.width>std::numeric_limits<std::int32_t>::max() ||
+       full.height>std::numeric_limits<std::int32_t>::max() ||
+       x<0 || y<0 || w<=0 || h<=0 || w>full.width || h>full.height ||
+       x>full.width-w || y>full.height-h)
+        throw std::invalid_argument("OpenSlide bounding box is outside the slide");
+    if(!x && !y && w==full.width && h==full.height)return {};
+    return BoundsView{x,y,w,h};
+}
+
+unsigned qupath_background(openslide_t* slide) {
+    unsigned background=0;
+    auto color=property(slide,OPENSLIDE_PROPERTY_NAME_BACKGROUND_COLOR);
+    if(!color.empty() && color.front()=='#')color.remove_prefix(1);
+    if(!color.empty()) {
+        const auto end=color.data()+color.size();
+        const auto parsed=std::from_chars(color.data(),end,background,16);
+        if(color.size()!=6 || parsed.ec!=std::errc{} || parsed.ptr!=end)
+            throw std::invalid_argument("invalid OpenSlide display background");
+    }
+    return background;
+}
+
+void display_sample(std::uint32_t pixel,unsigned background,std::uint8_t* rgba) {
+    const auto alpha=pixel>>24;
+    for(unsigned channel=0;channel<3;++channel) {
+        const auto shift=16-8*channel;
+        const auto sample=(pixel>>shift)&255u;
+        const auto component=(background>>shift)&255u;
+        rgba[channel]=static_cast<std::uint8_t>(std::min(255u,sample+(component*(255u-alpha)+127u)/255u));
+    }
+    rgba[3]=255;
+}
+
+// Return the range of requested sample indices inside the saved view.
+std::pair<std::int64_t,std::int64_t> crop_axis(std::int64_t start,std::int64_t count,
+                                             std::int64_t step,std::int64_t extent) {
+    if(start>=extent || start<=-count*step)return {};
+    const auto first=start<0?1+(-start-1)/step:0;
+    if(first>=count)return {};
+    const auto origin=start+first*step;
+    if(origin>=extent)return {};
+    return {first,first+std::min(count-first,1+(extent-origin-1)/step)};
+}
+
 class OpenSlideServer final : public ImageServer {
 public:
-    explicit OpenSlideServer(const std::string& path):locator_(std::filesystem::absolute(std::filesystem::u8path(path)).lexically_normal().u8string()) {
+    explicit OpenSlideServer(const std::string& path,SlideView mode=SlideView::Native,const std::string& expected_view={})
+        :locator_(std::filesystem::absolute(std::filesystem::u8path(path)).lexically_normal().u8string()) {
         detail::ReaderFileGuard guard(locator_);
         auto pending = open_handle(locator_);
         FileGuards companions;
@@ -160,22 +249,48 @@ public:
         metadata_.pixel_height_um = calibration(pending.get(), OPENSLIDE_PROPERTY_NAME_MPP_Y);
         const auto vendor = property(pending.get(), OPENSLIDE_PROPERTY_NAME_VENDOR);
         metadata_.vendor = vendor.empty() ? "unknown" : std::string(vendor);
+        if(mode==SlideView::QuPathBounds)bounds_=qupath_bounds(pending.get(),metadata_);
+        if(mode!=SlideView::Native)background_=qupath_background(pending.get());
+        if(bounds_) {
+            const auto& view=*bounds_;
+            metadata_.width=view.width;
+            metadata_.height=view.height;
+            for(auto& level:metadata_.levels) {
+                if(level.downsample<1 || std::floor(level.downsample)!=level.downsample ||
+                   level.downsample>std::min(view.width,view.height))
+                    throw std::invalid_argument("OpenSlide bounds view requires integer pyramid scales that fit the bounds");
+                const auto step=static_cast<std::int64_t>(level.downsample);
+                level.width=view.width/step;
+                level.height=view.height/step;
+            }
+            Sha256 identity;
+            for(auto value:{view.x,view.y,view.width,view.height,std::int64_t(*background_)})
+                identity.integer(value);
+            reader_=std::string(bounds_prefix)+identity.finish();
+        } else if(background_) {
+            Sha256 identity;
+            for(auto value:{metadata_.width,metadata_.height,std::int64_t(*background_)})
+                identity.integer(value);
+            reader_=std::string(full_prefix)+identity.finish();
+        }
+        if(!expected_view.empty() && expected_view!=reader_)
+            throw std::invalid_argument("OpenSlide bounds or display background differ from the saved view");
         guard.verify();
         if (companions.empty()) {
-            source_ = make_reader_source("openslide", locator_, "primary_file", guard.version());
+            source_ = make_reader_source(reader_, locator_, "primary_file", guard.version());
         } else {
             std::vector<FileVersion> versions;
             for (const auto& companion : companions) {
                 companion->verify();
                 versions.push_back(*companion->version());
             }
-            source_ = make_compound_reader_source("openslide", locator_, guard.version(), std::move(versions));
+            source_ = make_compound_reader_source(reader_, locator_, guard.version(), std::move(versions));
         }
         handle_ = pending.release();
     }
     ~OpenSlideServer() override { if (handle_) openslide_close(handle_); }
     const ImageMetadata& metadata() const override { return metadata_; }
-    std::string reader_id() const override {return "openslide";}
+    std::string reader_id() const override {return reader_;}
     std::string source_locator() const override {return locator_;}
     std::shared_ptr<const ReaderSource> reader_source() const override {return source_;}
     PixelBuffer read_region(const RegionRequest& r) const override {
@@ -195,10 +310,17 @@ public:
                 throw WorkflowInputChanged("OpenSlide source files changed; reopen the slide");
         }
         PixelBuffer result(r.width,r.height);
+        if(bounds_) {
+            read_bounds(r,result);
+            for(const auto& guard:guards)guard->verify();
+            return result;
+        }
         std::vector<std::uint32_t> argb(result.bytes().size()/4);
         openslide_read_region(handle_,argb.data(),r.x,r.y,r.level,r.width,r.height); check(handle_);
         for (const auto& guard : guards) guard->verify();
-        unpack_argb(argb,result); return result;
+        if(background_)display_full(r,argb,result);
+        else unpack_argb(argb,result);
+        return result;
     }
     void close() override {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -207,7 +329,46 @@ public:
     }
     bool closed() const override { return closed_.load(); }
 private:
+    void display_full(const RegionRequest& request,const std::vector<std::uint32_t>& argb,PixelBuffer& result) const {
+        const long double scale=metadata_.levels[request.level].downsample;
+        auto& rgba=result.writable_bytes();
+        for(std::int64_t row=0;row<request.height;++row) {
+            const auto y=request.y+row*scale;
+            if(y<0 || y>=metadata_.height)continue;
+            for(std::int64_t col=0;col<request.width;++col) {
+                const auto x=request.x+col*scale;
+                if(x<0 || x>=metadata_.width)continue;
+                const auto i=row*request.width+col;
+                display_sample(argb[i],*background_,rgba.data()+4*i);
+            }
+        }
+    }
+
+    void read_bounds(const RegionRequest& request,PixelBuffer& result) const {
+        const auto& view=*bounds_;
+        const auto& level=metadata_.levels[request.level];
+        const auto step=static_cast<std::int64_t>(level.downsample);
+        const auto [left,right]=crop_axis(request.x,request.width,step,level.width*step);
+        const auto [top,bottom]=crop_axis(request.y,request.height,step,level.height*step);
+        if(left==right || top==bottom)return;
+        const auto x=request.x+left*step+view.x;
+        const auto y=request.y+top*step+view.y;
+        const auto width=right-left,height=bottom-top;
+        std::vector<std::uint32_t> argb(region_byte_count(width,height)/4);
+        openslide_read_region(handle_,argb.data(),x,y,request.level,width,height);
+        check(handle_);
+        auto& rgba=result.writable_bytes();
+        for(std::int64_t row=0;row<height;++row) {
+            for(std::int64_t col=0;col<width;++col) {
+                const auto output=4*((top+row)*request.width+left+col);
+                display_sample(argb[row*width+col],*background_,rgba.data()+output);
+            }
+        }
+    }
     std::string locator_;
+    std::string reader_="openslide";
+    std::optional<BoundsView> bounds_;
+    std::optional<unsigned> background_;
     std::shared_ptr<const ReaderSource> source_;
     openslide_t* handle_ = nullptr;
     std::atomic<bool> closed_{false};
@@ -218,6 +379,13 @@ private:
 bool has_openslide() { return true; }
 std::shared_ptr<ImageServer> open_slide(const std::string& path) { return std::make_shared<OpenSlideServer>(path); }
 namespace detail {
+std::shared_ptr<ImageServer> open_qupath_openslide_view(const std::string& path,bool apply_bounds) {
+    return std::make_shared<OpenSlideServer>(path,apply_bounds?SlideView::QuPathBounds:SlideView::QuPathFull);
+}
+std::shared_ptr<ImageServer> reopen_qupath_openslide_view(const std::string& path,const std::string& expected_view) {
+    const auto mode=is_qupath_openslide_bounds_view(expected_view)?SlideView::QuPathBounds:SlideView::QuPathFull;
+    return std::make_shared<OpenSlideServer>(path,mode,expected_view);
+}
 std::shared_ptr<ImageServer> open_scanner_tiff_for_nominal_rgb(const std::string& path) {
     const auto absolute=std::filesystem::absolute(std::filesystem::u8path(path)).lexically_normal().u8string();
     const ReaderFileGuard guard(absolute);
@@ -236,6 +404,12 @@ namespace qpx {
 bool has_openslide() { return false; }
 std::shared_ptr<ImageServer> open_slide(const std::string&) { throw std::runtime_error("rebuild with QUPATHXX_BUILD_OPENSLIDE=ON and OpenSlide_ROOT pointing to an SDK"); }
 namespace detail {
+std::shared_ptr<ImageServer> open_qupath_openslide_view(const std::string& path,bool) {
+    return open_slide(path);
+}
+std::shared_ptr<ImageServer> reopen_qupath_openslide_view(const std::string& path,const std::string&) {
+    return open_slide(path);
+}
 std::shared_ptr<ImageServer> open_scanner_tiff_for_nominal_rgb(const std::string&) {return {};}
 }
 }

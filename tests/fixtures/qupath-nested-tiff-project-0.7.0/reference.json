@@ -1,0 +1,72 @@
+[
+  {
+    "id": "1",
+    "width": 48,
+    "height": 64,
+    "x_um": 0.5,
+    "y_um": 0.25,
+    "bounds": [
+      3,
+      5,
+      7,
+      9
+    ],
+    "rgb_sha256": "5df121ec17d17b6d51e166b16bfad8985dbc3d1cf4887f5758dfb00106bff369"
+  },
+  {
+    "id": "2",
+    "width": 48,
+    "height": 64,
+    "x_um": 0.5,
+    "y_um": 0.25,
+    "bounds": [
+      3,
+      5,
+      7,
+      9
+    ],
+    "rgb_sha256": "7e1af37a53917533ee18b160b72bdf8fa2ac9fd402c384909edf0fa18f36d610"
+  },
+  {
+    "id": "3",
+    "width": 64,
+    "height": 48,
+    "x_um": 0.25,
+    "y_um": 0.5,
+    "bounds": [
+      3,
+      5,
+      7,
+      9
+    ],
+    "rgb_sha256": "225c7233175fcb322ae51f284457a6776fedf9c71b0eb1c25d515cb534db9c26"
+  },
+  {
+    "id": "4",
+    "width": 64,
+    "height": 48,
+    "x_um": 0.25,
+    "y_um": 0.5,
+    "bounds": [
+      3,
+      5,
+      7,
+      9
+    ],
+    "rgb_sha256": "c441855e8c3119adadbd22b59f11063bb8c68c5745249b4e6bc4f3eaf913ff45"
+  },
+  {
+    "id": "5",
+    "width": 48,
+    "height": 64,
+    "x_um": 0.5,
+    "y_um": 0.25,
+    "bounds": [
+      3,
+      5,
+      7,
+      9
+    ],
+    "rgb_sha256": "b6b6d79c4297bd330860f4b5242b789590c8386d36fd2d378a8e656b3f429734"
+  }
+]

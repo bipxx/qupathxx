@@ -1,0 +1,66 @@
+{
+  "version": "0.7.0",
+  "createTimestamp": 1795298756358,
+  "modifyTimestamp": 1795298756358,
+  "uri": "file:project.qpproj",
+  "lastID": 1,
+  "images": [
+    {
+      "serverBuilder": {
+        "builderType": "uri",
+        "providerClassName": "qupath.lib.images.servers.bioformats.BioFormatsServerBuilder",
+        "uri": "file:../source.ome.zarr/",
+        "args": [
+          "--series",
+          "0"
+        ],
+        "metadata": {
+          "name": "source.ome.zarr - 0",
+          "width": 48,
+          "height": 32,
+          "sizeZ": 1,
+          "sizeT": 1,
+          "channelType": "DEFAULT",
+          "isRGB": false,
+          "pixelType": "UINT16",
+          "levels": [
+            {
+              "downsample": 1.0,
+              "width": 48,
+              "height": 32
+            }
+          ],
+          "channels": [
+            {
+              "name": "Channel 1",
+              "color": -1
+            }
+          ],
+          "pixelCalibration": {
+            "pixelWidth": {
+              "value": 1.0,
+              "unit": "px"
+            },
+            "pixelHeight": {
+              "value": 1.0,
+              "unit": "px"
+            },
+            "zSpacing": {
+              "value": 1.0,
+              "unit": "z-slice"
+            },
+            "timeUnit": "SECONDS",
+            "timepoints": []
+          },
+          "preferredTileWidth": 36,
+          "preferredTileHeight": 32
+        }
+      },
+      "entryID": 1,
+      "randomizedName": "c7b5e412-6395-4004-ad6a-c3ec614d211f",
+      "imageName": "Saved tile detections",
+      "metadata": {},
+      "tags": []
+    }
+  ]
+}

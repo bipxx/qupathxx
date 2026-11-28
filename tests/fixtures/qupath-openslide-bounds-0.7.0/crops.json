@@ -1,0 +1,68 @@
+[
+  {
+    "region": [
+      404,
+      694,
+      0,
+      64,
+      48
+    ],
+    "unique_values": 92,
+    "rgb_sha256": "0884401cf013f7b7fa4c276f1824aaaeb1b2f025ad7423ca8bf85c0e32de08db"
+  },
+  {
+    "region": [
+      0,
+      0,
+      0,
+      64,
+      48
+    ],
+    "unique_values": 1,
+    "rgb_sha256": "a27a50c72e45c4f5a44249d2913d9c56b43815d800757303c49dd643c5f40818"
+  },
+  {
+    "region": [
+      4208,
+      5888,
+      0,
+      64,
+      48
+    ],
+    "unique_values": 1,
+    "rgb_sha256": "a27a50c72e45c4f5a44249d2913d9c56b43815d800757303c49dd643c5f40818"
+  },
+  {
+    "region": [
+      400,
+      688,
+      2,
+      64,
+      48
+    ],
+    "unique_values": 163,
+    "rgb_sha256": "d60f172b57a8f6e653eaf4362eaffe012fb138b4222f7fb20054b02b2bfde163"
+  },
+  {
+    "region": [
+      384,
+      672,
+      5,
+      32,
+      24
+    ],
+    "unique_values": 193,
+    "rgb_sha256": "43d47579ebe85d3d5ad9f7a15469a30acebfecc77bb78108a617bf195007e2af"
+  },
+  {
+    "region": [
+      600,
+      128,
+      1,
+      64,
+      48
+    ],
+    "unique_values": 158,
+    "rgb_sha256": "496561dd6c5fc43dc5f4ff667544f5921066c8a959f63c898e0327559aeb760b"
+  }
+]

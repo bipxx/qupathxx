@@ -1,0 +1,15 @@
+{
+  "entry": "1",
+  "width": 32,
+  "height": 24,
+  "rgb_sha256": "e86fc020453bd9864bb79b55307b61f6bfde8b635d44a015dcfce5fb6723cc3c",
+  "annotation_id": "406e0872-0142-430b-8fa1-54de983f9bd0",
+  "name": "JPEG review region",
+  "bounds": [
+    2.75,
+    4.125,
+    8.5,
+    5.75
+  ],
+  "area": 48.875
+}

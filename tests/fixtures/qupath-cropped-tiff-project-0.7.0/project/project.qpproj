@@ -1,0 +1,227 @@
+{
+  "version": "0.7.0",
+  "createTimestamp": 1795312662380,
+  "modifyTimestamp": 1795312662380,
+  "uri": "file:/C:/Users/HEQ/Projects/qupathxx/build/qupath-cropped-tiff-project/project/project.qpproj",
+  "lastID": 2,
+  "images": [
+    {
+      "serverBuilder": {
+        "builderType": "cropped",
+        "builder": {
+          "builderType": "uri",
+          "providerClassName": "qupath.lib.images.servers.bioformats.BioFormatsServerBuilder",
+          "uri": "file:///C:/Users/HEQ/Projects/qupathxx/tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+          "args": [
+            "--series",
+            "0"
+          ],
+          "metadata": {
+            "name": "scenes.ome.tif - Scene 0",
+            "width": 31,
+            "height": 23,
+            "sizeZ": 1,
+            "sizeT": 1,
+            "channelType": "DEFAULT",
+            "isRGB": false,
+            "pixelType": "UINT16",
+            "levels": [
+              {
+                "downsample": 1.0,
+                "width": 31,
+                "height": 23
+              }
+            ],
+            "channels": [
+              {
+                "name": "Channel 1",
+                "color": -1
+              }
+            ],
+            "pixelCalibration": {
+              "pixelWidth": {
+                "value": 0.375,
+                "unit": "µm"
+              },
+              "pixelHeight": {
+                "value": 0.625,
+                "unit": "µm"
+              },
+              "zSpacing": {
+                "value": 1.0,
+                "unit": "z-slice"
+              },
+              "timeUnit": "SECONDS",
+              "timepoints": []
+            },
+            "preferredTileWidth": 31,
+            "preferredTileHeight": 23
+          }
+        },
+        "region": {
+          "x": 5,
+          "y": 3,
+          "width": 19,
+          "height": 16,
+          "z": 0,
+          "t": 0
+        },
+        "metadata": {
+          "name": "scenes.ome.tif - Scene 0 (5, 3, 19, 16)",
+          "width": 19,
+          "height": 16,
+          "sizeZ": 1,
+          "sizeT": 1,
+          "channelType": "DEFAULT",
+          "isRGB": false,
+          "pixelType": "UINT16",
+          "levels": [
+            {
+              "downsample": 1.0,
+              "width": 19,
+              "height": 16
+            }
+          ],
+          "channels": [
+            {
+              "name": "Channel 1",
+              "color": -1
+            }
+          ],
+          "pixelCalibration": {
+            "pixelWidth": {
+              "value": 0.375,
+              "unit": "µm"
+            },
+            "pixelHeight": {
+              "value": 0.625,
+              "unit": "µm"
+            },
+            "zSpacing": {
+              "value": 1.0,
+              "unit": "z-slice"
+            },
+            "timeUnit": "SECONDS",
+            "timepoints": []
+          },
+          "preferredTileWidth": 31,
+          "preferredTileHeight": 23
+        }
+      },
+      "entryID": 1,
+      "randomizedName": "b7ec3f7e-2c8d-44b7-9869-f3fe0245898c",
+      "imageName": "Scene 0",
+      "metadata": {},
+      "tags": []
+    },
+    {
+      "serverBuilder": {
+        "builderType": "cropped",
+        "builder": {
+          "builderType": "uri",
+          "providerClassName": "qupath.lib.images.servers.bioformats.BioFormatsServerBuilder",
+          "uri": "file:///C:/Users/HEQ/Projects/qupathxx/tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+          "args": [
+            "--series",
+            "1"
+          ],
+          "metadata": {
+            "name": "scenes.ome.tif - Scene 1",
+            "width": 31,
+            "height": 23,
+            "sizeZ": 1,
+            "sizeT": 1,
+            "channelType": "DEFAULT",
+            "isRGB": false,
+            "pixelType": "UINT16",
+            "levels": [
+              {
+                "downsample": 1.0,
+                "width": 31,
+                "height": 23
+              }
+            ],
+            "channels": [
+              {
+                "name": "Channel 1",
+                "color": -1
+              }
+            ],
+            "pixelCalibration": {
+              "pixelWidth": {
+                "value": 0.5,
+                "unit": "µm"
+              },
+              "pixelHeight": {
+                "value": 0.75,
+                "unit": "µm"
+              },
+              "zSpacing": {
+                "value": 1.0,
+                "unit": "z-slice"
+              },
+              "timeUnit": "SECONDS",
+              "timepoints": []
+            },
+            "preferredTileWidth": 31,
+            "preferredTileHeight": 23
+          }
+        },
+        "region": {
+          "x": 6,
+          "y": 3,
+          "width": 19,
+          "height": 16,
+          "z": 0,
+          "t": 0
+        },
+        "metadata": {
+          "name": "scenes.ome.tif - Scene 1 (6, 3, 19, 16)",
+          "width": 19,
+          "height": 16,
+          "sizeZ": 1,
+          "sizeT": 1,
+          "channelType": "DEFAULT",
+          "isRGB": false,
+          "pixelType": "UINT16",
+          "levels": [
+            {
+              "downsample": 1.0,
+              "width": 19,
+              "height": 16
+            }
+          ],
+          "channels": [
+            {
+              "name": "Channel 1",
+              "color": -1
+            }
+          ],
+          "pixelCalibration": {
+            "pixelWidth": {
+              "value": 0.5,
+              "unit": "µm"
+            },
+            "pixelHeight": {
+              "value": 0.75,
+              "unit": "µm"
+            },
+            "zSpacing": {
+              "value": 1.0,
+              "unit": "z-slice"
+            },
+            "timeUnit": "SECONDS",
+            "timepoints": []
+          },
+          "preferredTileWidth": 31,
+          "preferredTileHeight": 23
+        }
+      },
+      "entryID": 2,
+      "randomizedName": "6f61998f-ca88-4f66-9ad2-95d35c8b10ad",
+      "imageName": "Scene 1",
+      "metadata": {},
+      "tags": []
+    }
+  ]
+}

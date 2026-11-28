@@ -29,6 +29,121 @@ def fixture_info(key):
     return json.loads(manifest.read_text(encoding="utf-8"))[key]
 
 
+def test_qupath_openslide_bounds_migration(tmp_path):
+    archive = os.environ.get("QUPATHXX_TEST_MIRAX_ARCHIVE")
+    importer = os.environ.get("QUPATHXX_TEST_FORMAT_IMPORT")
+    region = os.environ.get("QUPATHXX_TEST_TIFF_REGION")
+    if not (archive and importer and region):
+        pytest.skip("MIRAX archive and both native CLI paths are required")
+
+    assert hashlib.sha256(Path(archive).read_bytes()).hexdigest() == fixture_info("mirax_w01")["sha256"]
+    original, relocated = tmp_path / "original", tmp_path / "relocated"
+    with zipfile.ZipFile(archive) as source:
+        for directory in (original, relocated):
+            source.extractall(directory)
+    slide = original / "CMU-1-Saved-1_16.mrxs"
+    moved_slide = relocated / slide.name
+    contract = fixture_info("qupath_openslide_bounds")
+    fixture = Path(__file__).resolve().parents[1] / contract["path"]
+    for name, expected in contract["files"].items():
+        assert hashlib.sha256((fixture / name).read_bytes()).hexdigest() == expected, name
+    manifest = fixture / "project/project.qpproj"
+    references = json.loads((fixture / "reference.json").read_bytes())
+    crops = json.loads((fixture / "crops.json").read_bytes())
+    upstream = json.loads(manifest.read_bytes())["images"]
+    overrides = ("--source", 1, slide, "--source", 2, slide)
+    preview = report(importer, "qupath-project-preview", manifest, *overrides)
+    assert not preview["issues"]
+    bounded, full = preview["images"]
+    assert bounded["available"] and bounded["reader"].startswith("openslide-bounds-v1:")
+    assert full["available"] and full["reader"].startswith("openslide-full-v1:")
+    for entry, ref in zip(preview["images"], references, strict=True):
+        assert entry["source_id"] == ref["entry"] and entry["source_object_ids"] == [ref["annotation_id"]]
+    image = bounded["native_id"]
+    migrated = tmp_path / "migrated.qpxproj"
+    report(importer, "qupath-project-import", manifest, migrated, *overrides,
+           "--expect-review", preview["review_sha256"])
+
+    def pixels(project, image_id, request, path):
+        run_result = run(region, "--project-region", project, image_id, *request, path)
+        assert run_result.returncode == 0, run_result.stderr
+        rgba = path.read_bytes().split(b"ENDHDR\n", 1)[1]
+        assert len(rgba) == 4 * request[-2] * request[-1]
+        return rgba
+
+    baseline = report(importer, "project-review-source", migrated, image, slide)
+    before = tmp_path / "before.qpxproj"
+    report(importer, "project-adopt-source", migrated, image, slide, baseline["review_sha256"], before)
+    after = tmp_path / "after.qpxproj"
+    review = report(importer, "project-review-source", before, image, moved_slide)
+    assert review["scope"] == "compound_files" and len(review["companions"]) == 21
+    adopt = ("project-adopt-source", before, image, moved_slide, review["review_sha256"], after)
+    assert review["requires_acceptance"]
+    rejected = run(importer, *adopt)
+    assert rejected.returncode == 2 and "explicit accept_changed" in rejected.stderr and not after.exists()
+    report(importer, *adopt, "--accept-changed")
+
+    for project in (before, after):
+        with closing(sqlite3.connect(project.as_uri() + "?mode=ro", uri=True)) as db:
+            row = db.execute("SELECT width,height,cal_x,cal_y,reader FROM images WHERE id=?",
+                             (str(image),)).fetchone()
+            ref = references[0]
+            assert row == (ref["width"], ref["height"], *ref["pitch"], bounded["reader"])
+            levels = db.execute("SELECT width,height,downsample FROM levels WHERE image_id=? ORDER BY ordinal",
+                                (str(image),)).fetchall()
+        expected_levels = upstream[0]["serverBuilder"]["metadata"]["levels"]
+        assert levels == [(r["width"], r["height"], r["downsample"]) for r in expected_levels]
+
+        for i, crop in enumerate(crops):
+            rgba = pixels(project, image, crop["region"], tmp_path / f"{project.stem}-{i}.pam")
+            assert set(rgba[3::4]) == {255}
+            rgb = b"".join(rgba[j:j + 3] for j in range(0, len(rgba), 4))
+            assert len(set(rgb)) == crop["unique_values"]
+            assert hashlib.sha256(rgb).hexdigest() == crop["rgb_sha256"]
+
+        geo = tmp_path / f"{project.stem}.geojson"
+        result = run(importer, "geojson-export", project, image, geo)
+        assert result.returncode == 0, result.stderr
+        annotation, = json.loads(geo.read_bytes())["features"]
+        assert str(annotation["id"]) == str(bounded["imported_object_ids"][0])
+        assert annotation["geometry"]["qupathxx"]["bounds"] == ref["bounds"]
+        assert annotation["properties"]["measurements"]["Reviewed area"] == ref["area"]
+
+    edge = pixels(after, image, (-2, 0, 0, 4, 1), tmp_path / "edge.pam")
+    assert edge == b"\0" * 8 + b"\xff" * 8
+    full_id = full["native_id"]
+    full_review = report(importer, "project-review-source", after, full_id, moved_slide)
+    final = tmp_path / "both-relinked.qpxproj"
+    report(importer, "project-adopt-source", after, full_id, moved_slide, full_review["review_sha256"], final)
+    x, y, width, height = references[1]["crop"]
+    full_region = (x, y, 0, width, height)
+    for project in (migrated, final):
+        full_pixels = pixels(project, full_id, full_region, tmp_path / f"{project.stem}-full.pam")
+        assert set(full_pixels[3::4]) == {255}
+        rgb = b"".join(full_pixels[j:j + 3] for j in range(0, len(full_pixels), 4))
+        assert hashlib.sha256(rgb).hexdigest() == references[1]["rgb_sha256"]
+        tissue = pixels(project, full_id, (x + 620, y + 5593, 0, width, height),
+                        tmp_path / f"{project.stem}-full-tissue.pam")
+        assert tissue == (tmp_path / "before-0.pam").read_bytes().split(b"ENDHDR\n", 1)[1]
+        with closing(sqlite3.connect(project.as_uri() + "?mode=ro", uri=True)) as db:
+            row = db.execute("SELECT width,height,cal_x,cal_y,reader FROM images WHERE id=?",
+                             (str(full_id),)).fetchone()
+        assert row == (references[1]["width"], references[1]["height"], *references[1]["pitch"], full["reader"])
+
+    full_edge = pixels(final, full_id, (-2, 0, 0, 4, 1), tmp_path / "full-edge.pam")
+    assert full_edge == b"\0" * 8 + b"\xff" * 8
+    native = tmp_path / "native-full.qpxproj"
+    native_id = report(importer, "project-create", slide, native)["image_id"]
+    assert pixels(native, native_id, (404, 694, 0, 2, 1), tmp_path / "native-full.pam") == b"\0" * 8
+    bad_project = tmp_path / "different-bounds.qpxproj"
+    shutil.copyfile(after, bad_project)
+    with closing(sqlite3.connect(bad_project)) as db, db:
+        db.execute("UPDATE images SET reader=? WHERE id=?", ("openslide-bounds-v1:" + "0" * 64, str(image)))
+    bad_crop = tmp_path / "different-bounds.pam"
+    rejected = run(region, "--project-region", bad_project, image, 0, 0, 0, 4, 1, bad_crop)
+    assert rejected.returncode == 1 and "differ from the saved view" in rejected.stderr and not bad_crop.exists()
+
+
 def test_mirax_project_companion_replacement(tmp_path):
     archive = os.environ.get("QUPATHXX_TEST_MIRAX_ARCHIVE")
     importer = os.environ.get("QUPATHXX_TEST_FORMAT_IMPORT")
