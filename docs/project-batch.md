@@ -364,3 +364,34 @@ and both workflow examples. The final launcher is visually inspected and its
 focus regression passes. The matching source/native-identified benchmark records
 3.837 ms capture and 17.049 ms all-frame p95 with a 220.86 ms cold maximum.
 The full project goal and all unfinished M0-M7 requirements remain active.
+
+## Multi-stage pipeline DAG (O04)
+
+Use `qupathxx/pipeline_dag.hpp` to declare native C++17 stages with explicit
+dependencies and typed file, batch report, JSON or digest inputs and outputs.
+`run_pipeline_dag` validates the graph and runs ready stages in stage ID order.
+`PipelineStage::from_project_batch` and `from_pixel_batch_recipe` call the
+existing native batch runners and expose the `batch_report` artifact for wiring
+to downstream stages. Partial batch reports fail the stage by default.
+Declare additional source files, files referenced by a recipe, or a digest of
+captured project data and selection in `extra_inputs` to bind them to replay.
+
+Stages default to one attempt. `PipelineRetryPolicy` allows up to 16 attempts
+with capped exponential backoff and an opt-in for system I/O errors. The audit
+records each attempt and its scheduled delay. `ContinueIndependent` proceeds
+with independent stages after a failure and skips stages with failed dependencies.
+
+The engine locks the output directory and atomically saves a sealed
+`stages/<stage_id>/checkpoint.json` after verifying outputs and rechecking file
+inputs. Write stage-owned outputs into the fresh attempt directory supplied in
+the executor context. `Resume` reuses verified matching checkpoints and
+recomputes stale branches. `StrictReplay` requires verified matching checkpoints,
+and `refuse_stale_checkpoint` makes `Resume` reject stale keys. `Recompute`
+starts fresh attempts. Corrupt checkpoints, changed pinned inputs and missing
+or tampered artifacts during reuse produce explicit errors.
+
+`PipelineDagJob` submits, polls, waits for and cancels native runs. Cancelling
+before startup creates no output directory. Once locked, the engine retains
+committed stage checkpoints and writes a terminal `pipeline-run-<token>.json`
+audit on cancellation. Executors can check their cancellation flag, and retry
+waits poll it at intervals of at most 10 ms.

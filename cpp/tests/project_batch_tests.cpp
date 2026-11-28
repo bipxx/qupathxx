@@ -2,6 +2,7 @@
 #include "qupathxx/input_digest.hpp"
 #include "qupathxx/pixel_stream_file.hpp"
 #include "qupathxx/object_classifier_archive.hpp"
+#include "../filesystem_access.hpp"
 #include "object_forest_fixture.hpp"
 #include <filesystem>
 #include <fstream>
@@ -25,7 +26,7 @@ int main(int argc,char** argv) {
         TissueRequest tr(*doc,object,t);check(input_sha256(tr)==detect_tissue(tr)->input_sha256());
         CellRequest cr(*doc,object,t);check(input_sha256(cr)==detect_cells(cr)->nuclei()->input_sha256());
         Project p;const auto image=p.add_document(doc,"quoted, image\nname");
-        if(!has_project()) {rejects([&]{ProjectBatchRequest r(p,t);});fs::remove_all(root);return 0;}
+        if(!has_project()) {rejects([&]{ProjectBatchRequest r(p,t);});fs::remove_all(detail::access_path(root,true));return 0;}
         ObjectClassifierJob classifier;const auto model=ForestModel::from_bytes(qpx_test::object_forest_fixture());
         check(classifier.predict(ObjectFeatureRequest(*doc,{object}),model) && classifier.wait(*doc).state=="ready");classifier.apply(*doc);
         const auto audit=doc->classifier_records().back();
@@ -84,6 +85,6 @@ int main(int argc,char** argv) {
         pixels.resume=false;check(run_project_batch(ProjectBatchRequest(p,t,{},pixels),(root/"pixels").u8string()).saved==1);
         pixels.pixel_total_limit=4096;const auto limited=run_project_batch(ProjectBatchRequest(p,t,{},pixels),(root/"pixel-limit").u8string());check(limited.state=="failed");
         std::size_t retained=0;for(const auto& e:fs::recursive_directory_iterator(root/"pixel-limit")) if(e.path().extension()==".qps" || e.path().filename()=="result.qpxproj") ++retained;check(retained==0);
-        fs::remove_all(root);std::cout<<"Batch workflows, snapshot, restart, invalidation, bounds, CSV and cancellation passed\n";
+        fs::remove_all(detail::access_path(root,true));std::cout<<"Batch workflows, snapshot, restart, invalidation, bounds, CSV and cancellation passed\n";
     } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
 }

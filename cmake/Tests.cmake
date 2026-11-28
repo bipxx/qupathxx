@@ -413,6 +413,11 @@ if(QUPATHXX_BUILD_TESTS)
     qupathxx_copy_runtime(qupathxx_project_batch_recipe_tests)
     add_test(NAME project_batch_recipe COMMAND qupathxx_project_batch_recipe_tests)
   endif()
+  add_executable(qupathxx_pipeline_dag_tests cpp/tests/pipeline_dag_tests.cpp)
+  target_link_libraries(qupathxx_pipeline_dag_tests PRIVATE qupathxx_core nlohmann_json::nlohmann_json)
+  qupathxx_copy_runtime(qupathxx_pipeline_dag_tests)
+  add_test(NAME pipeline_dag COMMAND qupathxx_pipeline_dag_tests)
+  set_tests_properties(pipeline_dag PROPERTIES TIMEOUT 60)
   set_tests_properties(project_batch PROPERTIES TIMEOUT 60)
   add_executable(qupathxx_tissue_pyramid_tests cpp/tests/tissue_pyramid_tests.cpp)
   target_link_libraries(qupathxx_tissue_pyramid_tests PRIVATE qupathxx_core)
@@ -1045,7 +1050,7 @@ if(QUPATHXX_BUILD_TESTS)
     format_family_catalog format_catalog_routes_cli reader_registry
     reader_routes_cli image_server)
   _qpx_label_tests(project
-    project project_save recovery project_batch project_batch_recipe
+    project project_save recovery project_batch project_batch_recipe pipeline_dag
     qupath_project expression_matrix_project spatial spatial_frontend
     spatial_density spatial_density_records spatial_neighborhood
     spatial_neighborhood_records spatial_records spatial_analysis spatial_cli
