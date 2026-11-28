@@ -1,0 +1,121 @@
+{
+  "version": 5,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "dev-vs-gui",
+      "displayName": "Windows VS 2022 + GUI + Tests",
+      "description": "Visual Studio 17 2022 x64 build with GUI, tests, PCH, and /MP enabled (Python OFF).",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/dev-vs-gui",
+      "cacheVariables": {
+        "QUPATHXX_BUILD_PYTHON": "OFF",
+        "QUPATHXX_BUILD_GUI": "ON",
+        "QUPATHXX_BUILD_TESTS": "ON",
+        "QUPATHXX_USE_PCH": "ON",
+        "QUPATHXX_MSVC_MP": "ON"
+      }
+    },
+    {
+      "name": "dev-ninja-gui",
+      "displayName": "Ninja Multi-Config + GUI + Tests",
+      "description": "Ninja Multi-Config build with GUI, tests, and PCH enabled (Python OFF).",
+      "generator": "Ninja Multi-Config",
+      "binaryDir": "${sourceDir}/build/dev-ninja-gui",
+      "cacheVariables": {
+        "QUPATHXX_BUILD_PYTHON": "OFF",
+        "QUPATHXX_BUILD_GUI": "ON",
+        "QUPATHXX_BUILD_TESTS": "ON",
+        "QUPATHXX_USE_PCH": "ON"
+      }
+    },
+    {
+      "name": "dev-core-fast",
+      "displayName": "Core Fast (Ninja Multi-Config, No GUI)",
+      "description": "Fast core-only Ninja Multi-Config build with tests and PCH enabled (Python OFF, GUI OFF).",
+      "generator": "Ninja Multi-Config",
+      "binaryDir": "${sourceDir}/build/dev-core-fast",
+      "cacheVariables": {
+        "QUPATHXX_BUILD_PYTHON": "OFF",
+        "QUPATHXX_BUILD_GUI": "OFF",
+        "QUPATHXX_BUILD_TESTS": "ON",
+        "QUPATHXX_USE_PCH": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "dev-vs-gui-rel",
+      "configurePreset": "dev-vs-gui",
+      "configuration": "Release",
+      "jobs": 8
+    },
+    {
+      "name": "dev-ninja-gui-rel",
+      "configurePreset": "dev-ninja-gui",
+      "configuration": "Release",
+      "jobs": 8
+    },
+    {
+      "name": "dev-core-fast-rel",
+      "configurePreset": "dev-core-fast",
+      "configuration": "Release",
+      "jobs": 8
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "fast",
+      "configurePreset": "dev-ninja-gui",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 8
+      },
+      "filter": {
+        "include": {
+          "label": "^(core|gui-fast)$"
+        }
+      }
+    },
+    {
+      "name": "gui-fast",
+      "configurePreset": "dev-vs-gui",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 8
+      },
+      "filter": {
+        "include": {
+          "label": "^gui-fast$"
+        }
+      }
+    },
+    {
+      "name": "core",
+      "configurePreset": "dev-core-fast",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 8
+      },
+      "filter": {
+        "include": {
+          "label": "^core$"
+        }
+      }
+    }
+  ]
+}

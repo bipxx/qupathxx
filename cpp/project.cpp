@@ -171,7 +171,15 @@ public:
     LinkedServer(ImageMetadata m,std::string path,std::string reader,std::shared_ptr<const TiffView> view={},std::shared_ptr<const TiffOpenOptions> budgets={},std::shared_ptr<ImageServer> verified={},std::shared_ptr<const detail::ZarrLink> zarr={}) : metadata_(std::move(m)),path_(std::move(path)),reader_(std::move(reader)),tiff_view_(std::move(view)),tiff_options_(std::move(budgets)),zarr_(std::move(zarr)) {
         if(reader_=="ome-zarr"){if(!zarr_ && verified)zarr_=detail::capture_zarr_link(*verified);if(!zarr_)throw std::invalid_argument("Zarr link requires saved view/directory identity");tiff_view_=std::make_shared<const TiffView>(zarr_->options.view);}
         validate_metadata(metadata_);if(reader_=="tiff" && tiff_view_ && !tiff_options_) {TiffOpenOptions options;options.view=*tiff_view_;tiff_options_=std::make_shared<const TiffOpenOptions>(options);}if((reader_=="tiff" || reader_=="ome-zarr")!=bool(tiff_view_)) throw std::invalid_argument("TIFF project link requires its captured view");
-        auto identity=reader_;if(tiff_view_) {identity=reader_=="ome-zarr"?ome_zarr_view_encode(*tiff_view_):tiff_view_encode(*tiff_view_);identity.resize(identity.size()-64);identity=reader_+":"+identity;}source_=make_reader_source(identity,path_,"unopened");
+        auto identity=reader_;
+        if(tiff_view_) {
+            if(reader_=="ome-zarr") {
+                identity=ome_zarr_view_encode(*tiff_view_);
+                identity.resize(identity.size()-64);
+                identity=reader_+":"+identity;
+            } else identity=detail::tiff_view_source_identity(*tiff_view_);
+        }
+        source_=make_reader_source(identity,path_,"unopened");
         if(verified)retain_verified(std::move(verified));
     }
     const ImageMetadata& metadata() const override { return metadata_; }
@@ -237,7 +245,14 @@ std::unique_ptr<Project> Project::snapshot_for_save(std::size_t budget,std::size
         if(e.info.embedded) add(e.document->image().pixels().size());
         else if(const auto plugin_bytes=detail::project_plugin_snapshot_bytes(*e.document->server()))add(plugin_bytes);
         else add(sizeof(LinkedServer)+e.document->metadata().levels.size()*sizeof(ImageLevel)+e.document->metadata().vendor.size()+e.info.source_path.size()+e.info.reader.size()+sizeof(ReaderSource)+256+e.info.source_path.size()+e.info.reader.size());
-        if(e.document->server()->raw_view()) add(sizeof(TiffView)+1024);if(e.info.reader=="ome-zarr")add(sizeof(detail::ZarrLink)+4096);
+        // Unrotated views already have a fixed bookkeeping allowance. Keep
+        // their logical quota stable when the inactive rotation slot is present.
+        constexpr auto crop_bytes=sizeof(TiffView)-offsetof(TiffView,crop);
+        constexpr auto rotation_bytes=offsetof(TiffView,crop)-offsetof(TiffView,quarter_turns_clockwise);
+        if(const auto view=e.document->server()->raw_view())
+            add(sizeof(TiffView)+1024-(view->crop?0:crop_bytes)-
+                ((view->quarter_turns_clockwise || view->reflect_x)?0:rotation_bytes));
+        if(e.info.reader=="ome-zarr")add(sizeof(detail::ZarrLink)+4096-rotation_bytes-crop_bytes);
         if(const auto v=source_verifications_.find(id);v!=source_verifications_.end()) {
             add(sizeof(std::uint64_t)+sizeof(SourceFileAssociation)+v->second->source.payload_bytes()+file_fingerprint_json(v->second->fingerprint).size());
         }
@@ -378,7 +393,9 @@ std::vector<ProjectImage> Project::images() const {
 }
 std::uint64_t Project::add_image(const std::string& path,std::string reader,std::string name) {
     auto source=absolute(path); reader=reader_name(source,std::move(reader));
-    auto id=add_document(std::make_shared<Document>(read_image(source,reader)),std::move(name),source,reader);
+    auto server=read_image(source,reader);
+    if(reader=="ome-zarr")source=server->source_locator();
+    auto id=add_document(std::make_shared<Document>(std::move(server)),std::move(name),source,reader);
     entries_.at(id).native_lifetime=true;
     return id;
 }
@@ -397,7 +414,8 @@ std::uint64_t Project::add_document(std::shared_ptr<Document> doc,std::string na
     if(source.empty()) {
         const auto native_reader=doc->server()->reader_id();
         const auto locator=doc->server()->source_locator();
-        if((native_reader=="openslide" || native_reader=="tiff" || native_reader=="ome-zarr" || plugin) && !locator.empty()) {
+        if((native_reader=="openslide" || native_reader=="tiff" || native_reader=="ome-zarr" ||
+            detail::is_qupath_openslide_view(native_reader) || plugin) && !locator.empty()) {
             if(reader!="auto" && reader!=native_reader) throw std::invalid_argument("reader differs from the attached document's native source");
             source=locator;reader=native_reader;
         }

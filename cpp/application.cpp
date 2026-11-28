@@ -21,6 +21,7 @@ int qpx::run_application(const std::vector<std::string>& arguments) {
         std::vector<std::string> argv{"qupathxx_app"};argv.insert(argv.end(),arguments.begin(),arguments.end());const auto argc=static_cast<int>(argv.size());
         bool smoke=false,empty=false,compact=false,reset_layout=false; std::string path,project_path,recovery_path,recovery_base,layout_path,reader="auto"; std::uint64_t image_id=0; double ui_scale=1;std::optional<std::uint32_t> tiff_series;
         std::optional<std::string> reader_options;
+        bool explicit_scale=false;
         qpx::ThumbnailOptions overview;
         std::vector<std::string> reader_manifests;
         for (int i=1;i<argc;++i) {
@@ -41,7 +42,7 @@ int qpx::run_application(const std::vector<std::string>& arguments) {
                 reader_options=argv[++i];
             }
             else if(arg=="--tiff-series" && i+1<argc) {std::string value=argv[++i];std::size_t used=0;const auto n=std::stoul(value,&used);if(value.empty() || value[0]=='-' || used!=value.size() || n>65535) throw std::invalid_argument("invalid TIFF series index");tiff_series=std::uint32_t(n);}
-            else if(arg=="--ui-scale" && i+1<argc) {std::string value=argv[++i];std::size_t used=0;ui_scale=std::stod(value,&used);if(used!=value.size()) throw std::invalid_argument("invalid UI scale");}
+            else if(arg=="--ui-scale" && i+1<argc) {std::string value=argv[++i];std::size_t used=0;ui_scale=std::stod(value,&used);if(used!=value.size()) throw std::invalid_argument("invalid UI scale");explicit_scale=true;}
             else if(arg=="--overview-source-pixels" && i+1<argc) {std::string value=argv[++i];std::size_t used=0;const auto n=std::stoull(value,&used);if(value.empty() || value[0]=='-' || used!=value.size()) throw std::invalid_argument("--overview-source-pixels must be between 1 and 67108864");if(n<1 || n>67108864)throw std::invalid_argument("--overview-source-pixels must be between 1 and 67108864");overview.source_pixel_limit=n;overview.validate();}
             else if(arg=="--compact") compact=true;
             else if(arg=="--reset-layout") reset_layout=true;
@@ -63,7 +64,10 @@ int qpx::run_application(const std::vector<std::string>& arguments) {
         if(!recovery_base.empty() && recovery_path.empty()) throw std::invalid_argument("--recovery-base requires --recover");
         if(tiff_series && path.empty()) throw std::invalid_argument("--tiff-series requires an image path");
 #ifdef QUPATHXX_APPLICATION_HAS_GUI
-        qpx::ui::DesktopApplicationScope desktop_scope(std::move(reader_options));
+        auto user_settings=std::filesystem::u8path(qpx::default_workspace_layout_path());
+        if(smoke)user_settings.clear();
+        if(!user_settings.empty())user_settings.replace_filename("settings-v1.ini");
+        qpx::ui::DesktopApplicationScope desktop_scope(std::move(reader_options),std::move(user_settings),explicit_scale);
         auto workspace_options=[&] {
             qpx::GuiOptions options;options.ui_scale=ui_scale;options.docked_workspace=!compact;options.reset_layout=reset_layout;options.overview_source_pixel_limit=overview.source_pixel_limit;
             options.settle_tiles=smoke;

@@ -1,5 +1,56 @@
 # Untangle decision log
 
+## Follow-up on the migration and export worktree
+
+The owner selected Comments and Tests for this pass. The old U1–U6 receipt
+below retains its original scope. This pass starts with the accumulated native
+migration and export changes and the two stray test output trees.
+
+- Return one typed saved-image builder from the QuPath parser. Provider,
+  options and canvas were spread across parallel locals in project migration.
+  Keep observed URI resolution and review issues in their current stages.
+- Give TIFF display selection one resolution routine. Initial open and view
+  replacement copy channel defaults, ranges and validation. Keep each
+  operation's existing file guards and cancellation checks.
+- Build common raw-export acquisition and project fields once. The legacy
+  stream and structured JSON both select these fields. Retain the legacy field
+  order and both receipt formats, including exact crop identity.
+- Select a TIFF writer profile once in CMake. The plain profile flags were
+  repeated across family detection, pairwise conflicts and compile definitions.
+  Preserve target names, metadata, accepted combinations and diagnostics.
+- Keep generated directories out of the source root. The OME-Zarr and raw
+  export fixtures leave scratch trees after successful tests. Clean up owned
+  scratch after success and retain failure evidence under the ignored build
+  directory. Add navigation to the current card while keeping receipt anchors.
+
+Keep builder and reader refusals, source guards, optional calibration, TIFF
+crop geometry and every meaningful regression assertion. Validate the
+affected native reader, project and export tests in the cached build.
+
+### Follow-up verification
+
+The five affected CTests passed. Aperio and MIRAX project replay and ImageJ
+PNG migration passed through the native CLIs. Plain and structured OME-TIFF
+exports with acquisition timing and a saved crop produced byte-identical JSON
+and NumPy files. Both scratch-producing suites removed their successful runs.
+The two earlier scratch trees were moved to the ignored build directory and
+all 867 files matched by hash after the move.
+
+The TIFF writer configure comparison verified nine accepted flag combinations
+and four conflict cases. Targets, compiler definitions, manifest arguments and
+diagnostics matched the baseline. The first comparison script only recognized
+quoted manifest arguments. It now handles the generated command's quoted and
+unquoted arguments. Writer verification covered generated configuration.
+The comment pass retained the coordinate, format and compatibility rationale.
+The test pass kept the scientific and persistence assertions and made the
+PAM header check explicit.
+
+[Native tests](../build/untangle-cleanup/ctest.log) ·
+[Export byte comparison](../build/untangle-cleanup/export-byte-comparison.log) ·
+[Writer configuration comparison](../build/untangle-cleanup/writer-after.json)
+
+## Earlier U1–U6 pass
+
 Owner explicitly invoked [untangle-codebase](https://github.com/caldoai/skills/blob/main/skills/untangle-codebase/SKILL.md)
 and selected both Comments and Tests. Inventory precedes implementation. The active
 checkout remains scientific-grid-159; exact scientific/persistent identities and

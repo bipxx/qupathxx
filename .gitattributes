@@ -1,5 +1,8 @@
 # Captures are byte-addressed by their provenance manifest.
 tests/fixtures/scientific-grid-v1/** -text
+tests/fixtures/omero-private-v1/** -text
+third_party/rmlui_visual-source.zip binary
+third_party/rmlui_visual-source.sha256 text eol=lf
 tools/reference_scientific_grid.py text eol=lf
 tools/reference_physical_grid.py text eol=lf
 tools/reference_scientific_channels.py text eol=lf
@@ -36,6 +39,30 @@ docs/benchmarks/physical-grid-kernels-local-windows.json text eol=lf
 docs/benchmarks/scientific-channels-local/** -text -whitespace
 docs/benchmarks/scientific-channels-local-windows.json text eol=lf
 tests/fixtures/qupath-0.7.0/** -text whitespace=cr-at-eol
+tests/fixtures/qupath-rotated-project-0.7.0/** -text whitespace=cr-at-eol
+tools/upstream/qupath_rotated_project_reference.groovy text eol=lf
+tests/fixtures/qupath-flipped-project-0.7.0/** -text whitespace=cr-at-eol
+tests/fixtures/qupath-nested-tiff-project-0.7.0/** -text whitespace=cr-at-eol
+tools/upstream/qupath_nested_tiff_project_reference.groovy text eol=lf
+tests/fixtures/qupath-line-project-0.7.0/** -text whitespace=cr-at-eol
+tools/upstream/qupath_line_project_reference.groovy text eol=lf
+tests/fixtures/qupath-workflow-project-0.7.0/** -text whitespace=cr-at-eol
+tools/upstream/qupath_workflow_project_reference.groovy text eol=lf
+tools/upstream/qupath_flipped_project_reference.groovy text eol=lf
+tests/fixtures/qupath-imagej-project-0.7.0/** -text whitespace=cr-at-eol
+tools/upstream/qupath_imagej_project_reference.groovy text eol=lf
+tests/fixtures/qupath-imagej-png-project-0.7.0/** -text whitespace=cr-at-eol
+tools/upstream/qupath_imagej_png_project_reference.groovy text eol=lf
+tests/fixtures/qupath-ome-tiff-series-0.7.0/** -text whitespace=cr-at-eol
+tools/upstream/qupath_ome_tiff_series_reference.groovy text eol=lf
+tests/fixtures/qupath-cropped-tiff-project-0.7.0/** -text whitespace=cr-at-eol
+tools/upstream/qupath_cropped_tiff_project_reference.groovy text eol=lf
+tests/fixtures/qupath-openslide-project-0.7.0/** -text whitespace=cr-at-eol
+tools/upstream/qupath_openslide_project_reference.groovy text eol=lf
+tests/fixtures/qupath-openslide-bounds-0.7.0/** -text whitespace=cr-at-eol
+tools/upstream/qupath_openslide_bounds_crops.groovy text eol=lf
+tests/fixtures/imagej-tiff-hyperstack-v1/** -text
+tools/upstream/imagej_tiff_hyperstack_reference.groovy text eol=lf
 docs/benchmarks/qupath-runtime-windows.json -text whitespace=cr-at-eol
 
 # Hashed reference tooling has identical source bytes in every checkout.
@@ -886,6 +913,7 @@ cpp/gui_design_tokens.hpp text eol=lf
 cpp/gui_design_system.hpp text eol=lf
 cpp/gui_icons.hpp text eol=lf
 cpp/tests/gui_design_tests.cpp text eol=lf
+tests/fixtures/gui-analysis-tasks/*.txt text eol=lf
 assets/fonts/*.ttf binary
 docs/benchmarks/design-system/** -text -whitespace
 

@@ -198,6 +198,7 @@ int execute_inner(const std::vector<std::string>& args) {
             "       qupathxx_batch --export-spatial PROJECT NEW_TABLE.csv --image ID --record ID [--csv-bytes N]\n"
             "       qupathxx_batch --verify-spatial PROJECT --image ID --record ID\n"
             "       qupathxx_batch --slic PROJECT NEW_PROJECT --image ID --roi ID [--region-size N --iterations N --compactness N --color-space srgb-lab|encoded-rgb]\n"
+            "       qupathxx_batch --dog-superpixels PROJECT NEW_PROJECT --image ID --roi ID [--dog-sigma N --minimum-response N --minimum-mean N --maximum-mean N]\n"
             "       qupathxx_batch --subcellular PROJECT NEW_PROJECT --image ID --roi ID --cell ID ... [--channels N --first-channel N --channel N --threshold N]\n"
             "         --z N --time N --sigma-x N --sigma-y N --background-sigma-x N --background-sigma-y N --min-pixels N --max-pixels N --connectivity 4|8\n"
             "       qupathxx_batch --label-input PROJECT --image ID --roi ID [--first-channel N --channels N --z N --time N]\n"

@@ -4,6 +4,1148 @@
     "tag": "v0.7.0",
     "revision": "04ccfa4fb7d43e9b566393e08e83690b72248d44"
   },
+  "qupath_flipped_project": {
+    "path": "tests/fixtures/qupath-flipped-project-0.7.0",
+    "producer": "tools/upstream/qupath_flipped_project_reference.groovy",
+    "producer_sha256": "0fa51e98e46645fc9b2dba9f3a4c560b833e39ce9f416b83a01d9449146e8ee7",
+    "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+    "source_sha256": "d314094e3b2f29ca7698a8a4d58982bda0e808e3233db2ca4c7c42a2b3fb17cc",
+    "files": {
+      "reference.json": "16d2c4ec0db8a016944adec7f8a6f9030028cd8e480d8d8f885d58d37ce98d52",
+      "project/project.qpproj": "a3ed1a535fd8916e6451056473d8e40f7b0dae9ce49c64065527bb992062ff7f",
+      "project/data/1/data.qpdata": "45705885248af887074a7288c090a10e0d4fbb6e332f0f984347f15ce6a8f463",
+      "project/data/2/data.qpdata": "71de735818618f295a7b0f1e4edd8b96a06de54f2a947a450172b3bddf900fba",
+      "project/data/3/data.qpdata": "b2f6dfd9dd537368bbe379319fe94ae29d377e22e03eb7cd93bfd90ca81bb424"
+    },
+    "members": [
+      {
+        "filename": "reference.json",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 6625,
+        "sha256": "16d2c4ec0db8a016944adec7f8a6f9030028cd8e480d8d8f885d58d37ce98d52",
+        "material": {
+          "id": "qupath-flipped-project-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 9409,
+        "sha256": "a3ed1a535fd8916e6451056473d8e40f7b0dae9ce49c64065527bb992062ff7f",
+        "material": {
+          "id": "qupath-flipped-project-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 2898,
+        "sha256": "45705885248af887074a7288c090a10e0d4fbb6e332f0f984347f15ce6a8f463",
+        "material": {
+          "id": "qupath-flipped-project-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/2/data.qpdata",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 2896,
+        "sha256": "71de735818618f295a7b0f1e4edd8b96a06de54f2a947a450172b3bddf900fba",
+        "material": {
+          "id": "qupath-flipped-project-070:project/data/2/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/3/data.qpdata",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 2892,
+        "sha256": "b2f6dfd9dd537368bbe379319fe94ae29d377e22e03eb7cd93bfd90ca81bb424",
+        "material": {
+          "id": "qupath-flipped-project-070:project/data/3/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      }
+    ]
+  },
+  "qupath_nested_tiff_project": {
+    "path": "tests/fixtures/qupath-nested-tiff-project-0.7.0",
+    "producer": "tools/upstream/qupath_nested_tiff_project_reference.groovy",
+    "producer_sha256": "2d0f304d407a723623960a187bcf1be4481e5a0b1545aef068484df522abbe53",
+    "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+    "source_sha256": "d314094e3b2f29ca7698a8a4d58982bda0e808e3233db2ca4c7c42a2b3fb17cc",
+    "files": {
+      "project/data/1/data.qpdata": "2ed5c019cbfc4395d0dba63d9c32d0e4f202fe8902db26c94e3eee283f6b8c9d",
+      "project/data/2/data.qpdata": "63ac727df1742d63af7ad16ae3a42e2285a9bdf0c9353376bfbd82ff3857ed29",
+      "project/data/3/data.qpdata": "587b5c2a3d8f9d611dac6d9a33d9d7130e8d24c62fafae308f0eef7e87580863",
+      "project/data/4/data.qpdata": "3159d164fea06739545c118a78b74ea9493d4a33fbca35aa501e7ac59a9f6032",
+      "project/data/5/data.qpdata": "230fd4bed8b6d6a2f31610691a8e0b3a6b269d47f975ca8281c125b20c490773",
+      "project/project.qpproj": "f02b835a008a3c2eaca2871915e31a34d48d085a82f9395fab9cea1e78bda345",
+      "reference.json": "b734c80db2c7dc7f5e5e16b1968eadbdd053fc503cced9896f02de6f5bdf2bfa"
+    },
+    "members": [
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 3506,
+        "sha256": "2ed5c019cbfc4395d0dba63d9c32d0e4f202fe8902db26c94e3eee283f6b8c9d",
+        "material": {
+          "id": "qupath-nested-tiff-project-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/2/data.qpdata",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 3506,
+        "sha256": "63ac727df1742d63af7ad16ae3a42e2285a9bdf0c9353376bfbd82ff3857ed29",
+        "material": {
+          "id": "qupath-nested-tiff-project-070:project/data/2/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/3/data.qpdata",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 4109,
+        "sha256": "587b5c2a3d8f9d611dac6d9a33d9d7130e8d24c62fafae308f0eef7e87580863",
+        "material": {
+          "id": "qupath-nested-tiff-project-070:project/data/3/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/4/data.qpdata",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 3510,
+        "sha256": "3159d164fea06739545c118a78b74ea9493d4a33fbca35aa501e7ac59a9f6032",
+        "material": {
+          "id": "qupath-nested-tiff-project-070:project/data/4/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/5/data.qpdata",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 4106,
+        "sha256": "230fd4bed8b6d6a2f31610691a8e0b3a6b269d47f975ca8281c125b20c490773",
+        "material": {
+          "id": "qupath-nested-tiff-project-070:project/data/5/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 26567,
+        "sha256": "f02b835a008a3c2eaca2871915e31a34d48d085a82f9395fab9cea1e78bda345",
+        "material": {
+          "id": "qupath-nested-tiff-project-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "reference.json",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 1188,
+        "sha256": "b734c80db2c7dc7f5e5e16b1968eadbdd053fc503cced9896f02de6f5bdf2bfa",
+        "material": {
+          "id": "qupath-nested-tiff-project-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      }
+    ]
+  },
+  "qupath_png_project": {
+    "path": "tests/fixtures/qupath-png-project-0.7.0",
+    "producer": "tools/upstream/qupath_png_project_reference.groovy",
+    "producer_sha256": "482a877020273b5b4207f265a044cb346cfafd1b81881a2326706725fa4ed813",
+    "source": "tests/fixtures/qupath-png-project-0.7.0/images/review slide μ.png",
+    "source_sha256": "6d33e2d713fa622e0fe424d07d7c88b30eb84dd56e638f930451e49c08932203",
+    "files": {
+      "reference.json": "0a6dba0ea42cff6bbe241256260d628906ffa6f23e5445dab9ba642b372f891e",
+      "project/project.qpproj": "bdf145b13223f9e476aa6dcf39a19cb20d1b63fe60eaf4db0da878fe8e1be793",
+      "project/data/1/data.qpdata": "55420651e9e5038d20a7813a35ed6b483da406561b381769f7b34ca228122c19"
+    },
+    "members": [
+      {
+        "filename": "reference.json",
+        "source": "tests/fixtures/qupath-png-project-0.7.0/images/review slide μ.png",
+        "bytes": 302,
+        "sha256": "0a6dba0ea42cff6bbe241256260d628906ffa6f23e5445dab9ba642b372f891e",
+        "material": {
+          "id": "qupath-png-project-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "tests/fixtures/qupath-png-project-0.7.0/images/review slide μ.png",
+        "bytes": 1897,
+        "sha256": "bdf145b13223f9e476aa6dcf39a19cb20d1b63fe60eaf4db0da878fe8e1be793",
+        "material": {
+          "id": "qupath-png-project-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tests/fixtures/qupath-png-project-0.7.0/images/review slide μ.png",
+        "bytes": 2507,
+        "sha256": "55420651e9e5038d20a7813a35ed6b483da406561b381769f7b34ca228122c19",
+        "material": {
+          "id": "qupath-png-project-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      }
+    ]
+  },
+  "qupath_imagej_png_project": {
+    "path": "tests/fixtures/qupath-imagej-png-project-0.7.0",
+    "producer": "tools/upstream/qupath_imagej_png_project_reference.groovy",
+    "producer_sha256": "82f8d640b9fed953682c452cdcd56a0d79beb43944ee4e954c024f3181e9491d",
+    "source": "tests/fixtures/qupath-png-project-0.7.0/images/review slide μ.png",
+    "source_sha256": "6d33e2d713fa622e0fe424d07d7c88b30eb84dd56e638f930451e49c08932203",
+    "files": {
+      "reference.json": "aa3f32d20b8a2eaacc280cb5c4cee70ea7ba922ee8dca2d90cbdf3dcf04afbf1",
+      "project/project.qpproj": "482aca5c03cf1a71c55046f1729eca1a2ab0da585a18e38b96879811d7741e51",
+      "project/data/1/data.qpdata": "11fd76447f82e7226aee3243dd53e83821705d6339b56f98a518bf150d525403"
+    },
+    "members": [
+      {
+        "filename": "reference.json",
+        "source": "tests/fixtures/qupath-png-project-0.7.0/images/review slide μ.png",
+        "bytes": 302,
+        "sha256": "aa3f32d20b8a2eaacc280cb5c4cee70ea7ba922ee8dca2d90cbdf3dcf04afbf1",
+        "material": {
+          "id": "qupath-imagej-png-project-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupath-png-project-070"
+          ]
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "tests/fixtures/qupath-png-project-0.7.0/images/review slide μ.png",
+        "bytes": 1938,
+        "sha256": "482aca5c03cf1a71c55046f1729eca1a2ab0da585a18e38b96879811d7741e51",
+        "material": {
+          "id": "qupath-imagej-png-project-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupath-png-project-070"
+          ]
+        }
+      },
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tests/fixtures/qupath-png-project-0.7.0/images/review slide μ.png",
+        "bytes": 2520,
+        "sha256": "11fd76447f82e7226aee3243dd53e83821705d6339b56f98a518bf150d525403",
+        "material": {
+          "id": "qupath-imagej-png-project-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupath-png-project-070"
+          ]
+        }
+      }
+    ]
+  },
+  "qupath_jpeg_project": {
+    "path": "tests/fixtures/qupath-jpeg-project-0.7.0",
+    "producer": "tools/upstream/qupath_jpeg_project_reference.groovy",
+    "producer_sha256": "f33aae2bf50ccf814cfabd9705eabd17a746db0d8799367202d9b87c577cef73",
+    "files": {
+      "upright/images/review slide μ.JPG": "d3d4d450bd439cbecbb95ab475a06e8ac8f89bbd30d41a20365af75554bbdaaa",
+      "upright/project/project.qpproj": "f8bbf847ee2721462aed1ee2176a8cc84856ab13ff9f74c71a9454f06d3b1e88",
+      "upright/project/data/1/data.qpdata": "00464a161aad25f779728203f3056575b29b6c88ca17fe4fe74c4736321bb05a",
+      "upright/reference.json": "004c7d7d670dd177b5f5e478874b60b8499d66a444ad73f79ef242285a899bd9",
+      "mirrored/images/mirrored.jpeg": "369ba4abe382ff3ada280fec5cf8884ede0b249d2142bcd5654de7de6c9abbb0",
+      "mirrored/project/project.qpproj": "98cdb38e25e2cda50d7562cfd698e19d17a5780ad9617454ee4cef1826ee56e9",
+      "mirrored/project/data/1/data.qpdata": "5fe24720899d06465606e2f9baeae0fe0a2d1847efb35de9bc7e98bb42406fe5",
+      "mirrored/reference.json": "8a9dddd1b560659e3e3fda7781e403f0d849fddd5ed4e303506e42c8d8449985"
+    },
+    "members": [
+      {
+        "filename": "upright/images/review slide μ.JPG",
+        "source": "tools/upstream/qupath_jpeg_project_reference.groovy",
+        "bytes": 2329,
+        "sha256": "d3d4d450bd439cbecbb95ab475a06e8ac8f89bbd30d41a20365af75554bbdaaa",
+        "material": {
+          "id": "qupath-jpeg-project-070:upright/images/review slide μ.JPG",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "upright/project/project.qpproj",
+        "source": "tools/upstream/qupath_jpeg_project_reference.groovy",
+        "bytes": 1900,
+        "sha256": "f8bbf847ee2721462aed1ee2176a8cc84856ab13ff9f74c71a9454f06d3b1e88",
+        "material": {
+          "id": "qupath-jpeg-project-070:upright/project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "upright/project/data/1/data.qpdata",
+        "source": "tools/upstream/qupath_jpeg_project_reference.groovy",
+        "bytes": 2510,
+        "sha256": "00464a161aad25f779728203f3056575b29b6c88ca17fe4fe74c4736321bb05a",
+        "material": {
+          "id": "qupath-jpeg-project-070:upright/project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "upright/reference.json",
+        "source": "tools/upstream/qupath_jpeg_project_reference.groovy",
+        "bytes": 301,
+        "sha256": "004c7d7d670dd177b5f5e478874b60b8499d66a444ad73f79ef242285a899bd9",
+        "material": {
+          "id": "qupath-jpeg-project-070:upright/reference.json",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "mirrored/images/mirrored.jpeg",
+        "source": "tools/upstream/qupath_jpeg_project_reference.groovy",
+        "bytes": 2365,
+        "sha256": "369ba4abe382ff3ada280fec5cf8884ede0b249d2142bcd5654de7de6c9abbb0",
+        "material": {
+          "id": "qupath-jpeg-project-070:mirrored/images/mirrored.jpeg",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "mirrored/project/project.qpproj",
+        "source": "tools/upstream/qupath_jpeg_project_reference.groovy",
+        "bytes": 1885,
+        "sha256": "98cdb38e25e2cda50d7562cfd698e19d17a5780ad9617454ee4cef1826ee56e9",
+        "material": {
+          "id": "qupath-jpeg-project-070:mirrored/project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "mirrored/project/data/1/data.qpdata",
+        "source": "tools/upstream/qupath_jpeg_project_reference.groovy",
+        "bytes": 2495,
+        "sha256": "5fe24720899d06465606e2f9baeae0fe0a2d1847efb35de9bc7e98bb42406fe5",
+        "material": {
+          "id": "qupath-jpeg-project-070:mirrored/project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "mirrored/reference.json",
+        "source": "tools/upstream/qupath_jpeg_project_reference.groovy",
+        "bytes": 301,
+        "sha256": "8a9dddd1b560659e3e3fda7781e403f0d849fddd5ed4e303506e42c8d8449985",
+        "material": {
+          "id": "qupath-jpeg-project-070:mirrored/reference.json",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      }
+    ]
+  },
+  "qupath_bmp_project": {
+    "path": "tests/fixtures/qupath-bmp-project-0.7.0",
+    "producer": "tools/upstream/qupath_rgb_project_reference.groovy",
+    "producer_sha256": "4f01ba76be15c96c0591b581e1e9297ecb865379f611294b6686954a9a6fce3a",
+    "source": "tests/fixtures/qupath-bmp-project-0.7.0/images/review slide μ.BMP",
+    "source_sha256": "3fa82c697f5141c7258c15b0a4f6df7e6b710495b58073e849577463876d82ca",
+    "files": {
+      "reference.json": "d11afab4b6c93a0ccdd4aeb9fd5b43de5ef7e4094248b0b9e5ee5feb4486bc7d",
+      "project/project.qpproj": "25bbd5f0a242dae38ea196842f002726a4c09fe5dcb05998deed6273ad7c75eb",
+      "project/data/1/data.qpdata": "40690e1ebb8d3dd0240f459cd7c8a73598afb19408d15e3aee27d89574092030"
+    },
+    "members": [
+      {
+        "filename": "reference.json",
+        "source": "tests/fixtures/qupath-bmp-project-0.7.0/images/review slide μ.BMP",
+        "bytes": 302,
+        "sha256": "d11afab4b6c93a0ccdd4aeb9fd5b43de5ef7e4094248b0b9e5ee5feb4486bc7d",
+        "material": {
+          "id": "qupath-bmp-project-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "tests/fixtures/qupath-bmp-project-0.7.0/images/review slide μ.BMP",
+        "bytes": 1924,
+        "sha256": "25bbd5f0a242dae38ea196842f002726a4c09fe5dcb05998deed6273ad7c75eb",
+        "material": {
+          "id": "qupath-bmp-project-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tests/fixtures/qupath-bmp-project-0.7.0/images/review slide μ.BMP",
+        "bytes": 2534,
+        "sha256": "40690e1ebb8d3dd0240f459cd7c8a73598afb19408d15e3aee27d89574092030",
+        "material": {
+          "id": "qupath-bmp-project-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      }
+    ]
+  },
+  "qupath_openslide_project": {
+    "path": "tests/fixtures/qupath-openslide-project-0.7.0",
+    "producer": "tools/upstream/qupath_openslide_project_reference.groovy",
+    "producer_sha256": "852f8ea4253e499c5d7e5d6a333fd66906576f2138051d1fa972d228c7f50728",
+    "source": "CMU-1-Small-Region.svs",
+    "source_sha256": "ed92d5a9f2e86df67640d6f92ce3e231419ce127131697fbbce42ad5e002c8a7",
+    "files": {
+      "reference.json": "2286e3b39f187472b8afcc1009f6ffa48c7c71c23d28606e5e5723d2525686f6",
+      "project/project.qpproj": "f0ff44553b7fbb4bacd158cc5ca8e1b5b6df6118968990649f0f020d606ef64b",
+      "project/data/1/data.qpdata": "f6c526d8f08cb5486d360efb07109ce24340eb22cbdfd50c9cefaaa0eeb1f2b8",
+      "project/data/2/data.qpdata": "e44efef988eb76eb7e643bc8dcc1759978237e6f03298aacfa8fb2e213de4ddd"
+    },
+    "members": [
+      {
+        "filename": "reference.json",
+        "source": "CMU-1-Small-Region.svs",
+        "bytes": 927,
+        "sha256": "2286e3b39f187472b8afcc1009f6ffa48c7c71c23d28606e5e5723d2525686f6",
+        "material": {
+          "id": "qupath-openslide-project-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "openslide-data-CMU-1-Small-Region.svs"
+          ]
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "CMU-1-Small-Region.svs",
+        "bytes": 3656,
+        "sha256": "f0ff44553b7fbb4bacd158cc5ca8e1b5b6df6118968990649f0f020d606ef64b",
+        "material": {
+          "id": "qupath-openslide-project-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "openslide-data-CMU-1-Small-Region.svs"
+          ]
+        }
+      },
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "CMU-1-Small-Region.svs",
+        "bytes": 2546,
+        "sha256": "f6c526d8f08cb5486d360efb07109ce24340eb22cbdfd50c9cefaaa0eeb1f2b8",
+        "material": {
+          "id": "qupath-openslide-project-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "openslide-data-CMU-1-Small-Region.svs"
+          ]
+        }
+      },
+      {
+        "filename": "project/data/2/data.qpdata",
+        "source": "CMU-1-Small-Region.svs",
+        "bytes": 2557,
+        "sha256": "e44efef988eb76eb7e643bc8dcc1759978237e6f03298aacfa8fb2e213de4ddd",
+        "material": {
+          "id": "qupath-openslide-project-070:project/data/2/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "openslide-data-CMU-1-Small-Region.svs"
+          ]
+        }
+      }
+    ]
+  },
+  "qupath_ome_tiff_series_project": {
+    "path": "tests/fixtures/qupath-ome-tiff-series-0.7.0",
+    "producer": "tools/upstream/qupath_ome_tiff_series_reference.groovy",
+    "producer_sha256": "65eb9b0d69e1bf3e69cbd6f8e2586e8226d7e5c558c5e2e01e5344d0a492facf",
+    "purpose": "QuPath-authored project with two same-size synthetic OME-TIFF scenes. Source samples are 31*x + 127*y + 40000*series with different prescribed physical X/Y pitches.",
+    "files": {
+      "scenes.ome.tif": "51f5cee76b854b73f78972d37c25d32601bf765ef4e2afdde454b84b7ff636ab",
+      "reference.json": "1508b9533fe5d1d1c453f9c1a8e28bd765e1f62467db848cee8eea7acc701603",
+      "project/project.qpproj": "dfaba898e59f53a9f1bccc47d465764dae423e9aaf875377d35b20eef3b83de3",
+      "project/data/1/data.qpdata": "aa777563816404d8f8b7ea58d82549cdd88d3eb23bb0e267ba8286f0121caacd",
+      "project/data/2/data.qpdata": "9029162fa49734aa247e9b8605d1ef7f6492b4dea248f487a3fa74866abcdeac"
+    },
+    "members": [
+      {
+        "filename": "scenes.ome.tif",
+        "source": "tools/upstream/qupath_ome_tiff_series_reference.groovy",
+        "bytes": 4354,
+        "sha256": "51f5cee76b854b73f78972d37c25d32601bf765ef4e2afdde454b84b7ff636ab",
+        "material": {
+          "id": "qupath-ome-tiff-series-070:scenes.ome.tif",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "reference.json",
+        "source": "tools/upstream/qupath_ome_tiff_series_reference.groovy",
+        "bytes": 792,
+        "sha256": "1508b9533fe5d1d1c453f9c1a8e28bd765e1f62467db848cee8eea7acc701603",
+        "material": {
+          "id": "qupath-ome-tiff-series-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "tools/upstream/qupath_ome_tiff_series_reference.groovy",
+        "bytes": 3303,
+        "sha256": "dfaba898e59f53a9f1bccc47d465764dae423e9aaf875377d35b20eef3b83de3",
+        "material": {
+          "id": "qupath-ome-tiff-series-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tools/upstream/qupath_ome_tiff_series_reference.groovy",
+        "bytes": 2482,
+        "sha256": "aa777563816404d8f8b7ea58d82549cdd88d3eb23bb0e267ba8286f0121caacd",
+        "material": {
+          "id": "qupath-ome-tiff-series-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/2/data.qpdata",
+        "source": "tools/upstream/qupath_ome_tiff_series_reference.groovy",
+        "bytes": 2479,
+        "sha256": "9029162fa49734aa247e9b8605d1ef7f6492b4dea248f487a3fa74866abcdeac",
+        "material": {
+          "id": "qupath-ome-tiff-series-070:project/data/2/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      }
+    ]
+  },
+  "qupath_cropped_tiff_project": {
+    "path": "tests/fixtures/qupath-cropped-tiff-project-0.7.0",
+    "producer": "tools/upstream/qupath_cropped_tiff_project_reference.groovy",
+    "producer_sha256": "5f744cd9ec84f2cd3b9287860b51d9dd06a1092b24543228f8e249c4de55740b",
+    "source": "tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+    "source_sha256": "51f5cee76b854b73f78972d37c25d32601bf765ef4e2afdde454b84b7ff636ab",
+    "files": {
+      "reference.json": "f952804db6c3d033cdf0d5b81c4512eb3386226573966956e4996234a801a52d",
+      "project/project.qpproj": "91651cb5134dd424bb8bf9a4c95b413a889fcda23552f231c246032afee60121",
+      "project/data/1/data.qpdata": "20d44f47c8b16acbcfc19a116f52954fa311a716f1fc16397ac5dbc2b9e58ef0",
+      "project/data/2/data.qpdata": "e73893be321242c826622f97c51873509b967fe84b1f52de14d90f9c78bf5d55"
+    },
+    "members": [
+      {
+        "filename": "reference.json",
+        "source": "tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+        "bytes": 872,
+        "sha256": "f952804db6c3d033cdf0d5b81c4512eb3386226573966956e4996234a801a52d",
+        "material": {
+          "id": "qupath-cropped-tiff-project-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupath-ome-tiff-series-070"
+          ]
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+        "bytes": 5989,
+        "sha256": "91651cb5134dd424bb8bf9a4c95b413a889fcda23552f231c246032afee60121",
+        "material": {
+          "id": "qupath-cropped-tiff-project-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupath-ome-tiff-series-070"
+          ]
+        }
+      },
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+        "bytes": 3060,
+        "sha256": "20d44f47c8b16acbcfc19a116f52954fa311a716f1fc16397ac5dbc2b9e58ef0",
+        "material": {
+          "id": "qupath-cropped-tiff-project-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupath-ome-tiff-series-070"
+          ]
+        }
+      },
+      {
+        "filename": "project/data/2/data.qpdata",
+        "source": "tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif",
+        "bytes": 3054,
+        "sha256": "e73893be321242c826622f97c51873509b967fe84b1f52de14d90f9c78bf5d55",
+        "material": {
+          "id": "qupath-cropped-tiff-project-070:project/data/2/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "qupath-ome-tiff-series-070"
+          ]
+        }
+      }
+    ]
+  },
+  "qupath_line_project": {
+    "path": "tests/fixtures/qupath-line-project-0.7.0",
+    "producer": "tools/upstream/qupath_line_project_reference.groovy",
+    "producer_sha256": "5ed60ccb96b30836bcc2738cff0cf7c34bb3f2c6bcc2c54b114cc875a3be7957",
+    "source": "tests/fixtures/qupath-axis-calibration-0.7.0/source.ome.tif",
+    "source_sha256": "834f95e805373a782e1ff3bdfd635525012fe8ead970656cc193e8b618ce4443",
+    "files": {
+      "project/data/1/data.qpdata": "d5d3c24a40b483380f0b9e4ea3c4c68962df3e8abe30b1097656c64adfb8af58",
+      "project/project.qpproj": "10416290e0da9c589d6c89a6ad7b27e8e38758ddccfbacdfa134fa4d72df9e71",
+      "reference.json": "6268f5c26523b8d0bbdf724799c4f20a3f0ee2b6af987536b5adf9379935701b"
+    },
+    "members": [
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tests/fixtures/qupath-axis-calibration-0.7.0/source.ome.tif",
+        "bytes": 3193,
+        "sha256": "d5d3c24a40b483380f0b9e4ea3c4c68962df3e8abe30b1097656c64adfb8af58",
+        "material": {
+          "id": "qupath-line-project-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "tests/fixtures/qupath-axis-calibration-0.7.0/source.ome.tif",
+        "bytes": 1746,
+        "sha256": "10416290e0da9c589d6c89a6ad7b27e8e38758ddccfbacdfa134fa4d72df9e71",
+        "material": {
+          "id": "qupath-line-project-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "reference.json",
+        "source": "tests/fixtures/qupath-axis-calibration-0.7.0/source.ome.tif",
+        "bytes": 851,
+        "sha256": "6268f5c26523b8d0bbdf724799c4f20a3f0ee2b6af987536b5adf9379935701b",
+        "material": {
+          "id": "qupath-line-project-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      }
+    ]
+  },
+  "qupath_workflow_project": {
+    "path": "tests/fixtures/qupath-workflow-project-0.7.0",
+    "producer": "tools/upstream/qupath_workflow_project_reference.groovy",
+    "producer_sha256": "8a869e944172779e7aa591e2fcb1fbbf82a687ae75274b0de0349818bf37bc15",
+    "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+    "source_sha256": "d314094e3b2f29ca7698a8a4d58982bda0e808e3233db2ca4c7c42a2b3fb17cc",
+    "files": {
+      "project/data/1/data.qpdata": "072891ef8295b2531cbcf7f18edfddad319f7d567377e9e6e6d10177e06cde7e",
+      "project/data/2/data.qpdata": "618f29bbdcd2134dbf931569b3565b620d36aa82cc1ae56dcb33267b7504397c",
+      "project/project.qpproj": "b76e8f91fb3c4df7b64206b811b994abcddaeb6f5869a50ba7a57e4e6742419a",
+      "reference.json": "f9e4996bf2906cd519132fd6a9c8282a0d4196355e35d8b0579e77bd30517e1f"
+    },
+    "members": [
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 2629,
+        "sha256": "072891ef8295b2531cbcf7f18edfddad319f7d567377e9e6e6d10177e06cde7e",
+        "material": {
+          "id": "qupath-workflow-project-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/2/data.qpdata",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 2699,
+        "sha256": "618f29bbdcd2134dbf931569b3565b620d36aa82cc1ae56dcb33267b7504397c",
+        "material": {
+          "id": "qupath-workflow-project-070:project/data/2/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 3535,
+        "sha256": "b76e8f91fb3c4df7b64206b811b994abcddaeb6f5869a50ba7a57e4e6742419a",
+        "material": {
+          "id": "qupath-workflow-project-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "reference.json",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/slide α.ome.tif",
+        "bytes": 524,
+        "sha256": "f9e4996bf2906cd519132fd6a9c8282a0d4196355e35d8b0579e77bd30517e1f",
+        "material": {
+          "id": "qupath-workflow-project-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      }
+    ]
+  },
+  "omero_private_response_capture": {
+    "path": "tests/fixtures/omero-private-v1/real-responses.json",
+    "sha256": "8408b69279a9bb33e4bb1073d17c2c9a39c164f63978912aeecb068d41989253",
+    "source": "Authored private group, project, dataset, 9 by 7 UInt16 image and point ROI on a loopback-only OMERO deployment. Captures contain no authentication tokens or credentials.",
+    "reference_images": {
+      "OMERO.server 5.6.15": "openmicroscopy/omero-server@sha256:33d6df835ff7cc36468f5bdda550e2448e0b3249ba6b004dba87d5c962fa7776",
+      "OMERO.web 5.33.4": "openmicroscopy/omero-web-standalone@sha256:734fa8fdb9861ce17ee78289e513e01280a95cf4b123b829a116d285798ab86a",
+      "PostgreSQL 16 Alpine": "postgres@sha256:d845e7f0ac8517b9d9868b6d20379f9688ba3676595e50ca7c0b664964b2a760"
+    },
+    "material": {
+      "id": "omero-private-response-capture-v1",
+      "category": "admitted_open",
+      "kind": "evaluation_data",
+      "license_id": "AGPL-3.0-only",
+      "license_evidence": "LICENSE",
+      "attribution": "qupathxx contributors",
+      "source_ids": []
+    }
+  },
+  "qupath_imagej_project": {
+    "path": "tests/fixtures/qupath-imagej-project-0.7.0",
+    "producer": "tools/upstream/qupath_imagej_project_reference.groovy",
+    "producer_sha256": "e88c888456c419d47b9b4d5e6a3816b88478c8cd854f1dc35f94724439c78531",
+    "source": "tests/fixtures/imagej-tiff-hyperstack-v1/calibrated-hyperstack.tif",
+    "source_sha256": "c9b0d8e205d71666a2568866e8ce995c21c5f90ae7478129b0dbcaf9b8403192",
+    "files": {
+      "project/project.qpproj": "10f204c4cf1a02a1cb9d6dfddf93754fa440001e84dc29890fcf991516188c3c",
+      "project/data/1/data.qpdata": "0544e7a509f37ae9210fd033b5c847b2a94d2b6ddadad71c8148cabe3fee6a18"
+    },
+    "members": [
+      {
+        "filename": "project/project.qpproj",
+        "source": "tests/fixtures/imagej-tiff-hyperstack-v1/calibrated-hyperstack.tif",
+        "bytes": 1748,
+        "sha256": "10f204c4cf1a02a1cb9d6dfddf93754fa440001e84dc29890fcf991516188c3c",
+        "material": {
+          "id": "qupath-imagej-project-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "imagej-tiff-hyperstack-synthetic-1"
+          ]
+        }
+      },
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tests/fixtures/imagej-tiff-hyperstack-v1/calibrated-hyperstack.tif",
+        "bytes": 2509,
+        "sha256": "0544e7a509f37ae9210fd033b5c847b2a94d2b6ddadad71c8148cabe3fee6a18",
+        "material": {
+          "id": "qupath-imagej-project-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "imagej-tiff-hyperstack-synthetic-1"
+          ]
+        }
+      }
+    ]
+  },
+  "qupath_ngff_project": {
+    "path": "tests/fixtures/qupath-ngff-project-0.7.0",
+    "producer": "tools/upstream/qupath_tile_project_reference.groovy",
+    "producer_sha256": "af9b0f4235039473a2d562349bdd03058a1d355936b3e978263b7a044ac52199",
+    "source": "Authored NGFF 0.4 Zarr2, 48 by 32 UInt16 samples, row-major value 17 * index + 1",
+    "store_file_count": 20,
+    "store_inventory_sha256": "f85295e211a5fc0edeb786803f88de37339571e845f57933665a4f14c9a5e3eb",
+    "store_inventory_note": "Hash of sorted lines with member SHA-256, two spaces and path relative to the fixture, LF terminated",
+    "files": {
+      "project/classifiers/classes.json": "037288394b58d2591b201483ed187487ef4d769fb4055f8e4db3ca581069b18f",
+      "project/data/1/data.qpdata": "88303d05bd865a3809f76f63eec8e54fcb58565ee75fcc7d4acb7d80e4b48e40",
+      "project/project.qpproj": "c68408ae05750a2d49d367a8370bbf4748bf43021a6942fbb68bd5e6d0fe7667",
+      "reference.json": "5244295ab339c3f8f0587fb26ab671e7d68caedbeb233529c561925b9d17f418"
+    },
+    "members": [
+      {
+        "filename": "project/classifiers/classes.json",
+        "source": "Authored NGFF 0.4 Zarr2, 48 by 32 UInt16 samples, row-major value 17 * index + 1",
+        "bytes": 90,
+        "sha256": "037288394b58d2591b201483ed187487ef4d769fb4055f8e4db3ca581069b18f",
+        "material": {
+          "id": "qupath-ngff-project-070:project/classifiers/classes.json",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "Authored NGFF 0.4 Zarr2, 48 by 32 UInt16 samples, row-major value 17 * index + 1",
+        "bytes": 3794,
+        "sha256": "88303d05bd865a3809f76f63eec8e54fcb58565ee75fcc7d4acb7d80e4b48e40",
+        "material": {
+          "id": "qupath-ngff-project-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "Authored NGFF 0.4 Zarr2, 48 by 32 UInt16 samples, row-major value 17 * index + 1",
+        "bytes": 1621,
+        "sha256": "c68408ae05750a2d49d367a8370bbf4748bf43021a6942fbb68bd5e6d0fe7667",
+        "material": {
+          "id": "qupath-ngff-project-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "reference.json",
+        "source": "Authored NGFF 0.4 Zarr2, 48 by 32 UInt16 samples, row-major value 17 * index + 1",
+        "bytes": 632,
+        "sha256": "5244295ab339c3f8f0587fb26ab671e7d68caedbeb233529c561925b9d17f418",
+        "material": {
+          "id": "qupath-ngff-project-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      }
+    ]
+  },
+  "qupath_saved_tile_project": {
+    "path": "tests/fixtures/qupath-tile-project-0.7.0",
+    "producer": "tools/upstream/qupath_tile_project_reference.groovy",
+    "producer_sha256": "af9b0f4235039473a2d562349bdd03058a1d355936b3e978263b7a044ac52199",
+    "source": "tests/fixtures/qupath-project-0.7.0/sources/gray.ome.tif",
+    "source_sha256": "9218cddecace0cd805137babc5c94dceb1a5d769d216d58bbf379fd5e9f5876b",
+    "files": {
+      "project/classifiers/classes.json": "037288394b58d2591b201483ed187487ef4d769fb4055f8e4db3ca581069b18f",
+      "project/data/1/data.qpdata": "e10bf4ccb46d0ca2dd75f0124a345b5fe5df84395b002c890909e90bf1aeb3e3",
+      "project/project.qpproj": "6b58132d891f95d620e655c7942d143053b99ad115f572d0306fa4bd0b06fcc8",
+      "reference.json": "8db7a263928b162873d1f0d1e6a379a8db490258a664e95838f96f1319bebf6b"
+    },
+    "members": [
+      {
+        "filename": "project/classifiers/classes.json",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/gray.ome.tif",
+        "bytes": 90,
+        "sha256": "037288394b58d2591b201483ed187487ef4d769fb4055f8e4db3ca581069b18f",
+        "material": {
+          "id": "qupath-saved-tile-project-070:project/classifiers/classes.json",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/gray.ome.tif",
+        "bytes": 3753,
+        "sha256": "e10bf4ccb46d0ca2dd75f0124a345b5fe5df84395b002c890909e90bf1aeb3e3",
+        "material": {
+          "id": "qupath-saved-tile-project-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/gray.ome.tif",
+        "bytes": 1653,
+        "sha256": "6b58132d891f95d620e655c7942d143053b99ad115f572d0306fa4bd0b06fcc8",
+        "material": {
+          "id": "qupath-saved-tile-project-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      },
+      {
+        "filename": "reference.json",
+        "source": "tests/fixtures/qupath-project-0.7.0/sources/gray.ome.tif",
+        "bytes": 632,
+        "sha256": "8db7a263928b162873d1f0d1e6a379a8db490258a664e95838f96f1319bebf6b",
+        "material": {
+          "id": "qupath-saved-tile-project-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": []
+        }
+      }
+    ]
+  },
   "argos_w01": {
     "filename": "Argos-1.avs",
     "source": "https://openslide.cs.cmu.edu/download/openslide-testdata/Argos/Argos-1.avs",
@@ -19,6 +1161,107 @@
       "attribution": "OpenSlide test-data contributors",
       "source_ids": []
     }
+  },
+  "qupath_openslide_bounds": {
+    "path": "tests/fixtures/qupath-openslide-bounds-0.7.0",
+    "producer": "tools/upstream/qupath_openslide_project_reference.groovy",
+    "producer_sha256": "852f8ea4253e499c5d7e5d6a333fd66906576f2138051d1fa972d228c7f50728",
+    "crop_producer": "tools/upstream/qupath_openslide_bounds_crops.groovy",
+    "crop_producer_sha256": "93c74502852f8896815661c33793b0f713570a20b6fc2b07fbf6fcba841d0bb4",
+    "files": {
+      "reference.json": "9570c09205d723b8df5fda44a2d5c317a09013de1135e7b84b10fbf3b203c2b7",
+      "crops.json": "fcc59de1d0ca63ced53b709aa752230b269555e43c030cee8a6af9d89dc13054",
+      "project/project.qpproj": "c1bd4c19698c936f0f62935219269b05da1d2a1fb6e312254da89c891cfb46fa",
+      "project/data/1/data.qpdata": "f9f71f2e3d2da1c8e2b9096c221fc6e8fbc50583187877e90a47da0ea3424f12",
+      "project/data/2/data.qpdata": "93fe302da540a9dde99a276704b540f2c60e8c26c9d18e193c1cc2979cd50374"
+    },
+    "members": [
+      {
+        "filename": "reference.json",
+        "source": "tools/upstream/qupath_openslide_project_reference.groovy",
+        "bytes": 972,
+        "sha256": "9570c09205d723b8df5fda44a2d5c317a09013de1135e7b84b10fbf3b203c2b7",
+        "material": {
+          "id": "qupath-openslide-bounds-070",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "openslide-mirax-cmu-1-saved-1-16-cc0"
+          ]
+        }
+      },
+      {
+        "filename": "crops.json",
+        "source": "tools/upstream/qupath_openslide_project_reference.groovy",
+        "bytes": 1154,
+        "sha256": "fcc59de1d0ca63ced53b709aa752230b269555e43c030cee8a6af9d89dc13054",
+        "material": {
+          "id": "qupath-openslide-bounds-070:crops.json",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "openslide-mirax-cmu-1-saved-1-16-cc0"
+          ]
+        }
+      },
+      {
+        "filename": "project/project.qpproj",
+        "source": "tools/upstream/qupath_openslide_project_reference.groovy",
+        "bytes": 4938,
+        "sha256": "c1bd4c19698c936f0f62935219269b05da1d2a1fb6e312254da89c891cfb46fa",
+        "material": {
+          "id": "qupath-openslide-bounds-070:project/project.qpproj",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "openslide-mirax-cmu-1-saved-1-16-cc0"
+          ]
+        }
+      },
+      {
+        "filename": "project/data/1/data.qpdata",
+        "source": "tools/upstream/qupath_openslide_project_reference.groovy",
+        "bytes": 2816,
+        "sha256": "f9f71f2e3d2da1c8e2b9096c221fc6e8fbc50583187877e90a47da0ea3424f12",
+        "material": {
+          "id": "qupath-openslide-bounds-070:project/data/1/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "openslide-mirax-cmu-1-saved-1-16-cc0"
+          ]
+        }
+      },
+      {
+        "filename": "project/data/2/data.qpdata",
+        "source": "tools/upstream/qupath_openslide_project_reference.groovy",
+        "bytes": 2830,
+        "sha256": "93fe302da540a9dde99a276704b540f2c60e8c26c9d18e193c1cc2979cd50374",
+        "material": {
+          "id": "qupath-openslide-bounds-070:project/data/2/data.qpdata",
+          "category": "admitted_open",
+          "kind": "evaluation_data",
+          "license_id": "AGPL-3.0-only",
+          "license_evidence": "LICENSE",
+          "attribution": "qupathxx contributors",
+          "source_ids": [
+            "openslide-mirax-cmu-1-saved-1-16-cc0"
+          ]
+        }
+      }
+    ]
   },
   "mirax_w01": {
     "filename": "CMU-1-Saved-1_16.zip",
@@ -462,6 +1705,28 @@
     }
   },
   "downloads": [
+    {
+      "filename": "200432.svs",
+      "bytes": 420626573,
+      "url": "https://ndownloader.figshare.com/files/34321313",
+      "md5": "d5408b35fdedfc2a1ed713ff7915ca7b",
+      "sha256": "0b164cd68c05443a4a4dcd4e085d1aeb2267b3c4412abef94517f78fdb3f1b00",
+      "license": "CC-BY-4.0",
+      "license_source": "https://api.figshare.com/v2/articles/19324118",
+      "tier": "extended",
+      "purpose": "External local Windows fixture for dearraying both panels on a multi-array slide",
+      "reference": "tests/fixtures/tma-dearray-real-200432.json",
+      "right_panel_reference": "tests/fixtures/tma-dearray-real-200432-right.json",
+      "material": {
+        "id": "figshare-tma-200432",
+        "category": "admitted_open",
+        "kind": "evaluation_data",
+        "license_id": "CC-BY-4.0",
+        "license_evidence": "https://api.figshare.com/v2/articles/19324118",
+        "attribution": "Satwik Rajaram et al., Testing Cohort Slide Images",
+        "source_ids": []
+      }
+    },
     {
       "filename": "LuCa-7color_Scan1.ome.tiff",
       "bytes": 2085508976,
@@ -72763,6 +74028,64 @@
           "SOURCE.json": "annotation-geometry-AGPL-3.0-only-d229822a5ba0a2bc985b14bc"
         }
       }
+    }
+  },
+  "imagej_tiff_reader_plugin": {
+    "provider_id": "org.qupathxx.imagej-tiff",
+    "version": "1.0.0",
+    "abi": 1,
+    "profile": "windows-x64-msvc1944-release-md",
+    "license": "AGPL-3.0-only",
+    "license_evidence": "LICENSE",
+    "third_party_codec_dependencies": [],
+    "layout_reference": {
+      "version": "ImageJ 1.54p",
+      "source": "https://github.com/imagej/ImageJ/blob/v1.54p/ij/io/FileSaver.java",
+      "license_evidence": "https://imagej.net/ij/disclaimer.html",
+      "role": "Published layout and development-only synthetic TIFF producer"
+    },
+    "synthetic_fixture": {
+      "path": "tests/fixtures/imagej-tiff-hyperstack-v1/calibrated-hyperstack.tif",
+      "producer": "tools/upstream/imagej_tiff_hyperstack_reference.groovy",
+      "sha256": "c9b0d8e205d71666a2568866e8ce995c21c5f90ae7478129b0dbcaf9b8403192",
+      "patient_data": false,
+      "material": {
+        "id": "imagej-tiff-hyperstack-synthetic-1",
+        "category": "admitted_open",
+        "kind": "evaluation_data",
+        "license_id": "AGPL-3.0-only",
+        "license_evidence": "LICENSE",
+        "attribution": "qupathxx contributors",
+        "source_ids": []
+      },
+      "source": "tools/upstream/imagej_tiff_hyperstack_reference.groovy"
+    },
+    "local_handoff": {
+      "module_sha256": "aae1deee98eebf14043c75433bf495d43424392bb21e6197a6f8a940113a275d",
+      "offline_rebuild_sha256": "5480d647056af65e3988f09c8e39d880acb55bfba3c6e23614c90f75dad510b7",
+      "archive": "qupathxx-imagej-tiff-1.0.0-windows-x64-local.zip",
+      "archive_sha256": "0a5f45b655805ecb0e9b581e6e9959fa7a8ba88fb5d53e2f0cc3d3b6a2a20a38",
+      "member_sha256": {
+        "bin/imagej-tiff-reader-plugins.json": "602c9bdcfb4fb2b1a922c3077efe5cf496e05143d4ce44faeea33cee2917403b",
+        "bin/licenses/qupathxx/LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+        "bin/qpx_imagej_tiff_plugin.dll": "aae1deee98eebf14043c75433bf495d43424392bb21e6197a6f8a940113a275d",
+        "source/LICENSE": "e0eedba615d5cd1b986afb6c5b3a4b1ae33713e7e9dc74d19daec5e3221f9d2e",
+        "source/plugins/image-common/plugin_build.cmake": "736c63d7a539d004a1f2c0bba1d10b7c0824d50f2ab129e0b0cb70e7c9ee4492",
+        "source/plugins/image-common/reader_plugin_profile.hpp.in": "2b518d78a7dd9270b8a2614ae1a4e325782772b189b4eb0d2888ffbd7aca49f3",
+        "source/plugins/image-common/rgba8_reader.hpp": "cf386a773e9343cf7844f2e573fb7e24e5214e6205c8bbecbd6c5ea96d4668a2",
+        "source/plugins/image-common/write_manifest.cmake": "51816881faef81bf3977f8858bc40f4001c6b608077a3f3bf9c544092d74963b",
+        "source/plugins/imagej_tiff/CMakeLists.txt": "2d41245d49c3e09bb687a5afc75561ceb486ccd4ae84636f52ed8afc084ae889",
+        "source/plugins/imagej_tiff/imagej_tiff_reader.cpp": "29c1c5d80b86f398f59620c6ccf040d1540c9b5f3918b3ffb4940f7b35b98e63",
+        "source/plugins/imagej_tiff/README.md": "2958b87ae49f5dab3e3816a4fb562292797ce671986ca96f6edfdf2ac1862728",
+        "source/reader-kit/include/qupathxx/reader_plugin.h": "3f0d6f00ccdf88963fb3aa81666d3fc9d368dabd389d07b5478a08f8c71d9186",
+        "source/reader-kit/share/qupathxx/reader-plugin/LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+        "source/reader-kit/share/qupathxx/reader-plugin/profile.cmake": "2bd7b70835b86220f6eb5a1db51746a8f493a12d5e4a6814bf60b8fc3a44460d",
+        "source/tests/fixtures/imagej-tiff-hyperstack-v1/calibrated-hyperstack.tif": "c9b0d8e205d71666a2568866e8ce995c21c5f90ae7478129b0dbcaf9b8403192",
+        "source/tools/ci/check_imagej_tiff_reader.py": "c6635c950eb45d393a7e61fd11e02b495ee9422568f1d4d01cd6109440d3af6c",
+        "source/tools/upstream/imagej_tiff_hyperstack_reference.groovy": "9ee73a5d980e7a389a2ba867d10156d3e7243511e8758d437a6c7bbf4a62724a",
+        "verification.json": "32d6b295924928b932b3f4f2b5bb4679a5fb6c8ccf5dbfb9cbfa7a14ee1a626a"
+      },
+      "checks_per_module": 30
     }
   },
   "imagej_roi_plugin": {

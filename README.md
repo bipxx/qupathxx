@@ -12,7 +12,9 @@ are C++. Python is not needed to configure, build or run native products. Plain
 CMake defaults `QUPATHXX_BUILD_PYTHON=OFF`; enable GUI/readers/topology/training
 backends using their existing native build options/SDK dependencies.
 
-For a fresh standalone source checkout, a native GUI build starts with:
+Native GUI builds use the pinned `rmlui_visual` source archive in
+`third_party`. When developing both projects, set
+`QUPATHXX_RMLUI_VISUAL_SOURCE_DIR` to the companion checkout's absolute path.
 
 ```sh
 cmake -S . -B build/native -DQUPATHXX_BUILD_GUI=ON
@@ -265,9 +267,10 @@ density or stain-specific quantification.
 
 Native builds require CMake 3.24+ and a C++17 compiler; optional Python packages
 also require Python 3.11+. On Windows install Visual
-Studio's Desktop development with C++ workload. GUI builds fetch Dear ImGui
-v1.91.9b and GLFW 3.4 and require desktop OpenGL. Linux also needs GLFW's X11 or
-Wayland development dependencies; macOS needs Xcode command line tools.
+Studio's Desktop development with C++ workload. GUI builds use the
+`rmlui_visual` source companion, fetch pinned Dear ImGui and GLFW sources, and
+require desktop OpenGL. Linux also needs GLFW's X11 or Wayland development
+dependencies. macOS needs the Xcode command line tools.
 
 ```powershell
 uv venv --python 3.12

@@ -1,9 +1,1103 @@
 # Current implementation task
 
+## Active workbench gaps
+
+The Windows workbench follow-up passed both native examples, all 86 GUI source
+contracts and the focused widget, Panel alignment and slide session replays.
+The widget replay verified live sidebar swaps, the left Panel and an editor
+sash drag with exact camera, RGB, empty annotations and project SHA-256.
+The standalone example exposed an MSVC overload issue with `false`. Explicit
+typed setters fixed it, and a separate controller fixture now owns its rail.
+The widget fixture now writes its Panel preference after creating replay options.
+
+- **VS Code / Cursor workbench UI, building blocks & rules**:
+  - **Retained chrome & shell boundary (`rmlui_visual` + `assets/ui/workspace.rcss`)**:
+    pinned at `third_party/rmlui_visual-source.zip`
+    (`b7cb7a6c59406c982dc0fcae9d8727d009a42d75767b9e487844d7795218220c`,
+    `--check` exit `0`), delivering `ActivityItem::badge`/`badge_alert` and live
+    Activity Bar badges (`GuiWorkspace`), `EditorTab::dirty`,
+    `HeaderMount::sync` active/clean `.view-close` styling, middle-click editor
+    tab close, `CollectionRow::badge` + job progress `%` (`gui_job_view.hpp`),
+    hover-revealed quiet scrollbars, Quick Pick `.category-start` dividers,
+    semantic overlay stripes, typed `breadcrumb_control_id`/`overlay_control_id`,
+    `SlideBreadcrumbs::{Activation,AnnotationChoice,MenuAction}` annotation
+    Quick Pick jump & camera centering (`gui_workbench_chrome.hpp` / `gui.cpp`,
+    preserving direct `Annotations` pane focus when empty), live Status Bar
+    calibrated cursor readout (`gui_status_summary.hpp`) + interactive
+    `SlideZoomMenu` (`25%`–`800%` / `Fit image` / `Center on object`),
+    one-click `Center on object` icon action in Annotations & interactive
+    empty-canvas CTAs, sharp split-editor perimeter & sash hairlines (`gui.cpp`,
+    `gui_bottom_panel.hpp`, `workspace.rcss`), non-occluding Status Bar
+    `activity` tooltips for `Info`/`Success` notices while positioning
+    alert-only `WorkbenchNoticeOverlay` toasts cleanly above any open bottom
+    panel (and hiding duplicate alerts when `Activity` is open), and narrowed
+    `RmlShell` QuPathXX adapter (`gui_shell.{hpp,cpp}`) exposing `workbench()`
+    rather than 1-line pass-throughs.
+  - **Predesigned native building blocks & panel adapters (`cpp/gui_components.hpp`,
+    `cpp/gui_layout.hpp`)**: all **11/11** single-token components (`Badge`,
+    `StatusPill`, `Keycap`, `CalloutBanner`, `EmptyState`,
+    `BeginSectionCard`/`EndSectionCard`, `SegmentedControl`, `PropertyRow`,
+    `InlineProgress`, `DisclosureSection`, `FindBar`) with `GuiAccessibility`
+    hooks (`accessible_button`/`accessible_text_edit` using visible labels),
+    `LayoutTrace` / text-capture parity, Dark/Light/High Contrast parity (plus
+    tokenized canvas/overview backdrops and notices in `gui.cpp`), and
+    `'Dock host'` boundary fix (`gui_bottom_panel.hpp`) are adopted live across
+    `gui_help.hpp`, `gui_project_inspector.hpp`, `gui_jobs.hpp`,
+    `gui_notifications.hpp`, `gui_batch.hpp`, `gui_project_density.hpp`, and
+    `gui.cpp` (including `FindBar` Prev/Next/scroll stepping in both
+    `Object information` and `Image information`). Expanded `FUNCTION` regex in
+    `tests/gui_raw_imgui_inventory.py` confirmed zero remaining raw-ImGui panel
+    bypasses with `tests/fixtures/gui-raw-imgui-allowlist.json` (`{}` everywhere).
+  - **Build, test optimization & verification**:
+    - `CMakeLists.txt` + `cmake/GenerateBuildManifest.cmake` moved `QPX_BUILD_INPUTS`
+      SHA-256 hashing out of configure-time `CMAKE_CONFIGURE_DEPENDS` into a
+      build-time `qupathxx_build_manifest` target (`BYPRODUCTS`, copy-if-different
+      updates), enabled `QUPATHXX_USE_PCH=ON` (`SKIP_PRECOMPILE_HEADERS ON` on
+      `/fp:strict` and ImGui sources) and `QUPATHXX_MSVC_MP=ON`, extracted CTest
+      definitions into `cmake/Tests.cmake` with CTest `LABELS`, and added
+      `CMakePresets.json` (schema v5 for CMake 3.24+) + `tools/dev_test.py` +
+      [build-and-test.md](build-and-test.md).
+    - Memoized `code_mask` (`tests/gui_command_inventory.py`) and replaced $O(N^2)$
+      `lex()` line counting (`tests/gui_result_state_inventory.py`), cutting the
+      96-test GUI Python contract suite from `37.52s` to `4.35s`.
+    - Post-edit verification: `cmake --list-presets`, `tools/dev_test.py gui-fast`
+      (`96 passed` pytest + `qupathxx_gui_design_tests.exe` + `qupathxx_gui_i18n_tests.exe`
+      + `qupathxx_app.exe --smoke` + headless `qupathxx_gui_organization_tests.exe`
+      with 0 `Dock host`/`imgui-error` lines), `ctest` `gui_design|gui_i18n`
+      (`2/2` in `0.07s`), `test_reader_plugin_deployment.py` +
+      `test_runtime_manifest.py` (`68 passed`), and `dev_test.py bench --touch-rcss`
+      (no-op build `2.06s`, `workspace.rcss` touch rebuild `2.12s` with zero
+      CMake reconfigure and exact `source_sha256`). Prior live run (`dev_test.py
+      gui-live --no-build`) passed `--header-grouping`, `--jobs-progress`
+      (`batch-cancel` & `batch-failure`), and full `qupathxx_gui_shell_tests.exe`
+      (including Block #5 annotation breadcrumb Quick Pick, Zoom Quick Pick &
+      live cursor readout).
+
+The selected workbench plan has passed. Notes Draft Index moved to a native
+provider through manifest API 6 and provider ABI 1. The host authorizes the
+binary and supplies the draft source and open operation. The extension owns
+row projection, commands and typed context. The relocated Windows and Ubuntu
+SDK replays covered missing authorization, source and module, rejected
+updates, unload, rollback, and refusal of saved row and editor actions.
+
+The first Windows pass missed a repeated item ID in another source scope.
+The final adapter checks scope and ID together, and both SDK replays include
+that case. The preliminary Ubuntu run was stopped during dependency setup to
+use the corrected archive. The older QuPathXX replay still clicked the retired
+settings submenu. Its updated input uses the current package browser and
+verified the same enablement persistence, moved archive, exact older-run CSV,
+RGB, camera and saved project. Package lifecycle, declarative commands and
+packaged startup passed on the pinned build. The Panel and side-by-side slide
+replays passed at 200%, and all 86 GUI source checks passed. Additional
+whole-region layout options are conditional on a workflow that requires one.
+[Windows Notes](../build/native-format-closeout/workbench-live-provider/notes-windows-final.log) ·
+[Ubuntu Notes](../build/native-format-closeout/workbench-live-provider/linux-sdk-final.log) ·
+[Archived Results](../build/native-format-closeout/workbench-live-provider/windows-live-results-final.log) ·
+[Package lifecycle](../build/native-format-closeout/workbench-live-provider/windows-extension-lifecycle.log) ·
+[Declarative extensions](../build/native-format-closeout/workbench-live-provider/windows-declarative.log) ·
+[Packaged startup](../build/native-format-closeout/workbench-live-provider/packaged-identity.log) ·
+[Panel alignment](../build/native-format-closeout/workbench-live-provider/windows-panel-alignment.log) ·
+[Slide comparison](../build/native-format-closeout/workbench-live-provider/windows-slide-session.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-live-provider/source-final.log) ·
+[Source archive](../build/native-format-closeout/workbench-live-provider/bundle-final.log)
+
+Searchable UI package management passed. QuPathXX opens the same retained
+browser from Workspace settings and the Command Palette. The selected package
+shows its ID, installed version, rollback target and compatibility details.
+The staged Windows replay passed keyboard rollback and removal, local install,
+rejected and successful update, reinstall, moved-view restore, exact RGB and
+saved project bytes. The store replay retained validation, contested-write
+checks and original input manifests. Notes passed duplicate titles, retained
+search, read-only diagnostics and stale action refusal from the installed
+Windows and Ubuntu SDK. The shared popup regressions and 86 source checks passed.
+
+The Settings action uses its enum name as the stable command ID. The desktop
+replay navigates version-bound actions by keyboard.
+[Windows package lifecycle](../build/native-format-closeout/workbench-extension-manager/windows-lifecycle-final.log) ·
+[Quick Pick](../build/native-format-closeout/workbench-extension-manager/windows-quick-pick.log) ·
+[Settings](../build/native-format-closeout/workbench-extension-manager/windows-settings.log) ·
+[Command center](../build/native-format-closeout/workbench-extension-manager/windows-command-center.log) ·
+[Notes on Windows](../build/native-format-closeout/workbench-extension-manager/notes-windows-final.log) ·
+[Notes on Ubuntu](../build/native-format-closeout/workbench-extension-manager/linux-sdk.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-extension-manager/source-final.log) ·
+[Source archive verification](../build/native-format-closeout/workbench-extension-manager/bundle.log)
+
+Shared status and progress passed. Jobs opens the exact active or failed
+Batch run at 200%, including its submitted source and output after a slide
+switch. The error opens its Activity entry, and the staged shell replay
+passed status keyboard navigation, camera, RGB and saved project identity.
+Region, tissue, cells and export replays retained their original owners and
+exact results. Notes used the relocated Windows and Ubuntu SDK for outline
+checks, including a failure published while the draft kept focus, a refused
+stale action, an empty-state start and visible error retry, compact labels and
+measured progress. All 86 GUI source checks and the pinned source check passed.
+
+Explicit colors fixed the pinned RmlUi parser. Bottom-inset fixtures now
+probe and drop inside the Panel. Arrow navigation restored the status
+keyboard route, and a native Windows fixture path let the Batch replay
+compare the full wrapped source and output exactly.
+[Batch status replay](../build/native-format-closeout/workbench-shared-status/windows-jobs-native.log) ·
+[Full Windows shell replay](../build/native-format-closeout/workbench-shared-status/windows-shell-navigation.log) ·
+[Windows UI Automation](../build/native-format-closeout/workbench-shared-status/windows-accessibility-final.log) ·
+[Job origins](../build/native-format-closeout/workbench-shared-status/windows-job-origins-final.log) ·
+[Results and Jobs](../build/native-format-closeout/workbench-shared-status/windows-results-jobs-final.log) ·
+[Notes on Windows](../build/native-format-closeout/workbench-shared-status/notes-windows-navigation.log) ·
+[Notes on Ubuntu](../build/native-format-closeout/workbench-shared-status/linux-sdk-navigation.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-shared-status/source-navigation.log) ·
+[Source archive verification](../build/native-format-closeout/workbench-shared-status/bundle-navigation.log)
+
+Localized search and multi-select passed. The palette, Quick Open, collections
+and settings share Unicode case folding and canonical matching. QuPathXX opened
+several slides from different searches by exact ID, refused a missing source
+and kept the first choice's camera and the saved project bytes. The full
+staged Windows replay also passed the single-slide route, explicit save and
+reopen, and the localized palette at French 200% in wide and compact windows.
+Notes verified the same picker mode, distinct draft IDs, cancellation and
+localized settings from the relocated Windows and Ubuntu SDK. A separate
+consumer linked the installed model, and all 86 GUI source checks passed.
+
+The replay now clears its batch callback before the explicit-save scenario.
+Notes uses universal character escapes so both compilers read the same new
+fixtures. The verified archive keeps the tested runtime source byte for byte.
+[Full Windows replay](../build/native-format-closeout/workbench-localized-search/windows-shell.log) ·
+[Unicode checks](../build/native-format-closeout/workbench-localized-search/windows-i18n.log) ·
+[Notes on Windows](../build/native-format-closeout/workbench-localized-search/notes-windows-utf8.log) ·
+[Notes on Ubuntu](../build/native-format-closeout/workbench-localized-search/linux-sdk.log) ·
+[Installed model](../build/native-format-closeout/workbench-localized-search/model-consumer.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-localized-search/source-contracts.log) ·
+[Source archive verification](../build/native-format-closeout/workbench-localized-search/bundle-final.log)
+
+Shared Settings and Keyboard Shortcuts passed the focused and full staged
+Windows replays. Both hosts use one editor with search, user and workspace layers,
+and reset. QuPathXX recorded an unbound native action and a contributed
+action, refused an overlapping binding with the owner and context visible,
+and resolved the same chord for the menu, palette and physical key. Text and
+modal focus kept command input local. The two layouts kept separate workspace
+preferences, and packaged startup preserved the typed settings and project
+bytes. Notes passed from the relocated SDK on Windows and Ubuntu, including
+keyboard page selection, layer reset and contributed binding restore. All 86
+GUI source checks passed.
+
+The first SDK attempt caught the pinned RmlUi API's mutable box-measurement
+handle. The native replay corrected an Alt chord that its Ctrl and Shift
+helper could not inject. The corrected replay exercised the same owner and
+conflict assertions.
+[Windows settings replay](../build/native-format-closeout/workbench-shared-preferences/windows-settings-final.log) ·
+[Full Windows replay](../build/native-format-closeout/workbench-shared-preferences/windows-shell.log) ·
+[Packaged startup](../build/native-format-closeout/workbench-shared-preferences/packaged-identity.log) ·
+[Notes on Windows](../build/native-format-closeout/workbench-shared-preferences/notes-candidate.log) ·
+[Notes on Ubuntu](../build/native-format-closeout/workbench-shared-preferences/linux-sdk.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-shared-preferences/source-final.log) ·
+[Source archive verification](../build/native-format-closeout/workbench-shared-preferences/bundle.log)
+
+Per-tab actions and side-by-side editor groups passed the focused and full
+staged Windows replays. The shared model keeps one tab per document, with pins,
+order and selection in each group. The two same-named QuPathXX slides drew
+exact source RGB, registered annotations and independent calibrated scale
+bars at 200%. Clicking the comparison canvas switched the native camera,
+selection and analysis target. Portable reopen remembered focus and pinning,
+and closing the background tab preserved the active slide and project bytes.
+The packaged app reopened the split. Notes passed pointer close and drag,
+pinning, the keyboard tab menu, exact draft bodies and transactional layout
+restore from the relocated Windows and Ubuntu SDK. All 86 GUI source checks
+passed.
+
+The comparison replay found a lost selection when the saved focused slide
+differed from the project's active slide. Startup restores that selection
+before the first frame-boundary switch. The build uses the native metadata
+accessor. The Notes tooltip fixture now uses an unobstructed mount, and the
+toolbar fixture supplies an explicit title. The source check uses the contract
+suite and follows the shared annotation drawer. The packaged check reused the
+successful startup after correcting its expected group field count.
+[Windows editor replay](../build/native-format-closeout/workbench-editor-groups/windows-verified.log) ·
+[Full Windows shell replay](../build/native-format-closeout/workbench-editor-groups/windows-shell.log) ·
+[Packaged startup](../build/native-format-closeout/workbench-editor-groups/packaged-identity.log) ·
+[Notes on Windows](../build/native-format-closeout/workbench-editor-groups/notes-installed.log) ·
+[Notes on Ubuntu](../build/native-format-closeout/workbench-editor-groups/linux-sdk.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-editor-groups/source-final.log) ·
+[Source archive verification](../build/native-format-closeout/workbench-editor-groups/bundle-verified.log)
+
+Shared workbench composition passed. `rmlui_visual` supplies the region
+bounds, Panel sizing and focus order. Notes mounts its active draft in the
+editor region. QuPathXX uses the same bounds at the ImGui dock boundary.
+The Windows Panel replay covered both alignments, resizing with both sidebars
+open, maximize, collapse and portable restore at 200%. It preserved the exact
+camera, sampled slide RGB and project bytes. The packaged app reopened the
+portable editor-width layout. The full staged Windows shell and all 86 GUI
+source checks passed. Notes passed
+from the relocated SDK on Windows and Ubuntu, including duplicate-title draft
+selection, both Panel alignments, forward and reverse focus, and portable reopen.
+
+The first Notes replay exposed a compact header that could crowd out Archive.
+The header now reserves space for its body and keeps the active tab and menu
+reachable. The duplicate-title replay checks exact pointer activation and
+exercises region focus separately.
+[Full Windows shell replay](../build/native-format-closeout/workbench-shared-layout/windows-shell.log) ·
+[Packaged startup](../build/native-format-closeout/workbench-shared-layout/packaged-identity.log) ·
+[Notes on Windows](../build/native-format-closeout/workbench-shared-layout/notes-final.log) ·
+[Notes on Ubuntu](../build/native-format-closeout/workbench-shared-layout/linux-sdk.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-shared-layout/gui-contracts.log) ·
+[Source archive verification](../build/native-format-closeout/workbench-shared-layout/bundle-final.log)
+
+Calibration passed on the staged Windows app at 200%. The accessible opener
+reaches two editable decimal drafts named with micrometre units. Malformed
+text stays in the field for correction. Nonpositive values reach native
+validation. The replays checked keyboard editing, validation, focus return,
+stale providers, exact per-axis Apply, Cancel, explicit Save and reopen, plus
+the camera and exact slide pixels. The broader Windows UI Automation replay,
+native keyboard replay and 86 GUI source checks passed.
+
+The first Windows test passed the sample coordinates in the wrong order and
+retained an opener provider across a modal. It now uses the typed level-zero
+request and resolves the opener again after its return to the tree. The source
+check follows the parsed drafts to the existing native Apply call.
+[Windows UI Automation](../build/native-format-closeout/workbench-accessible-calibration/windows-uia-final.log) ·
+[Native replay](../build/native-format-closeout/workbench-accessible-calibration/native-replay.log) ·
+[Packaged app and fixture identity](../build/native-format-closeout/workbench-accessible-calibration/live/identity.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-accessible-calibration/source-contracts-final.log)
+
+The owner removed dedicated Narrator and screen-reader provider work from
+required scope.
+
+The contextual analysis checkpoint passed on the staged Windows app at 200%.
+From empty Results and Annotations, it selected same-named slides and objects,
+ran Region, Tissue and Cells with Workflow closed, and exercised Keep, CSV
+export and explicit project Save. It checked exact record IDs, byte-for-byte
+CSV, native replay after reopen, unchanged camera and sampled RGB, and mask
+registration on the tissue and cell fixtures. Browsing, previews and export
+preserved the source project bytes. The full Windows shell replay, 86 GUI
+source checks and packaged startup passed.
+
+Export now receives focus after the kept result replaces the preview. The
+replay uses the live editor tab, waits for popup bounds and captures after
+rendering. Native reverification restores the CSV's session-local status
+before the byte comparison. The source inventory resolves contextual Keep
+commands from the existing task IDs.
+[Focused replay](../build/native-format-closeout/workbench-contextual-analysis/windows-contextual-geometry.log) ·
+[Full shell replay](../build/native-format-closeout/workbench-contextual-analysis/windows-shell.log) ·
+[Packaged startup](../build/native-format-closeout/workbench-contextual-analysis/packaged-identity.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-contextual-analysis/source-contracts.log)
+
+The [audit](ui-feature-coverage.md#current-workbench-gaps) tracks the full
+goal. The shared container and action model and QuPathXX's first docked Results
+and Jobs Panel passed the standalone and cached Windows shell and organization
+replays. The tests verified panel resize, maximize, close and reopen, along with
+exact RGB, camera and project identity on the tested routes. The audit used the
+same build and captured the duplicate Tables route at 200% and the floating
+Image heading.
+
+The November 22 VS Code review compared both hosts' source with the official
+guides and saved Windows walkthrough and captures. It traced the apparent
+second slide title to the focused tab's tooltip. The ranked list covers
+contextual analysis discovery, accessibility, shared shell composition and
+the remaining widgets.
+[Updated gap list](ui-feature-coverage.md#current-workbench-gaps)
+
+The shared command center and tab tooltip checkpoint passed. The staged
+QuPathXX app used the existing menu row at French 200% and at 1440 and 640
+pixels with both sidebars collapsed. It verified keyboard and pointer routes,
+Escape focus return, modal ownership and the contextual action on the exact
+same-named slide. Camera, RGB and saved bytes matched. Notes verified clipped
+tooltips at the top and bottom edges and passed on Windows and from the
+relocated Ubuntu SDK. The full Windows shell, UI Automation, header grouping,
+packaged startup and all 86 source checks passed.
+
+The native organization fixtures now use the current extension menu and
+panel body interfaces. Its replay still logs the existing `Dock host` cursor
+diagnostic. The focused replay now filters the palette before checking a
+contextual action and uses the app's supported minimum width.
+[Focused Windows replay](../build/native-format-closeout/workbench-command-center/windows-final-focused.log) ·
+[Compact capture](../build/native-format-closeout/workbench-command-center/focused-final/compact.png) ·
+[Full Windows shell](../build/native-format-closeout/workbench-command-center/windows-shell.log) ·
+[Header grouping](../build/native-format-closeout/workbench-command-center/windows-header-grouping.log) ·
+[Windows UI Automation](../build/native-format-closeout/workbench-command-center/windows-accessibility.log) ·
+[Packaged startup](../build/native-format-closeout/workbench-command-center/packaged-identity.log) ·
+[Notes on Windows](../build/native-format-closeout/workbench-command-center/notes-replay.log) ·
+[Relocated Notes on Ubuntu](../build/native-format-closeout/workbench-command-center/linux-ci.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-command-center/gui-contracts.log)
+
+The local UI extension lifecycle checkpoint passed. The shared store keeps
+one prior manifest and stages settings and contribution changes before
+publication. The staged QuPathXX replay installed through the native chooser,
+refused an incompatible update, upgraded, rolled back, removed and reinstalled.
+It preserved the moved view, slide camera, sampled RGB and exact project bytes.
+The model replay also exercised a failed write, a stale writer, saved settings
+and disabled IDs. Packaged startup preserved the project and package hashes.
+
+The source check had matched a local extension error variable. The menu now
+returns the typed change and clears the standing alert after a successful retry.
+The refreshed archive matches the sibling checkout. The cached build, one
+staged install, full Windows shell, 86 source checks, and independent Notes on
+Windows and from the relocated Ubuntu SDK passed.
+[Windows lifecycle](../build/native-format-closeout/workbench-extension-lifecycle/windows-focused.log) ·
+[Full Windows shell](../build/native-format-closeout/workbench-extension-lifecycle/windows-shell.log) ·
+[Packaged startup](../build/native-format-closeout/workbench-extension-lifecycle/packaged-identity.log) ·
+[Notes on Windows](../build/native-format-closeout/workbench-extension-lifecycle/notes-replay.log) ·
+[Relocated Notes on Ubuntu](../build/native-format-closeout/workbench-extension-lifecycle/linux-ci.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-extension-lifecycle/gui-contracts.log)
+
+The standalone `rmlui_visual` 0.1.0 package now exports the model, extensions
+and workbench targets with the public headers, matching libraries and
+notices, and the Notes source, font and extension manifests. A clean Notes
+project built through `find_package` and passed its full desktop replay from
+a relocated prefix on Windows and in Ubuntu under Xvfb. The installed
+Document Tools manifest and font matched their source hashes. Separate model
+and extension consumers passed with graphics discovery disabled. The
+QuPathXX pinned source build and the Notes source replay also passed.
+
+The first install exposed configure-prefix paths in the bundled pkg-config
+files. The install step now normalizes the actual prefix and writes relative
+paths. Reinstalling metadata reused the compiled libraries. The CI workflow
+verifies the archive, relocates the prefix and runs the Notes test.
+[Windows replay](../build/native-format-closeout/workbench-sdk/installed-notes-replay.log) ·
+[Ubuntu desktop replay](../build/native-format-closeout/workbench-sdk/linux-ci.log) ·
+[Relocated imports](../build/native-format-closeout/workbench-sdk/relocated-import-identity.log) ·
+[Resource hashes and notices](../build/native-format-closeout/workbench-sdk/relocation.log) ·
+[Model consumer](../build/native-format-closeout/workbench-sdk/model-import.log) ·
+[Extension consumer](../build/native-format-closeout/workbench-sdk/extensions-import.log) ·
+[QuPathXX source build](../build/native-format-closeout/workbench-sdk/embedded-workbench-build.log) ·
+[Desktop CI workflow](../.github/workflows/rmlui-visual-sdk.yml)
+
+Version 5 declarative extension contributions passed. A manifest declares
+one named container with its region and presentation, command conditions,
+enum settings and default shortcuts. Document Tools used the same manifest
+in Notes and QuPathXX. Both rejected stale targets and honored contributed
+setting layers. The staged app exercised the activity button, view menu,
+palette and physical shortcut across two slides with the same title. It
+mounted both sidebars and the stacked and tabbed Panel and restored the
+portable layout. The exact document, camera, RGB and saved bytes checks
+passed, along with the full shell, UI Automation, Notes and 86 source checks.
+
+The Notes target is `workbench_notes`. Its stale-menu test now checks that
+the plugin view remains selected after a draft change. The Windows replay
+uses literal metadata in the native dialog to verify the displayed value.
+The unloaded view could have an empty ID, so context lookup first checks
+visibility. The Activity Bar now centers the contributed glyph. The staged
+asset replay verified the result without rebuilding the binaries.
+[Staged replay](../build/native-format-closeout/workbench-declarative-extensions/installed-declarative-final.log) ·
+[Capture](../build/native-format-closeout/workbench-declarative-extensions/installed-declarative-final/document-tools.png) ·
+[Full shell](../build/native-format-closeout/workbench-declarative-extensions/installed-shell.log) ·
+[Windows UI Automation](../build/native-format-closeout/workbench-declarative-extensions/installed-accessibility.log) ·
+[Notes](../build/native-format-closeout/workbench-declarative-extensions/notes-final.log) ·
+[Source checks](../build/native-format-closeout/workbench-declarative-extensions/all-source-contracts.log) ·
+[Packaged startup identity](../build/native-format-closeout/workbench-declarative-extensions/project-identity.log) ·
+[Shared manifest identity](../build/native-format-closeout/workbench-declarative-extensions/manifest-identity.log)
+
+Focused Windows settings checks passed for scoped overrides and reset, shortcut
+recording and conflict refusal, live labels, modal and text ownership, and
+reopen with exact project bytes. Notes and the replay with staged resources
+also passed. The first focused run used the filter hint as a locator. The
+stable field ID let the replay reach the focus assertion.
+[Focused replay](../build/native-format-closeout/workbench-settings/isolated-settings.log) ·
+[Installed resources](../build/native-format-closeout/workbench-settings/installed-settings.log) ·
+[Packaged startup](../build/native-format-closeout/workbench-settings/installed-identity.log) ·
+[Notes replay](../build/native-format-closeout/workbench-settings/notes.log)
+
+The complete Windows shell and header-grouping replays passed on isolated
+desktops after two test corrections. The French fixture had changed the legacy
+language summary while the typed layer still held English. It now writes the
+typed setting and reaches Workflow through keyboard overflow at 200%. The
+header replay had used menu positions from a separate window. Live menu bounds
+let it choose Light, reopen a deliberately collapsed sidebar with Reset Layout,
+and verify retained appearance, calibration, RGB and exact project bytes. The
+cached build recompiled the two test targets and established the browser
+validation baseline.
+[French sidebar replay](../build/native-format-closeout/workbench-settings/replay-repair/sidebar.log) ·
+[Shell replay](../build/native-format-closeout/workbench-settings/replay-repair/shell.log) ·
+[Header replay](../build/native-format-closeout/workbench-settings/replay-repair/header.log)
+
+Project and Annotations now share filter controls and exact row menus. The
+native replay used mouse and Shift+F10 on duplicate labels, filtered by a
+Project tag and an object class, and closed a stale menu after removing its
+object. Floating and docked Annotations kept the same selection and filter.
+The replay centered the viewer and renamed the exact object while preserving
+the saved project bytes. The Windows shell passed with staged resources,
+the packaged app reopened the tested workspace at 200%, and Notes passed
+its independent tree and contextual action checks.
+
+The first build passed the focused replay. Source checks caught a raw tooltip
+and key predicate locations that had moved into the shared control. The
+corrected cached build uses existing tooltip primitives and focused key routing.
+All 86 source checks passed. The next workbench checkpoint covers accessible
+dialogs, forms and progress.
+[Installed shell replay](../build/native-format-closeout/workbench-browser-controls/installed-shell.log) ·
+[Packaged project identity](../build/native-format-closeout/workbench-browser-controls/installed-identity.log) ·
+[Project relink and removal replay](../build/native-format-closeout/workbench-browser-controls/project-actions.log) ·
+[Notes replay](../build/native-format-closeout/workbench-browser-controls/notes.log) ·
+[Source checks](../build/native-format-closeout/workbench-browser-controls/contracts-final.log)
+
+Registered native dialogs and measured Jobs progress now publish through
+Windows UI Automation. At 200% the client used the staged resources to edit
+metadata, refuse stale controls, read the duplicate-key error, apply a
+correction, check focus return and read the real Batch count of 2 of 2.
+The replay verified exact in-memory metadata and unchanged saved project
+bytes. The packaged app reopened the fixture. The full Windows shell, cached
+header replay, independent Notes and all 86 GUI source checks passed.
+The client needed the COM header and an allocated BSTR. The first live
+replay found the opener's deferred focus request, which now runs before
+the dialog captures its return target.
+[UI Automation replay](../build/native-format-closeout/workbench-dialog-accessibility/installed-accessibility.log) ·
+[Packaged startup identity](../build/native-format-closeout/workbench-dialog-accessibility/installed-identity.log) ·
+[Windows shell](../build/native-format-closeout/workbench-dialog-accessibility/installed-shell.log) ·
+[Cached header](../build/native-format-closeout/workbench-dialog-accessibility/header.log) ·
+[Notes](../build/native-format-closeout/workbench-dialog-accessibility/notes.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-dialog-accessibility/contracts-final.log)
+
+Both renderers now use the Windows contrast palette while a contrast theme is
+active. Windows UI Automation with staged resources picked PPM, changed the
+palette with the query open, selected the metadata tab and checkbox, applied
+the exact description, and read measured Jobs progress. At 200% the replay
+checked two supplied palettes, native focus and selection colors, exact slide
+RGB, return to the saved Light preference and unchanged project bytes. The
+retained replay checked painted focus and selection, and the packaged startup,
+Notes, header and 86 GUI source checks passed. The source inventory moved the
+tab call into the dialog renderer. The organization fixture now passes the
+typed reader catalogue and checks the compact combo.
+[Staged UI Automation](../build/native-format-closeout/workbench-contrast/installed-accessibility.log) ·
+[Staged shell](../build/native-format-closeout/workbench-contrast/installed-shell.log) ·
+[Packaged startup identity](../build/native-format-closeout/workbench-contrast/installed-identity.log) ·
+[Header and core forms](../build/native-format-closeout/workbench-contrast/header.log) ·
+[Independent Notes](../build/native-format-closeout/workbench-contrast/notes.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-contrast/contracts-staged.log)
+
+Project and Annotations in QuPathXX and Draft and Outline in Notes share a
+stacked view container. Both hosts passed simultaneous mounts, collapse,
+keyboard and pointer resize and reorder, and portable reopen. The staged
+QuPathXX replay verified the exact focused section, selected annotation,
+camera, sampled RGB and project bytes at 200%. The packaged app launched
+with the saved layout, and the Windows UI Automation replay passed.
+
+The first fixture used the compact caller. Desktop mode restored the stored
+slide selection and exposed an early focus request. The request now waits for
+the saved heading to accept focus. The packaged fonts use supported disclosure
+glyphs and the resize keys route to the focused stack. The first full shell
+replay reached its 115-second limit during slide-session checks. The test
+runner now covers return to tabs and includes the stack in the standard suite.
+The full suite passed with staged resources and a longer private-desktop
+limit.
+[Staged focused replay](../build/native-format-closeout/workbench-stacked-views/installed-stack-final.log) ·
+[Full shell replay](../build/native-format-closeout/workbench-stacked-views/installed-shell-final.log) ·
+[Packaged startup identity](../build/native-format-closeout/workbench-stacked-views/installed-identity.log) ·
+[Windows UI Automation](../build/native-format-closeout/workbench-stacked-views/installed-accessibility.log) ·
+[Independent Notes](../build/native-format-closeout/workbench-stacked-views/notes-final.log) ·
+[GUI source checks](../build/native-format-closeout/workbench-stacked-views/contracts-focus.log)
+
+The standalone desktop now has Quick Open, slide tabs, close and reopen and
+per-project session restore. The focused Windows replay checked a missing link,
+two same-named slides, exact RGB and analysis ownership, per-slide camera and
+selection, and restoration of an empty editor after closing the last tab. It
+also saved a real edit with the deliberate view. Three staged French launches
+at 200% verified exact tab IDs, recent search order and explicit startup image
+selection with identical project SHA-256 and no save prompt. The new test
+needed the rendered row ID and description and a finite-frame capture. The
+first staged launch probe assumed an extra bin directory. The install log
+identified the packaged executable. GLFW's physical pointer could switch
+menus between scripted clicks. Holding the replay position fixed restored
+the full shell and header checks. Independent Notes and all 86 GUI source
+checks passed.
+[Focused replay](../build/native-format-closeout/workbench-slide-session/slide-session-capture.log) ·
+[Installed replay](../build/native-format-closeout/workbench-slide-session/installed-replay.log) ·
+[Full shell](../build/native-format-closeout/workbench-slide-session/shell-pointer.log) ·
+[Header replay](../build/native-format-closeout/workbench-slide-session/header-pointer.log) ·
+[Notes replay](../build/native-format-closeout/workbench-slide-session/notes.log)
+
+Version 4 now binds extension commands to a captured view or editor target.
+The archive menu, editor toolbar and focused palette opened the same latest
+kept result and exported matching CSV bytes. At 200% in French the installed
+app used the two same-named slides' IDs to open kept result 5 on slide 1
+and result 4 on slide 2. Both layout preferences recorded the expected
+pair and the copied project hash matched. Notes verified duplicate draft
+IDs, disabled reasons after a target change, and rejection of an old menu
+after package re-enable. The cached build and full shell replay passed.
+The installed view menu used pointer selection after keyboard focus.
+That version left settings, keybindings and package lifecycle open.
+[Windows action replay](../build/native-format-closeout/workbench-scoped-actions/extensions.log) ·
+[Installed replay](../build/native-format-closeout/workbench-scoped-actions/installed-replay.log) ·
+[Notes replay](../build/native-format-closeout/workbench-scoped-actions/notes.log) ·
+[Full shell](../build/native-format-closeout/workbench-scoped-actions/shell.log)
+
+Shared placement now mounts Results, Selection and declared extension
+views through one native dock per sidebar. Archived Results moves by
+keyboard and drag with its exact data scope. The Windows replay at 200%
+reopened its secondary sidebar, mounted native Selection in the same dock,
+and compared the older run's CSV byte for byte. The installed app restored
+the primary sidebar and export for kept result 2. Notes preserved row
+selection on move, restored the layout after disable and reinstall, and
+dropped the contribution back home. The copied project's hash matched at
+exit, and the native camera check passed. The first test build needed a direct workspace
+header include. The staged walkthrough used a visible row after the
+automation element supplied no pointer geometry. The native replay checked
+End and Shift+F10 on the moved view.
+[Windows extension replay](../build/native-format-closeout/workbench-shared-placement/extensions-final.log) ·
+[Installed replay](../build/native-format-closeout/workbench-shared-placement/installed-replay.log) ·
+[Notes replay](../build/native-format-closeout/workbench-shared-placement/notes.log) ·
+[Full shell](../build/native-format-closeout/workbench-shared-placement/shell.log) ·
+[Moved native Results](../build/native-format-closeout/workbench-shared-placement/movable-results.log)
+
+Editor-width Panel alignment now gives the sidebars their full height.
+Full width is the default and remains available for tables. View → Layout
+and the Command Palette share the two commands. The cached Windows replay
+checked both widths, resize, maximize, restore, reopen and exact slide RGB,
+camera and saved project at 200%. The installed app reopened with the saved
+width and Results view. Notes verified portable and legacy layouts.
+The first build caught a rectangle type mismatch and a Windows macro in
+the test. The geometry replay then exposed the dock host intercepting the
+resize grip. It now passes input through the reserved Panel rectangle.
+[Native replay](../build/native-format-closeout/workbench-panel-alignment/native-hit-testing.log) ·
+[Installed replay](../build/native-format-closeout/workbench-panel-alignment/installed-replay.log) ·
+[Notes replay](../build/native-format-closeout/workbench-panel-alignment/notes.log) ·
+[Full shell](../build/native-format-closeout/workbench-panel-alignment/shell.log) ·
+[Moved Results and exact CSV](../build/native-format-closeout/workbench-panel-alignment/movable-results.log)
+
+The restored French sidebar at 200% now exposes hidden tabs through More
+views. The replay opens Workflow, returns to the overflow button on Escape,
+and switches back while preserving the dock group, camera, RGB and project
+bytes. Panel actions use the same anchored menu. The staged app exposed menu
+and menu item roles, transferred focus to Results, and reopened on Workflow.
+The full shell replay now passes. The original assertion assumed every tab
+fit. It now verifies keyboard reachability for the omitted tab. The Notes
+fixture uses a Unicode escape for its ellipsis so it builds under MSVC's
+active code page. Remaining work follows the workbench audit.
+[Installed menu replay](../build/native-format-closeout/workbench-view-menus/installed-replay.log) ·
+[Full shell replay](../build/native-format-closeout/workbench-view-menus/shell.log) ·
+[Notes replay](../build/native-format-closeout/workbench-view-menus/notes.log)
+
+Windows UI Automation now exposes the shared workbench controls. The
+installed QuPathXX replay focused the Project row and slide, opened two
+same-named images by exact ID, and selected kept result 2 after run 5 existed.
+Narrator's speech recap confirmed the image, slide, Results and Command
+Palette announcements at 200% with visible focus. The copied project hash
+matched on exit. The Notes client checked editing, invocation, modal scope
+and stale picker rejection. The first Notes inspection had only a frame
+because publication was wired to the replay helper. Moving it to the live
+render loop exposed the actual tree.
+[Installed walkthrough](../build/native-format-closeout/workbench-windows-accessibility/installed-replay.log) ·
+[Notes UI Automation check](../build/native-format-closeout/workbench-windows-accessibility/notes-uia-final.log) ·
+[Moved Results and exact CSV](../build/native-format-closeout/workbench-windows-accessibility/movable-results.log)
+
+Explicit sidebar selections now take precedence over the legacy last-revealed
+marker. Both formats passed a fresh-context and installed Windows startup check.
+The Windows replay traversed all six workbench regions by keyboard and returned
+to the same retained control after Escape. It also preserved the exact camera,
+RGB and saved project.
+[Focus replay](../build/native-format-closeout/workbench-focus-docked.log) ·
+[Installed restore](../build/native-format-closeout/workbench-focus/installed-smoke.log)
+
+The pinned source archive passed a fresh-cache native GUI build and a clean
+Windows startup on the saved Jobs tab with the same project SHA-256. The
+separate Notes host reused its three dependency targets, ran its contributed
+action and installed the matching notices. The model-only build and explicit
+developer override passed. CMake refused an altered archive. The full hosted
+matrix is pending. [Clean startup](../build/native-format-closeout/workbench-provision/clean-app-smoke.log) ·
+[Independent consumer](../build/native-format-closeout/workbench-provision/consumer.log) ·
+[Archive check](../build/native-format-closeout/workbench-provision/archive-check.log)
+
+The French Windows replay exercised a ready ROI preview in Jobs, a sidebar
+switch, native Keep and an exact Results CSV. The on-disk project stayed
+byte-identical. The clean build compiled only the native app and its dependencies
+using local pinned dependency inputs. [Results and Jobs replay](../build/native-format-closeout/workbench-provision/results-jobs.log)
+
+Portable layout persistence and inspector Move View and Reset View Location
+passed the standalone and Windows checks. The desktop reopens a moved inspector
+at narrower width using the portable state alone, transfers focus, and resets
+one view with the other sidebar, exact camera and project bytes preserved. The
+installed program restored the portable selection over a stale compatibility
+marker. Replay fixtures now read stable popup and pointer bounds, and the source
+inventory recognizes the saved header as preferences. The final bundled build
+and all 53 source checks passed. [Keyboard and reopen](../build/native-format-closeout/workbench-layout/final-docked.log) ·
+[Pointer and Results](../build/native-format-closeout/workbench-layout/final-organization.log) ·
+[Installed startup](../build/native-format-closeout/workbench-layout/installed-smoke.log)
+
+One registry now supplies the header, Panel, command palette, tool catalogue
+and selected toolbar actions. The Windows replay ran Region from Analyze, the
+task row, the palette and Ctrl+M. It verified the same image, annotation, input
+hash, sample count and measurements with a competing image and ROI present.
+It also verified the missing-selection reason, Marker rules, unchanged camera
+and project bytes, and the installed Region startup.
+[Shell and Region](../build/native-format-closeout/workbench-actions/final-shell.log) ·
+[Installed startup](../build/native-format-closeout/workbench-actions/installed-smoke.log)
+
+The standalone, header, Results and Jobs, and physical shortcut replays passed
+with all 86 GUI source checks. The first build exposed retired Panel test
+calls and stale source assertions. The focused shell test reuses the built
+library and follows the rendered pointer hit and palette focus release.
+The dispatcher test now includes the shipped palette shortcut in its exact
+scope contract. Its final test build used `/Od` to shorten fixture compilation.
+[Physical shortcuts](../build/native-format-closeout/workbench-actions/dispatcher-wiring-final.log) ·
+[Source contracts](../build/native-format-closeout/workbench-actions/source-contracts-final.log)
+
+The shared retained header now renders contributed containers, view tabs and
+view actions in QuPathXX and the independent Notes host. QuPathXX adds
+Selection to Analysis and provides Notifications in Activity. Both hosts
+passed collapse, reorder, move, reveal and portable restore. The Windows
+replay checked French labels at 200%, native content focus, exact slide RGB,
+camera and project bytes. The Results and Jobs replay matched the native CSV.
+The installed app restored Selection under Activity and rebuilt native docking
+from the portable state over an older Results marker.
+[Windows replay](../build/native-format-closeout/workbench-containers/windows-verification.log) ·
+[200% capture](../build/native-format-closeout/workbench-containers/verified-windows/contributed-panel.png) ·
+[Notes replay](../build/native-format-closeout/workbench-containers/notes-packaged.log) ·
+[Installed startup](../build/native-format-closeout/workbench-containers/installed-smoke.log)
+
+The Windows fixture uses the existing surface-name trace to observe native
+content. Capture review and an independent geometry probe identified clipped
+labels and a scrollbar that took the full client width. The renderer now
+measures labels and sizes its scrollbar. The standalone cache recovered with
+matching MSVC metadata and direct CMake 4.4.4 configuration. The final bundle
+and native and independent consumer builds passed with all 86 GUI source
+checks.
+
+The shared list renders QuPathXX notification history and independent Notes
+drafts and outlines. The desktop replay at French 200% checked row text in
+the framebuffer, stable selection on arrival, history eviction, keyboard
+scrolling and native Copy path and Open folder. The camera, slide RGB and
+project bytes matched. Notes checked duplicate titles, focus through refresh
+and reload, and loading, empty and error states. The installed app restored
+Activity over an older Results marker and rebuilt the native layout.
+[Windows replay](../build/native-format-closeout/workbench-collection/full-shell.log) ·
+[Activity capture](../build/native-format-closeout/workbench-collection/composited/activity.png) ·
+[Packaged Notes](../build/native-format-closeout/workbench-collection/notes-packaged.log) ·
+[Installed startup](../build/native-format-closeout/workbench-collection/installed-smoke.log)
+
+Early checks isolated an unsupported RCSS color, overlapping fixture
+coordinates, an invisible native navigation cursor and a native background
+covering retained rows. Explicit theme colors, separate focus and geometry
+assertions, and the framebuffer check guard those fixes. Results and Jobs,
+notification scenes and all 86 GUI source checks passed in the existing
+Windows cache.
+[Results and Jobs](../build/native-format-closeout/workbench-collection/results-jobs.log) ·
+[Notification scenes](../build/native-format-closeout/workbench-collection/notices-scenes.log) ·
+[Source contracts](../build/native-format-closeout/workbench-collection/source-contracts-verified.log)
+
+Quick Pick now supplies the search field and results for the QuPathXX Command
+Palette and both view-placement pickers, including the palette in compact
+mode. The desktop keeps native popup stacking and dispatches accepted IDs
+through the existing actions and layout. Notes uses the same widget to open
+drafts by ID. Both passed Unicode editing, disabled and empty results, mouse
+and keyboard selection, and focus restoration. The Windows replay checked
+painted shortcut and disabled reason text at French 200%, Region action
+identity, exact slide RGB and unchanged project bytes. The installed app
+accepted a live keyboard search, opened Results and restored it on reopen.
+[Windows replay](../build/native-format-closeout/workbench-quick-pick/release-shell.log) ·
+[200% capture](../build/native-format-closeout/workbench-quick-pick/release-replay/shared-picker.png) ·
+[Packaged Notes](../build/native-format-closeout/workbench-quick-pick/notes-release.log) ·
+[Installed interaction](../build/native-format-closeout/workbench-quick-pick/installed-interaction.log) ·
+[Installed reopen](../build/native-format-closeout/workbench-quick-pick/installed-reopen.log)
+
+The initial hit trace found a list container covering the rows in RmlUi's
+stacking order. Captures also exposed wrapped or clipped shortcut text.
+The final layout uses positioned rows, inline shortcuts and a separate line
+for the disabled reason. The Notes probe measured those lines before the
+last desktop build. The source checks passed with the shared popup helper.
+[Source contracts](../build/native-format-closeout/workbench-quick-pick/source-contracts-inline.log)
+
+The Activity Bar and sidebar tab mounts now use shared contributions. The
+rail follows the live container order. Each header describes its dock group.
+The Windows replay verified independent pointer and keyboard selection, Tab
+into native content, move, close and reopen, and French 200% portable restore
+with exact RGB, camera and project bytes. Packaged Notes verified its own
+sidebar contributions and reload. Installed startup restored both saved
+selections and the same project SHA-256.
+[Windows replay](../build/native-format-closeout/workbench-sidebar/windows-final.log) ·
+[Packaged Notes](../build/native-format-closeout/workbench-sidebar/notes-packaged.log) ·
+[Installed startup](../build/native-format-closeout/workbench-sidebar/installed-smoke.log)
+
+The follow-up build covered the new keyboard handoff into native inspector
+controls. The source guard includes the exact Tab modifier checks and all
+86 source contracts passed. The first smoke assertion guessed the pre-move primary selection.
+The final smoke comparison uses both IDs from the saved portable settings.
+The French Workflow label truncates in the narrow sidebar at 200%, recorded
+in the header layout row of the audit.
+
+The version 1 UI extension packet is verified in QuPathXX and Notes. Both
+loaded the same Session Checklist manifest, invoked its palette command,
+toggled availability live and restored its placement after reopening without
+the package. The Windows replay also checked incompatible versions, invalid
+capabilities, duplicate manifests, exact slide RGB, camera and project bytes.
+The installed app registered the example from its packaged copy. All 86 GUI
+source contracts passed. [Windows replay](../build/native-format-closeout/workbench-extensions/windows-final.log) ·
+[Packaged Notes](../build/native-format-closeout/workbench-extensions/notes-packaged.log) ·
+[Installed startup](../build/native-format-closeout/workbench-extensions/installed-smoke.log)
+
+The broad Claude peer call timed out. A focused call identified the command
+enablement gate and the need to retain missing layout IDs. The Windows
+manifest fixture now uses an absolute directory. The Settings geometry probe
+draws the production extension submenu so its Language replay measures the
+new menu height.
+
+Project forms, catalogue and recovery commands, and viewer controls now use
+the shared action registry. File menu, palette, field Enter, form button and
+shortcut replays agreed on the first Save As destination and preserved exact
+project data on reopen. Native tests covered text and modal ownership, recent
+projects, catalogue navigation, missing-source relink, recovery and drops.
+The installed app reopened the new project without changing its bytes.
+All 86 GUI source checks passed.
+[Shell replay](../build/native-format-closeout/workbench-project-commands/windows-shell.log) ·
+[Project routes](../build/native-format-closeout/workbench-project-commands/project-actions.log) ·
+[Installed reopen](../build/native-format-closeout/workbench-project-commands/installed-reopen.log)
+
+The first build exposed a catalogue width named `actions` that shadowed the
+registry. The source inventory now distinguishes typed action availability
+callbacks from native result tokens. Save As uses its entered destination
+when the project has no current file.
+
+GeoJSON interchange, object CSV, and Results table exports now use shared
+commands. File → Import / export, the palette, the existing buttons and
+shortcuts use the same availability and native dispatch. A blank import
+source opens a picker with a captured image owner. Stop acts on the live
+export job. The Windows replays verified exact current-image and project
+CSV, GeoJSON and Undo, picker cancel and changed-owner rejection, and Stop
+without publishing output. The installed F6 route wrote identical GeoJSON
+and preserved the project hash. All 86 GUI source checks passed.
+[Shell replay](../build/native-format-closeout/workbench-exchange-actions/shell-complete.log) ·
+[Picker replay](../build/native-format-closeout/workbench-exchange-actions/gate-final.log) ·
+[Stop replay](../build/native-format-closeout/workbench-exchange-actions/cancel-final.log) ·
+[Installed export](../build/native-format-closeout/workbench-exchange-actions/installed-replay.log)
+
+Reopening the Cells pane during its export dismissed the picker. The command
+now reuses the mounted pane. The menu replay records the header surface, the
+CSV comparison includes the loaded project's current revision, and the
+Stop replay activates the widget observed in the Panel.
+
+Tissue and cell Run, Stop, Keep and Recheck now share command bindings
+across the Analyze menu, palette, task rows, existing shortcuts and Jobs
+Stop. The command captures the selected annotation through the native
+request builder. Keep waits for pending verification and Recheck retains
+the original record ID. Windows replays verified both masks and cell labels
+exactly after a view switch, rejected a second Keep, and stopped held
+workers from Jobs with no retained result. The installed app ran tissue
+detection from Measurements, kept the mask and rechecked the same record.
+All 24 accepted presenter traces and 86 GUI source checks passed.
+[Shell replay](../build/native-format-closeout/workbench-segmentation-actions/windows-shell.log) ·
+[Stop replay](../build/native-format-closeout/workbench-segmentation-actions/cancel-compute.log) ·
+[Presenter replay](../build/native-format-closeout/workbench-segmentation-actions/presenter-final.log) ·
+[Installed tissue workflow](../build/native-format-closeout/workbench-segmentation-actions/installed-replay.log)
+
+The first build found two retired presenter references to recheck state.
+The presenter comparison found CRLF in the Windows checkout. The fixture
+attribute now preserves the committed LF bytes for exact comparison.
+
+Region Run, Stop, Keep and Recheck now share the tissue and cell command
+adapter. Stain estimation and contour, preview-cell and kept-cell publication
+use the registry and their native owners. The Windows replays verified exact
+ROI samples and kept IDs, contour geometry, cell run links, one-step Undo and
+held-worker Cancel from Jobs. The staged desktop kept and rechecked the same
+ROI record. All 24 accepted presenter traces and 86 GUI source checks passed.
+[Command replay](../build/native-format-closeout/workbench-region-actions/segmentation-actions-final.log) ·
+[Publication replay](../build/native-format-closeout/workbench-region-actions/analysis-publication-final.log) ·
+[Cancel replay](../build/native-format-closeout/workbench-region-actions/cancel-compute-final.log) ·
+[Presenter traces](../build/native-format-closeout/workbench-region-actions/presenter-final.log) ·
+[Installed replay](../build/native-format-closeout/workbench-region-actions/installed-replay.log)
+
+Starting stain estimation preserves Advanced inputs. The held-worker replay
+reached Stop with that section collapsed. F7 exposes the Annotations tab
+and the filename and Undo confirmation
+even when the tab was open behind Project. The picker replays preserved
+focus and refused a changed image owner. The organization check now exercises
+live selection in place of the retired availability cache and uses a linked
+image for Relink. [Picker replay](../build/native-format-closeout/workbench-region-actions/exchange-pickers-final.log) ·
+[Shortcut replay](../build/native-format-closeout/workbench-region-actions/wiring-final-linked.log)
+
+Region, tissue and cell jobs now display their original image and annotation
+and link a kept run by ID. Open task returns to the original selection.
+Open kept result shows the archived run in Results and exports that record.
+Windows replays used same-named images with overlapping annotation IDs and
+newer records for the same ROI. They verified byte-identical native CSVs for
+all three families, a stale preview that stayed stale, and missing and removed
+targets. The staged app reopened the original annotation and exported one row
+for kept result 3 with 2,640 samples. Its saved project hash matched.
+[Origin replay](../build/native-format-closeout/workbench-job-origins/job-origins-final.log) ·
+[Installed replay](../build/native-format-closeout/workbench-job-origins/installed-replay.log)
+
+The first replay captured expected CSV bytes before inserting the later run.
+The rerun compared at the export revision. All 86 GUI source checks, the
+24 accepted presenter traces, Jobs Cancel, Results and picker ownership passed.
+[Source checks](../build/native-format-closeout/workbench-job-origins/source-contracts.log) ·
+[Presenter traces](../build/native-format-closeout/workbench-job-origins/presenter.log) ·
+[Results replay](../build/native-format-closeout/workbench-job-origins/results-jobs.log)
+
+Results now browses the active slide's kept ROI, tissue and cell runs.
+The selected source, state and Export CSV fit at the default Panel height
+at 200%. Export tables opens the existing bulk scopes from Results and
+the palette. The installed save chooser used “Choose output file” and
+exported one row for ROI run 2 with 5,120 samples. The saved project hash
+matched. Native checks compared all three families' exact CSVs, including
+same-named slides, a newer run for the same ROI and a removed selected run.
+[Results replay](../build/native-format-closeout/workbench-results-browser/results-browser-final.log) ·
+[Installed replay](../build/native-format-closeout/workbench-results-browser/installed-replay.log)
+
+The first replay needed its log helpers declared earlier. The initial
+200% layouts clipped the list, so the wide layout puts it beside the
+actions and bounds its own scroll. The save-picker replay now activates
+the stable modal action after checking its heading and footer. The staged
+app confirmed the pointer route. All 86 source checks, Jobs links, bulk
+table routes, picker ownership and English/French Cells guidance passed.
+[Source checks](../build/native-format-closeout/workbench-results-browser/source-contracts-split.log) ·
+[Jobs links](../build/native-format-closeout/workbench-results-browser/job-origins-final.log) ·
+[Bulk routes](../build/native-format-closeout/workbench-results-browser/workflow-safety-final.log) ·
+[Picker ownership](../build/native-format-closeout/workbench-results-browser/output-ownership-final.log)
+
+The older refusal-lifetime replay timed out during task switching with
+no annotation selected. It passed after using the Workflow task selector
+to enter Cells. The Files part of that legacy suite also used a Region
+shortcut without an annotation. Its fixture now selects a test ROI
+before running the shortcut and passed. Both compact inputs already
+share the Tables dispatcher. The legacy replay now expects that route
+for the button and key and keeps the exact CSV comparison. The legacy
+review suite passed.
+[Legacy review](../build/native-format-closeout/workbench-results-browser/milestone4-review-compact-route.log)
+
+Jobs now shows ROI, tissue, cells, exports, Batch and Density from their
+native controllers. The docked status bar prioritizes the active count,
+alerts and the unsaved marker. Windows replays at 200% opened Jobs with
+the Panel closed, cancelled Batch after a slide switch, reopened the
+original task and followed a failed run to Notifications. Hidden Density
+polling preserved its source, completed counts, exact CSV and report.
+The installed app cancelled after 608 images and reopened the same
+Batch task. The saved project hash matched. Long source and output
+paths were readable after maximizing the Panel.
+[Jobs replay](../build/native-format-closeout/workbench-job-progress/jobs-replay.log) ·
+[Density replay](../build/native-format-closeout/workbench-job-progress/density-replay.log) ·
+[Installed replay](../build/native-format-closeout/workbench-job-progress/installed-replay.log)
+
+The cached Windows build passed. The first Activity replay skipped
+because the GUI opt-in was unset. The enabled replay passed selection,
+keyboard scrolling and exact path actions. The updated Batch assertion,
+all 86 GUI source checks, 16 languages, exact kept-result exports and
+native cancellation checks passed.
+[Source checks](../build/native-format-closeout/workbench-job-progress/source-contracts.log) ·
+[Activity replay](../build/native-format-closeout/workbench-job-progress/activity-replay.log) ·
+[Exact job origins](../build/native-format-closeout/workbench-job-progress/job-origins.log)
+
+Results uses one native view body in the Panel and its declared sidebar
+destinations. Its selection is a layout preference tied to the saved
+project path, identity, generation and active image. At 200%, the staged
+Windows app moved Results into the primary sidebar, restored the older
+ROI run after a fresh launch, exported its exact CSV and reset Results to
+the Panel by keyboard. The project and CSV hashes matched their references.
+The native replay also rejected selection restore for a byte-identical
+copy of the project at another path. Exact ROI, tissue and cell export and
+native Jobs origin checks passed.
+The independent Notes consumer moved Outline into the secondary sidebar,
+restored placement and row focus after reload, and reset it to the Panel.
+[Installed Results](../build/native-format-closeout/workbench-movable-results/installed-replay.log) ·
+[Move and reopen](../build/native-format-closeout/workbench-movable-results/movable-results-final.log) ·
+[Exact Results exports](../build/native-format-closeout/workbench-movable-results/results-browser-final.log) ·
+[Jobs origins](../build/native-format-closeout/workbench-movable-results/job-origins-final.log) ·
+[Notes replay](../build/native-format-closeout/workbench-movable-results/notes-check.log) ·
+[Shell replay](../build/native-format-closeout/workbench-movable-results/shell-workbench.log) ·
+[Source checks](../build/native-format-closeout/workbench-movable-results/source-contracts-final.log)
+
+The first replays tried the clipped fourth row and then a synthetic wheel
+event. The replay now positions the bounded list viewport and uses pointer
+actions for row selection, placement and export. It waits through the
+asynchronous write and compares the export to a native request opened from
+disk, where the result has its archived verification status. The palette
+replay now checks the Results table form and the preserved Workflow task.
+
+The shared collection widget now keeps selection, keyboard cursor and
+scroll by mount. It accepts immutable snapshots and renders the viewport
+with a small margin of rows. Notes mounted Drafts beside a 100,000-row
+Outline at 200% and verified fewer than 20 rendered rows through
+navigation, insertion and reload. Both mounts kept their own viewport
+and cursor.
+
+QuPathXX mounted Results in the primary sidebar with Notifications open
+in the Panel. The Windows replay scrolled to the older ROI run, selected a
+notice independently, reopened the saved project and exported the exact
+archived CSV. A copied project opened with no restored run selection.
+ROI, tissue and cell CSV routes and native Jobs origins passed. The
+installed build verified the family labels, Tab and Enter from Results to
+the save chooser, and independent selection after UI reload. The installed
+CSV and saved project matched the native reference and original file hashes.
+[Notes replay](../build/native-format-closeout/workbench-live-collections/notes-pinned.log) ·
+[Concurrent replay](../build/native-format-closeout/workbench-live-collections/movable-final.log) ·
+[Results exports](../build/native-format-closeout/workbench-live-collections/baseline-final.log) ·
+[Jobs origins](../build/native-format-closeout/workbench-live-collections/jobs-final.log) ·
+[Installed replay](../build/native-format-closeout/workbench-live-collections/installed-replay.log) ·
+[Shell replay](../build/native-format-closeout/workbench-live-collections/shell-final.log) ·
+[Pinned archive](../build/native-format-closeout/workbench-live-collections/archive-check-final.log) ·
+[Source checks](../build/native-format-closeout/workbench-live-collections/source-contracts-pinned.log)
+
+RmlUi laid out the scroll extent inline until the content element declared
+block display. The first concurrent replay sought the undecorated notice
+caption. It now addresses the notice by its emitted sequence ID. The staged
+first pass omitted the record family from the compact row. The final replay
+requires the family and ID for all three rows.
+
+The Windows docked tree and Notes Outline replays passed at 200%, including
+ancestor filtering, hidden selection, collapse restore and keyboard movement.
+The native replay verified exact duplicate IDs, modifier selection and project
+and camera identity. The first Windows replay caught the overlapping Clear
+button. The current desktop build cleared the filter from a separate hit
+region while editing, and the copied project matched its original hash.
+The name editor replay now uses rendered row geometry and passed the exact
+rename, single undo and selection handoff.
+[Windows tree replay](../build/native-format-closeout/workbench-focus-regions/tree.log) ·
+[Notes replay](../build/native-format-closeout/workbench-annotation-tree/notes-final.log) ·
+[Native draft replay](../build/native-format-closeout/workbench-focus-regions/drafts.log)
+
+## Reviewed - VS Code workbench gaps
+
+Compared an isolated VS Code 1.116.0 workspace with the staged French desktop
+at 200% and checked both hosts' source and existing replays. Verified the VS
+Code Quick Open, editor groups, editor-width Panel and Windows-accessible
+palette controls. QuPathXX's palette exposed only the frame to Windows, and
+the bottom Panel shortened both sidebars. The copied project hash matched on
+exit. The pinned framework bundle verified, and Notes exercised the shared
+compact toolbar. In order of dependency, the framework still needs accessible
+controls and shared mount and context contracts before broader contributions.
+[Current workbench gaps](ui-feature-coverage.md#current-workbench-gaps) ·
+[Windows comparison](../build/native-format-closeout/workbench-header-overflow/installed-replay.log) ·
+[Notes replay](../build/native-format-closeout/workbench-header-overflow/notes-edge.log)
+
+## Verified locally - move views by pointer and keyboard
+
+The shared layout and retained renderer now use stable view and destination
+IDs for tab reordering and cross-region drag and keyboard placement. The
+independent Notes replay checked placement, drop feedback, cancellation, focus,
+reset and live Outline selection at 200%. The staged Windows build moved
+Results through both sidebars and back, restored a saved secondary sidebar
+placement, and reset it by keyboard. The CSV for the older run matched the
+native reference byte for byte. The copied project hash matched on exit.
+
+The first installed walk found a native Panel background covering the
+retained Results list. The correction keeps the mounted list visible and
+the native details scrollable. The final Windows replay checked painted
+rows at 200%, focus after a drop, exact export after reopen and refusal to
+restore a selection into another project file. The final build used the
+verified source archive and reused both caches. Selecting the ten GUI source
+contract files avoided an unrelated SciPy dependency during test collection.
+
+Panel alignment and shared sidebar mounting are verified in the current card.
+[Windows pointer and framebuffer replay](../build/native-format-closeout/workbench-view-drag/movable-results-final.log) ·
+[Installed replay](../build/native-format-closeout/workbench-view-drag/installed-replay.log) ·
+[Notes replay](../build/native-format-closeout/workbench-view-drag/notes.log) ·
+[Shell replay](../build/native-format-closeout/workbench-view-drag/shell-final.log) ·
+[Source checks](../build/native-format-closeout/workbench-view-drag/source-contracts-paint.log)
+
+## Verified locally - focus by view placement
+
+Ctrl+F6 from the primary Annotations tree and moved Results reaches the
+slide toolbar. Reverse navigation reached the Status Bar even while the Panel
+was closed. The staged app at 200% opened Jobs and Notifications with Tab and
+Enter, and the copied project matched its original hash. The native shell
+replay also exercised Right and Enter. Arrow focus movement was not reproduced
+in the staged walkthrough.
+
+The first shell replay expected Tab to focus the former native list. The
+corrected test selects the exact object with Tab and Enter in the tree. The
+first moved Results check read focus before the command was applied. It now
+checks after release, restores the same archived run and exports its exact
+CSV. The cached Windows app, shell and organization targets built. The full
+shell replay, native draft edits, workspace commands, exact Results exports
+and 86 GUI source checks passed.
+
+The next framework checkpoint was a live contextual contribution whose row
+action retains the same target across focus changes in both hosts.
+[Shell replay](../build/native-format-closeout/workbench-focus-regions/shell-final.log) ·
+[Moved Results replay](../build/native-format-closeout/workbench-focus-regions/moved-final.log) ·
+[Staged Windows replay](../build/native-format-closeout/workbench-focus-regions/installed-replay.log) ·
+[Source checks](../build/native-format-closeout/workbench-focus-regions/source-contracts.log)
+
+## Verified locally - VS Code widget management system
+
+Upgraded the shared `rmlui_visual` framework (`a19586125ecbf640e3dfc03347ee5c15768b64efc1062e1cbfeb9be5a8731c62`),
+`Notes`, and `QuPathXX` desktop shell with unified VS Code-style widget
+management: `ContextKeyService` and `WhenClause` gating (`ActionRegistry::when` /
+`enablement`), composable `SplitView` and recursive N-way `Grid`,
+`WorkbenchController` managing dynamic per-container `ViewStack`s and layout
+actions, `ActivityBarPosition` (`Side`/`Top`/`Hidden`), `SideBarPosition`
+(`Left`/`Right`), `PanelPosition` (`Bottom`/`Left`/`Right`) and
+`PanelAlignment::Left/Right` (`rmlui-visual-layout/4`), interactive sashes,
+container drag-and-drop, cross-group and split-edge editor tab drag-and-drop
+(`editor-groups/2`), slide canvas `Breadcrumbs`, `OverlayWidget`, and
+`ActionBar`. Verified in both repositories: `rmlui_visual_example --check` and
+`workbench_notes --check` exited 0; `bundle_rmlui_visual.py --check` exited 0;
+all 86 `tests/test_gui_*_contract.py` checks passed; and the cached Release
+`qupathxx_gui_shell_tests` (`QUPATHXX_TEST_GUI=1`) passed `--widget-management`,
+`--panel-alignment`, `--slide-session`, `--stacked-views`, `--command-center`,
+`--extension-lifecycle`, `--declarative-extensions`, and the full default suite
+(`FULL_EXIT=0`, exact RGB, camera, and `.qpxproj` SHA-256 unchanged).
+
+## Verified locally - contextual live UI extensions
+
+Version 2 manifests bind Panel views to host-registered providers and retain
+version 1 Session Checklist compatibility. Right click and Shift+F10 capture
+a row by view, scope and ID. The registry rechecks visibility and enablement.
+The lifecycle replay refused removed rows, repeated IDs in another scope,
+and earlier activations, released callbacks on disable and restored placement
+on re-enable. Notes opened the original draft after changing the active draft
+and refreshed the index after removal.
+
+The staged Windows app at 200% opened run #2 while #5 was selected, then
+exported a CSV that matched the native reference. The copied project hash
+matched. The native replay also verified the context key, exact export,
+camera and project identity. The existing Results Panel passed exact ROI,
+tissue and cell exports. The moved ROI route also exported the exact
+archived run after reopening.
+
+The Notes replay with two packages exposed expired Quick Pick strings. The
+picker now keeps snapshots alive through display. The Windows retry added the
+missing Results declaration and checked disable against layout captured right
+before the toggle. The pinned archive, 86 GUI source checks, Windows app
+build, full shell replay and affected organization tests passed.
+
+Next, extend shared view placement across the sidebars and Panel with pointer
+and keyboard routes. Native assistive technology and additional extension
+contribution points remain open.
+[Notes replay](../build/native-format-closeout/workbench-contextual-extensions/notes-final.log) ·
+[Windows replay](../build/native-format-closeout/workbench-contextual-extensions/live-final.log) ·
+[Full shell replay](../build/native-format-closeout/workbench-contextual-extensions/shell.log) ·
+[Staged export](../build/native-format-closeout/workbench-contextual-extensions/installed-replay.log) ·
+[Moved Results replay](../build/native-format-closeout/workbench-contextual-extensions/moved-results.log) ·
+[Source checks](../build/native-format-closeout/workbench-contextual-extensions/source-contracts-final.log)
+
+## Verified locally - workbench views and command discovery
+
+The workbench models independent view areas and searchable command
+contributions. QuPathXX uses that model for sidebar selection, collapse and
+reopen, and dispatches palette results through existing menu and tool actions.
+The standalone example verified its own sidebar, panel and toolbar
+contributions. The Windows docked replay verified palette search, Enter,
+Escape, splitter restoration, exact RGB, camera and saved project identity.
+The installed app reopened with Tables selected and the secondary sidebar
+collapsed. The 53 command, appearance and translation source checks passed.
+[Review](ui-feature-coverage.md#workbench-navigation-and-contributions) ·
+[Docked replay](../build/native-format-closeout/workbench-views-final-docked.log) ·
+[Panel and tool checks](../build/native-format-closeout/workbench-views-final-organization.log) ·
+[Standalone](../build/native-format-closeout/workbench-views-standalone.log)
+
+The source checks identified the palette's focused navigation exceptions and
+raw tooltip call. Those are scoped to the picker and its shared text wrapper,
+and the final cached build rechecked the changed widget. Runtime plugin
+loading is a future step for a consuming application.
+
+## Verified locally - desktop workbench extraction
+
+The independent `../rmlui_visual` C++ workbench owns the retained activity
+rail, toolbar, input and resource reload. QuPathXX contributes command state,
+localized labels, theme and icons and hosts its native viewer and inspectors.
+The standalone example passed with its own commands. On Windows the docked
+replay passed keyboard, DPI, locale, reload and icon coverage checks and
+preserved saved project bytes, camera and exact RGB. The retained CMU-1
+project rendered without changing its saved bytes. Installed desktop startup
+passed with matching UI files and notices, and headless configuration passed
+with an absent companion path.
+[Replay](../build/native-format-closeout/rmlui-visual-replay-sdk.log) ·
+[Install](../build/native-format-closeout/rmlui-visual-install.log) ·
+[Standalone](../build/native-format-closeout/rmlui-visual-standalone-check.log)
+
+Reconfiguration reused the cached CMake 4.4.4 compiler metadata. The cache
+enables InstanSeg, so the executable checks used the existing LibTorch DLL
+directory. Future GUI source builds need the matching workbench checkout.
+[Build and resource guide](rmlui.md)
+
 ## Current delivery plan
 
-The selected delivery scope is complete. Grayscale-alpha PNG crop export
-and ICC protection are verified locally. Live OMERO raster-mask exchange
+The selected delivery scope is complete. Grayscale-alpha PNG crop export and
+ICC-preserving RGB and straight RGBA TIFF and PNG crops are verified locally.
+Live OMERO raster-mask exchange
 remains deferred. Further work requires a named workflow or a demonstrated
 correctness or usability issue.
 
@@ -12,7 +1106,7 @@ correctness or usability issue.
 | Windows research workflow | All five selected acceptance targets closed with candidate7. [Acceptance and limits](remaining-gaps-checklist.md#accepted-scope-and-evidence) |
 | Native application and scientific workflows | Native consolidation closed 28 of 28 items. The eight-gap fluorescence and spatial-omics plan closed all 22 selected contracts, including the candidate8 Windows native handoff. [Consolidation](consolidation-coverage.md) · [Expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items) |
 | Format and exchange profiles | Native plugins and product routes are verified for their documented profiles. Recent local checks cover OME-TIFF/BigTIFF and OME-Zarr stack geometry and timing, partial TIFF raw crop receipts, and saved spatial matrix and annotation exchange. [Coverage and receipts](remaining-gaps-checklist.md#current-open-gaps-2026-11-20) |
-| OMERO | Public raw and point ROI exchange passed. Colab and Windows replay verified the PUMA raster mask within their respective test routes. Live raster-mask exchange is deferred. [Integration evidence](omero-integration.md#original-coordinate-roi-and-result-exchange) |
+| OMERO | Public raw and point ROI exchange passed. Password-based private reads passed a scripted native transport check. Colab and Windows replay verified the PUMA raster mask within their respective test routes. Live raster-mask exchange is deferred. [Integration evidence](omero-integration.md) |
 
 The closeout checked the existing release and consumer receipts at their
 recorded source revisions. The current Windows CLI and grayscale-alpha
@@ -37,6 +1131,1142 @@ When the owner selects the next workflow, use these steps.
 
 The roadmaps retain optional research candidates. Full QuPath parity and
 Java/Groovy extension compatibility are outside the delivery scope.
+
+The checklist closeout rechecked the source-scoped evidence for G01–G05,
+including the independent specimen panel, exact saved-data comparison and
+the Windows install and removal receipts. Candidate7 and candidate8 remain
+published at their recorded revisions. All 22 selected expansion contracts
+are checked, including candidate8’s saved SDK consumer replay and removal.
+The later OpenSlide and TIFF migration and export checks below use local
+native builds. The remaining reference rows are available for selection
+when a workflow needs them.
+[Acceptance evidence](remaining-gaps-checklist.md#accepted-scope-and-evidence) ·
+[Expansion checklist](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items) ·
+[Candidate8 deployment](benchmarks/windows-native-candidate8/README.md)
+
+## Find verification by workflow
+
+- [Saved projects and annotations](annotation-migration.md) covers OpenSlide,
+  TIFF views, local raster links and saved object formats.
+- [Image readers, writers and exchange](format-plugin-coverage-plan.md)
+  links to format support, exact crop and stack checks, and plugin admissions.
+- [Research acceptance](remaining-gaps-checklist.md#accepted-scope-and-evidence)
+  covers the published Windows checks. [Native consolidation](consolidation-coverage.md)
+  and [expansion closeout](feature-expansion-plan.md#execution-breakdown-for-the-remaining-10-items)
+  cover the delivered application and spatial-omics workflows.
+- [OMERO integration](omero-integration.md) and [desktop coverage](ui-feature-coverage.md)
+  track their respective workflows and deferred work.
+
+The Untangle pass consolidated QuPath builder parsing, TIFF display defaults,
+raw report fields and TIFF writer profile selection. Five affected native
+suites passed, exact export bytes matched, and both test directories now
+clean up after successful runs. [Untangle verification](untangle-decision-log.md#follow-up-verification)
+
+## QuPath 0.7.0 gap audit
+
+Compared `a456c983` with the [QuPath 0.7.0 release](https://github.com/qupath/qupath/releases/tag/v0.7.0)
+and its documented workflows. The main differences are Bio-Formats acquisition
+coverage, migration beyond the qualified saved-data profiles, configurable
+pyramid and region exports, in-app model extensions, and private OMERO access
+and write-back. The [remaining gap checklist](remaining-gaps-checklist.md#remaining-gaps-against-qupath-070)
+records the open differences and their evidence. Desktop behavior remains in the UI milestone.
+
+Six areas remain open in the checklist. The selected native inference workflow
+for single-channel fluorescence nuclei is verified locally below.
+
+Recent image-export verification covers generated SubIFDs in both Classic
+TIFF and BigTIFF and stored fractional OME-Zarr pyramids. The checklist keeps
+additional grids and color, alpha and metadata profiles open for named uses.
+[Crop-relative TIFF verification](#verified-locally---crop-relative-ome-tiff-and-bigtiff-pyramids) ·
+[Fractional copy verification](#verified-locally---copy-stored-fractional-ome-zarr-pyramids)
+
+Migration now includes saved QuPath 0.7.0 tile detections. The broader project
+builder and object representation catalogue remains open.
+[Tile migration verification](#verified-locally---migrate-saved-qupath-tile-detections)
+
+Migration also verifies local OME-Zarr directory links saved by the QuPath
+0.7.0 Bio-Formats builder, including trailing separators and review-time
+chunk changes. [OME-Zarr migration verification](#verified-locally---migrate-qupath-ome-zarr-directory-projects)
+
+### Verified locally - migrate QuPath OpenSlide projects
+
+Baseline native preview refused both Aperio entries authored by QuPath 0.7.0.
+Native migration now recognizes the saved `OpenslideServerBuilder` name and
+accepts the explicit `--no-crop` argument for OpenSlide builders. Both original
+URIs previewed successfully. Guarded import and native reopen matched each
+64 × 48 RGB crop byte for byte and preserved the 2220 × 2967 canvas, 0.499 µm
+XY pitch, source annotation UUID mapping, rectangle and stored measurement.
+
+The stale review refused publication and the explicit ICC request remained an
+unsupported builder argument. The cached format CLI and both native tests
+rebuilt, and the `reader_registry` and `qupath_project` tests passed. The
+portable fixture references the existing CC0 Aperio download by hash. Broader
+builder variants remain in the project migration row for named inputs.
+[Baseline](../build/qupath-openslide-builder-migration/baseline.log) ·
+[Original URI preview](../build/qupath-openslide-builder-migration/native-preview.json) ·
+[Portable verifier](../tools/ci/check_qupath_openslide_project.py) ·
+[Replay](../build/qupath-openslide-builder-migration/replay.log) ·
+[Native tests](../build/qupath-openslide-builder-migration/ctest.log)
+
+### Verified locally - migrate QuPath OpenSlide bounds crops
+
+QuPath 0.7.0 authored two entries using the admitted MIRAX fixture
+`CMU-1-Saved-1_16.mrxs`. The default view is 4273 × 5940, with level-zero
+origin (620, 5593) in the full 7436 × 15494 slide. Baseline preview reported a
+dimension mismatch for the bounded entry and accepted the explicit
+`--no-crop` entry. Guarded import of the two entries refused publication.
+
+An independent read through the retained OpenSlide DLL reproduced both
+QuPath RGB digests using the corresponding level-zero origins and the
+scanner's white display background. The bounded crop contains opaque tissue.
+At the same coordinates in the full slide, the decoder returns transparent
+pixels, which QuPath displays as white. The source has six dyadic levels.
+The ARGOS probe produced no reference because upstream QuPath failed while
+opening it. The MIRAX reproduction reused existing fixtures and binaries.
+
+Both MIRAX entries now import. The persisted cropped view checks the source
+bounds and background on reopen and relink. The native CLI matched all six
+aligned RGB crops, including sparse white tiles, at levels 0, 1, 2 and 5.
+It preserved all six level geometries, the saved annotation and XY pitch
+after explicit adoption of the relocated 21-file companion set. A changed
+bounds identity refused output. An off-grid QuPath request produced different
+samples because its viewer interpolates. The native view uses its existing
+direct region sampling contract.
+
+Both MIRAX CLI tests, both Aperio replays and the reader registry and project
+CTest targets passed using the cached native build. The first relink test
+attempt assumed that an unverified import already had a source baseline.
+The passing check records the original baseline before testing relocation.
+Keep broader builder variants in the migration row for named inputs.
+[QuPath reference](../build/qupath-openslide-mirax-bounds-probe/reference.json) ·
+[Native preview](../build/qupath-openslide-mirax-bounds-probe/baseline.log) ·
+[Import refusal](../build/qupath-openslide-mirax-bounds-probe/baseline-import.log) ·
+[Origin and RGB comparison](../build/qupath-openslide-mirax-bounds-probe/native-origin-oracle.json) ·
+[MIRAX tests](../build/qupath-openslide-mirax-bounds-probe/pytest-02.log) ·
+[Aperio replay](../build/qupath-openslide-mirax-bounds-probe/aperio-regression.log) ·
+[CTest](../build/qupath-openslide-mirax-bounds-probe/ctest.log)
+
+### Verified locally - preserve sparse OpenSlide full-slide display
+
+The QuPath 0.7.0 MIRAX entry with explicit `--no-crop` returned transparent
+pixels for an in-canvas sparse region in the baseline. Fresh migration
+persists a full-slide RGB view and checks its canvas and scanner background
+when reopening or relinking. The sparse white crop matched QuPath's RGB
+digest exactly before and after relink. A tissue crop confirmed the
+untranslated origin. Outside the saved canvas, requested padding is
+transparent.
+
+The retained native `openslide` project from the prior run reopened with its
+original transparent sparse crop and unchanged project bytes. The two MIRAX
+tests, both Aperio replays, and both native CTests passed after one cached
+build of the affected CLI and test targets.
+[MIRAX replay](../build/qupath-openslide-mirax-bounds-probe/full-view-mirax.log) ·
+[Aperio replay](../build/qupath-openslide-mirax-bounds-probe/full-view-aperio.log) ·
+[Existing project check](../build/qupath-openslide-mirax-bounds-probe/full-view-existing-project.log) ·
+[CTest](../build/qupath-openslide-mirax-bounds-probe/full-view-ctest.log)
+
+### Verified locally - migrate saved QuPath OME-TIFF crops
+
+QuPath 0.7.0 saved two 19 × 16 views of the existing synthetic OME-TIFF.
+Each view has a distinct series, crop origin, pitch and saved annotation.
+Baseline preview treated the crop wrapper as a URI builder and failed on
+its missing provider key. The native importer now persists the crop origin,
+dimensions and source dimensions in a linked TIFF view. The format CLI
+reports them on reopen. Both crops match all 304 upstream UInt16 samples
+per scene. Calibration, the saved series and crop-local annotation UUID
+mapping, rectangle and measurement survive reopen and relink. Region reads
+outside the crop return padding, and an in-place display edit cannot shift
+the crop.
+
+The verified wrapper is a single level-zero XY crop over an unwrapped
+top-left OME-TIFF. Invalid bounds and nondefault crop planes refuse
+publication. An upstream probe for a mirrored TIFF tag returned the same
+stored pixels as the top-left input, so that tag also receives an explicit
+refusal. Existing unwrapped and transformed TIFF descriptor tests passed.
+
+The CLI replay closed its read-only SQLite handle before running the export
+subprocess. Raw-image test cleanup initially failed on a 271-character
+checkpoint path in the CMake tree. Both batch cleanup calls now use the
+existing Windows extended-path helper after checking that their output
+directory is a direct child of the test working directory. The rebuilt
+raw-image test, reader registry and project migration all passed through
+CTest in the original cached working directory. The new native view
+descriptor is local to this build.
+[Baseline](../build/qupath-cropped-tiff-project/baseline-review.log) ·
+[Exact crop and refusal checks](../build/qupath-cropped-tiff-project/crop-cli-final.log) ·
+[Native tests from the original CMake tree](../build/qupath-cropped-tiff-project/crop-ctest-long-path.log)
+
+After a display-range edit, the cropped TIFF kept its source origin on
+reopen, but the display export receipt omitted it. The project CLI and
+display exporter now use the same JSON formatter for saved views. The
+receipt includes the source rectangle and full source dimensions, while the
+requested display region stays in crop-local coordinates. The same edited
+project produced byte-identical PAM files before and after the fix. The
+raw NPY output was identical before and after the display-range edit.
+The cached CLI targets and migration test rebuilt, and the test passed
+with both cropped and uncropped views.
+[Receipt before the fix](../build/qupath-crop-display-receipt/baseline.json) ·
+[Full view receipt](../build/qupath-crop-display-receipt/fixed.json) ·
+[Pixel replay](../build/qupath-crop-display-receipt/replay.log) ·
+[Native migration test](../build/qupath-crop-display-receipt/ctest.log)
+
+The raw-region bundle now records the same crop rectangle and its canonical
+native view. Offline verification checks that the rectangle, series and
+level agree with the saved-view identity. In the OME-TIFF
+fixture, export at crop-local (1, 2) extracted the same NPY bytes as a
+direct source read at (7, 5). The pre-change bundle still verifies and
+contains the same NPY member. An altered origin with updated ZIP CRC and
+receipt digest refused extraction because it disagreed with the view. The
+cached region CLI and both affected CTests passed, including structured
+validity export.
+[Offline replay](../build/qupath-crop-raw-receipt/replay.log) ·
+[Mismatch refusal](../build/qupath-crop-raw-receipt/refuse.log) ·
+[Native tests](../build/qupath-crop-raw-receipt/ctest.log)
+
+### Verified locally - migrate QuPath OME-TIFF series
+
+QuPath 0.7.0 saved two 31 × 23 scenes from one OME-TIFF as separate project
+entries. Both use explicit Bio-Formats series indices. They have distinct
+UInt16 samples and XY pitches. The retained native CLI matched both full
+sample digests and the saved pitches.
+
+The native regression also verifies that the saved series, annotation UUID
+mapping, rectangle and measurement survive reopen and a relink to a copied
+TIFF. Only the native migration test was rebuilt and run. The upstream
+authoring retry used an ASCII filename after Bio-Formats normalized the
+micro sign in the original path. Further builder arguments and storage
+layouts remain in the migration catalogue.
+[QuPath output](../build/qupath-ome-tiff-series-migration/ascii/reference.json) ·
+[CLI comparison](../build/qupath-ome-tiff-series-migration/ascii/cli-comparison.log) ·
+[Native test](../build/qupath-ome-tiff-series-migration/ctest.log)
+
+### Verified locally - migrate QuPath ImageJ RGB PNG projects
+
+QuPath 0.7.0 saved the existing RGB PNG fixture using its ImageJ builder.
+Native baseline preview incorrectly required the ImageJ TIFF plugin.
+Migration now selects the admitted PNG plugin, checks for opaque 8-bit
+RGB and preserves the source annotation. The original Unicode URI
+previewed successfully. Guarded import and reopen matched all 2,304 RGB
+samples, source UUID mapping, rectangle and stored measurement.
+
+Both PNG reader versions passed all eight CLI checks, including refusal
+without publication for a same-size RGB PNG containing a transparent color.
+The Bio-Formats PNG and ImageJ TIFF CLI checks and both native CTests
+passed. A direct preview initially supplied a relative plugin manifest.
+The passing retry used its absolute path. The cached build needed a second
+compile to preserve the existing TIFF-specific diagnostic. No reader module
+was rebuilt. Other ImageJ raster profiles remain open.
+[Baseline](../build/qupath-imagej-png-migration/baseline.log) ·
+[Original URI](../build/qupath-imagej-png-migration/original-uri-verified.json) ·
+[PNG 1.1.0 replay](../build/qupath-imagej-png-migration/check-imagej.log) ·
+[PNG 1.0.0 replay](../build/qupath-imagej-png-migration/check-imagej-legacy.log) ·
+[ImageJ TIFF regression](../build/qupath-imagej-png-migration/check-tiff.log) ·
+[Native tests](../build/qupath-imagej-png-migration/ctest.log)
+
+### Verified locally - migrate calibrated QuPath BMP projects
+
+Baseline preview sent a QuPath 0.7.0 Bio-Formats RGB BMP link to OpenSlide.
+Migration now automatically selects the admitted native BMP reader for the
+verified 24-bit profile, including uppercase suffixes. The original Unicode
+URI opened. The imported project reopened with all 2,139 RGB samples, exact
+anisotropic pitch, saved annotation identity mapping, bounds and measurement.
+
+All 18 BMP, PNG and JPEG CLI checks plus both native registry and migration
+tests passed. Validation reused the admitted BMP reader and rebuilt the
+cached native format CLI and relevant tests. The earlier NGFF 0.5 probe
+produced no upstream project fixture because Bio-Formats required a
+`.zgroup` for the tested Zarr 3 store.
+[BMP baseline](../build/qupath-bmp-migration/baseline.log) ·
+[BMP migration checks](../build/qupath-bmp-migration/bmp-checks.log) ·
+[Original URI preview](../build/qupath-bmp-migration/original-uri-preview.json) ·
+[Native tests](../build/qupath-bmp-migration/ctest.log) ·
+[Upstream NGFF probe](../build/qupath-ngff05-probe/upstream.log)
+
+### Verified locally - migrate QuPath JPEG projects in stored orientation
+
+The baseline sent the RGB JPEG link to OpenSlide. With an explicit JPEG
+reader, an EXIF orientation-2 fixture had the same dimensions and opposite
+horizontal orientation from the QuPath Bio-Formats view. Automatic Bio-Formats
+JPEG migration now selects the native reader with `{"orientation":"stored"}`.
+The linked native project records that option and retains the annotated pixel grid.
+
+Both projects authored in QuPath 0.7.0 reopened with matching decoded RGB
+digests and exact annotation IDs, rectangle bounds and measurement values.
+Twenty CLI checks across JPEG and PNG passed, along with both native
+registry/project tests. The default JPEG display matched the retained
+oriented reader byte for byte. Automatic JPEG migration requires the local
+1.1.0 reader capability.
+
+The Windows x64 JPEG reader uses AGPL-3.0-only wrapper code and the same
+locked libjpeg-turbo source and notices. Module SHA-256
+`ec851375c3de9382aaf32e21510276ae89ebba9e1163ff7ea9126d68ea76ae31`.
+Validation rebuilt the affected cached native targets and the separate
+standalone reader.
+[Baseline](../build/qupath-jpeg-migration/baseline.log) ·
+[EXIF comparison](../build/qupath-jpeg-migration/exif-2/comparison.log) ·
+[Upright migration](../build/qupath-jpeg-migration/check-upright.log) ·
+[Mirrored migration](../build/qupath-jpeg-migration/check-mirrored.log) ·
+[Reader source identities](../build/qupath-jpeg-migration/reader-source.sha256)
+
+### Verified locally - migrate QuPath PNG projects with the native reader
+
+QuPath 0.7.0 authored a Bio-Formats RGB PNG project with a percent-encoded
+Unicode URI and a saved annotation. Baseline preview sent the PNG to
+OpenSlide even with the native plugin admitted. Migration now selects
+`org.qupathxx.png` automatically. The original URI opened, and the portable
+fixture imported through a recorded review. Native reopen matched all 2,304
+RGB samples and preserved the annotation's identity mapping, rectangle and
+stored measurement.
+
+All six CLI checks passed with each of the retained 1.0.0 and local 1.1.0
+PNG readers. Missing plugin and stale-review cases behaved as expected.
+The registry and project CTests passed after rebuilding only the cached
+format CLI and relevant native tests. The upstream producer is test
+evidence, and the product migration runs through the native readers.
+[Migration contract](annotation-migration.md#native-saved-data-decoding) ·
+[Baseline](../build/qupath-png-migration/baseline.log) ·
+[Original URI preview](../build/qupath-png-migration/original-uri-preview.json) ·
+[Portable verifier](../tools/ci/check_qupath_rgb_project.py) ·
+[Native tests](../build/qupath-png-migration/ctest.log)
+
+### Verified locally - export a palette-preserving indexed PNG crop
+
+The optional indexed PNG writer retains source bit depth, exact indices,
+the complete PLTE table and tRNS bytes at 1, 2, 4 and 8 bits. Direct and
+saved-project crops matched independently decoded indices and RGBA,
+including odd scanlines, long rows, partial transparency and calibrated XY.
+Native reopen matched the stored indices and a transparent native PAM crop
+matched byte for byte. Reader 1.0.0 refused the new writer route without
+publication. Reader 1.1.0 supplies the palette from the identified decoded
+handle through an optional ABI1 callback.
+
+All 83 scripted CLI checks and the native region test passed. Validation
+covered a rebuilt grayscale PNG writer and the retained indexed TIFF
+profile. An unsigned-byte initialization warning was corrected in the
+indexed writer before the final run. The existing released reader
+artefacts retain their recorded identity.
+
+The Windows x64 reader and writer sources are AGPL-3.0-only. The reader
+reuses the locked libpng and zlib sources and their notices. The indexed
+writer has no bundled codec or color dependency. Reader module SHA-256
+`2de6d715621314a91bd5fa919c7443d886f52c2083f3ea5168052aeefd67fbc5`.
+Writer module SHA-256
+`b267cb729a2ea7ba39b2e35633d87636548dca320bf05e01465a4ea2e5843537`.
+[Writer contract](../plugins/png_writer/README.md#indexed-png-crop-exchange) ·
+[PNG CLI checks](../build/indexed-png-roundtrip/checks.log) ·
+[TIFF CLI regressions](../build/indexed-png-roundtrip/tiff-checks.log) ·
+[Native display](../build/indexed-png-roundtrip/native-display.log) ·
+[Source identities](../build/indexed-png-roundtrip/module-source.sha256)
+
+### Verified locally - export a palette-preserving indexed TIFF crop
+
+The optional native indexed TIFF writer copies the selected IFD's complete
+768-entry UInt16 ColorMap and exact UInt8 indices. Direct level-zero and
+saved reduced-level crops passed independent readback with distinct
+palettes and calibrated pitches. The native PAM bytes matched the original
+crop at each level. The grayscale route continued to refuse indexed sources.
+
+All 126 scripted CLI checks and the native region CTest passed. Because
+the writer shares its TIFF directory encoder with the OME stack profile,
+the affected stack module was also rebuilt and checked against the existing
+stack and pyramid fixtures. The AGPL-3.0-only Windows x64 ABI1 indexed
+module has no bundled codec or color engine. Module SHA-256
+`487d401173e8733233173777f9ab7b808b7503e8d5485ffeaacf6f444c483760`.
+TIFF palettes outside the verified 8-bit profile remain separate format profiles.
+[Writer contract](../plugins/ome_tiff_writer/README.md#indexed-tiff-exchange) ·
+[Indexed and scalar checks](../build/indexed-tiff-roundtrip/scalar.log) ·
+[Stack regressions](../build/indexed-tiff-roundtrip/stack.log) ·
+[Writer source identities](../build/indexed-tiff-roundtrip/writer-source.sha256) ·
+[Admitted module](../build/indexed-tiff-roundtrip/scalar/indexed-writer-catalog.log)
+
+### Verified locally - protect indexed TIFF and PNG export
+
+The baseline grayscale writer accepted indexed TIFF and PNG. It copied
+the stored indices and discarded both palettes. The shared raw export
+gate now rejects indexed selections before writing an image file. Raw
+NumPy still preserves exact indices. Saved PAM matched the source palette's
+RGBA display bytes for both formats.
+
+All 69 scripted CLI checks, ten direct writer refusal cases and the native
+region test passed. Validation rebuilt only the cached native CLI and test
+and reused the existing reader and writer modules. Palette-preserving
+image re-encoding remains a separate format profile.
+[Baseline](../build/indexed-color-export/baseline-verified.log) ·
+[TIFF checks](../build/indexed-color-export/scalar.log) ·
+[PNG checks](../build/indexed-color-export/png.log) ·
+[Writer refusals](../build/indexed-color-export/writer-guards.log) ·
+[Native test](../build/indexed-color-export/ctest.log)
+
+### Verified locally - protect TIFF transparency masks in export
+
+The baseline RGB TIFF crop preserved all component bytes and omitted the
+transparency SubIFD. The shared raw writer gate now refuses masked TIFF
+selections before publication. Direct level-zero and saved overview crops
+passed on a TIFF with independent masks at each level. Their PAM exports
+matched exact display alpha and visible RGB values. NumPy preserved the
+original components, and its coverage remained valid under hidden pixels.
+
+All 128 scripted CLI checks, six additional writer refusals, the raw
+coverage check and the native region test passed. Validation rebuilt only
+the cached native CLI and test, then reused the admitted writer modules.
+[Baseline tag check](../build/tiff-mask-export/baseline-mask.log) ·
+[RGB and PAM checks](../build/tiff-mask-export/rgb.log) ·
+[Other writer refusals](../build/tiff-mask-export/other-writer-guards.log) ·
+[Raw coverage](../build/tiff-mask-export/coverage-verified.log) ·
+[Native test](../build/tiff-mask-export/ctest.log)
+
+### Verified locally - preserve white-is-zero TIFF crop polarity
+
+The baseline preserved UInt16 codes but changed TIFF PhotometricInterpretation
+from white-is-zero to black-is-zero. The optional scalar TIFF writer now
+preserves the original tag and pixel codes for native UInt8 and UInt16 TIFF.
+Direct and saved-project crops passed calibrated XY and exact sample checks.
+Native preview bytes matched the source crop, and a stored overview retained
+its level-adjusted pitch. Packed, masked and black-is-zero inputs refused the
+specialized route. PNG and scalar stack writers refused the unsupported polarity.
+
+All 141 scripted CLI checks, four other-writer refusal cases and the native
+region test passed. The standalone writer built once. Review identified
+TIFF transparency masks as a distinct attached image, so the cached host was
+rebuilt with the additional mask guard and the final suites were rerun.
+
+The AGPL-3.0-only Windows x64 ABI1 module has no bundled codec or color
+dependency. Module SHA-256
+`ad52fe7a7b970aa7de543406684e5975cf3ff9555191890b88eca3672197f103`.
+[Writer contract](../plugins/ome_tiff_writer/README.md#white-is-zero-scalar-tiff-exchange) ·
+[Baseline tag comparison](../build/tiff-white-is-zero/baseline-tags.log) ·
+[Scalar and polarity checks](../build/tiff-white-is-zero/scalar-and-white-final.log) ·
+[Other writer refusals](../build/tiff-white-is-zero/other-writer-guards.log) ·
+[Writer source identities](../build/tiff-white-is-zero/writer-source.sha256) ·
+[Admitted module](../build/tiff-white-is-zero/scalar-and-white-final/white-catalog.log)
+
+### Verified locally - protect color semantics in scalar stack exports
+
+The baseline converted ICC-tagged RGBA TIFF to four scalar OME-TIFF planes
+with neither the profile nor the alpha tag. OME-TIFF, BigTIFF and OME-Zarr
+now refuse selections that would lose detected ICC or alpha semantics.
+The host checks the selected TIFF planes and stored levels, including tags
+that appear only on a later source plane or SubIFD. A PNG gray-only selection
+still exports as a scalar plane. Supported ICC raster exports continue to
+preserve profile bytes and exact samples.
+
+The cached native region CLI and region test built on the first pass. Two
+file-writer checks needed the current capability diagnostic after the earlier
+stored-pyramid change. A fractional verification invocation also needed the
+retained legacy writer manifest. The corrected checks passed.
+All 290 scripted CLI checks, seven direct PNG cases, two baseline-input
+replays and the native region export CTest passed. Temporary runtime copies
+were retired after hashing.
+[Baseline TIFF tags](../build/stack-color-semantics/baseline-tags.log) ·
+[Classic TIFF and OME-Zarr guard checks](../build/stack-color-semantics/classic-checks.log) ·
+[BigTIFF guard checks](../build/stack-color-semantics/bigtiff-checks.log) ·
+[PNG guard checks](../build/stack-color-semantics/png-guards.log) ·
+[ICC raster regressions](../build/stack-color-semantics/icc-regression-02.log) ·
+[Native test](../build/stack-color-semantics/ctest.log) ·
+[Runtime identities](../build/stack-color-semantics/staged-runtime.sha256)
+
+### Verified locally - copy a stored pyramid starting at a reduced level
+
+The baseline refused a stored pyramid starting at source level 1. The native
+exporter now copies consecutive stored TIFF and OME-Zarr levels, using the
+selected level's crop grid and calibrated pitch as the output base.
+Independently authored overviews matched byte for byte, with translated
+regular or distinct per-plane times intact. OME-Zarr reopened at relative
+2× and 2.5×. Misaligned crops and relative scales outside the supported
+binary-fraction lattice refused before publication.
+
+All 184 CLI checks, five cross-container conversions, two fractional native
+reopens and the region export CTest passed. Validation rebuilt the cached
+native CLI and region test only. The first cross-container check started before
+the NGFF 0.5 fixture was ready. Its two completed NGFF 0.4 cases were retained,
+and the remaining cases ran after fixture creation. Temporary runtime copies
+were retired after hashing.
+[OME-Zarr checks](../build/copy-selected-stored-pyramid/zarr-checks.log) ·
+[Classic TIFF checks](../build/copy-selected-stored-pyramid/classic-checks.log) ·
+[BigTIFF checks](../build/copy-selected-stored-pyramid/bigtiff-checks.log) ·
+[NGFF 0.4 conversions](../build/copy-selected-stored-pyramid/cross-container.log) ·
+[Remaining conversions and reopens](../build/copy-selected-stored-pyramid/cross-container-02.log) ·
+[Runtime identities](../build/copy-selected-stored-pyramid/staged-runtime.sha256)
+
+### Verified locally - generate a crop-relative pyramid from one stored level
+
+The baseline refused generation from a reduced source. The native host now
+uses the selected TIFF or NGFF level as the output base for an explicit
+`crop-nearest` export and reads every C/Z/T plane on that grid. The verified
+TIFF source used a stored 3× level with generated 3× SubIFDs. Both NGFF
+profiles used stored 2.5× levels with generated 2× and 4× arrays. Independent
+reads and native reopen agreed on samples and acquisition times. Output base
+pitch matched the selected grid, including saved calibration overrides.
+
+All 168 CLI checks, five cross-container conversions, and the native region
+export test passed. An undefined-fill chunk missing from a later NGFF plane
+refused atomically. Default stored-pyramid copies still begin at source level
+zero. Validation rebuilt the cached native CLI and region test only. The first
+cross-container command put the writer manifest after the reader selector.
+Moving the manifest to the global options validated the unchanged build.
+Temporary runtime copies were retired after hashing.
+[OME-Zarr checks](../build/stored-level-crop-nearest/zarr-checks.log) ·
+[Classic TIFF checks](../build/stored-level-crop-nearest/classic-checks.log) ·
+[BigTIFF checks](../build/stored-level-crop-nearest/bigtiff-checks.log) ·
+[Cross-container checks](../build/stored-level-crop-nearest/cross-container-02.log) ·
+[Runtime identities](../build/stored-level-crop-nearest/staged-runtime.sha256)
+
+### Verified locally - report regular acquisition time in OME-TIFF and NGFF 0.5 raw crops
+
+Baseline raw exports from inputs with a 2.5-second time interval omitted the
+physical time at frame index 1. The shared CLI now reports 2.5 seconds for
+both inputs. Plain export and offline bundle extraction produced identical
+NumPy bytes. Explicit common and distinct per-plane times retained precedence,
+and the legacy TIFF raw report kept its schema.
+
+The cached native region CLI and region export test target built on their
+first pass. All 84 CLI checks and the native region export CTest passed. Runtime
+copies were retired after hashing. Additional color and sampling contracts
+remain in the checklist.
+[CLI checks](../build/regular-time-raw-export/checks.log) ·
+[Native test](../build/regular-time-raw-export/ctest.log) ·
+[Runtime identities](../build/regular-time-raw-export/staged-runtime.sha256)
+
+### Verified locally - report translated acquisition time in raw OME-Zarr crops
+
+The baseline NGFF 0.4 raw crop receipt exposed the time interval and source
+transform. The native CLI now also records the selected 3.25-second acquisition
+time in both XY coordinate modes. Plain direct export and a saved-project bundle
+produced byte-identical NPY samples. Offline verification and extraction retained
+the same time, and overflow refused before publication.
+
+All 76 stack and raw checks passed after rebuilding only the cached region CLI.
+An older receipt still verifies. The first malformed-receipt fixture used
+generic ZIP framing and failed before timestamp validation. Editing a native
+archive with valid digests confirmed refusal of a string timestamp. Temporary
+runtime copies were retired after hashing. Other export profiles remain
+available for a named workflow.
+[Raw receipt contract](reader-plugins.md) ·
+[Native checks](../build/ngff04-raw-acquisition-time/checks.log) ·
+[Verifier regression](../build/ngff04-raw-acquisition-time/receipt-regressions-02.log) ·
+[Runtime identities](../build/ngff04-raw-acquisition-time/staged-runtime.sha256)
+
+### Verified locally - export a stack from one stored OME-Zarr level
+
+The baseline refused Z/time stacks from a reduced OME-Zarr level. The native
+export now reads every selected plane on the stored 2.5× grid for built-in
+NGFF 0.4 and the optional NGFF 0.5 reader. Direct and saved-project OME-Zarr
+exports preserved all 160 UInt16 samples across eight planes, calibrated XY
+pitch including a saved override, and translated regular or distinct per-plane
+times. Saved exports to Classic OME-TIFF and BigTIFF passed the same checks,
+including OME XML schema validation and native reopen.
+
+An undefined-fill chunk missing from a later plane refused atomically.
+This packet verified one output level. All 19 stored NGFF checks, 86 existing stack
+checks and four cross-container export and reopen cases passed. Validation
+reused the cached Windows CLI and retained writers. A matching prior TIFF
+fixture supplied the required uniform-time subset, and the missing-chunk test
+checks the reader's diagnostic and absence of output. Temporary runtime
+copies were retired after hashing.
+[Stack contract](../plugins/ome_zarr_writer/STACK.md#copy-a-stack-from-one-stored-level) ·
+[OME-Zarr checks](../build/stored-ngff-level-stack/stack-checks-03.log) ·
+[Classic TIFF and BigTIFF checks](../build/stored-ngff-level-stack/cross-container-final.log) ·
+[TIFF regressions](../build/stored-ngff-level-stack/tiff-checks.log) ·
+[Runtime identities](../build/stored-ngff-level-stack/staged-runtime.sha256)
+
+### Verified locally - export a stack from one stored TIFF level
+
+The baseline refused a reduced-level stack. The shared native callback now
+keeps the selected TIFF level for every C/Z/T plane while publishing one
+spatial level in OME-TIFF, BigTIFF or OME-Zarr. Independent reads and native
+reopen matched all 280 UInt16 values and eight distinct per-plane timestamps
+from the same 3× crop. Direct export used acquisition XY pitch, and saved
+export used the project override. Z spacing remained unchanged.
+
+All 28 targeted checks and 77 existing checks passed on the cached Windows
+CLI with retained modules. The TIFF packet also exercised refusal of partial
+crops and implicit stored-level copies with a reduced base. Validation rebuilt only
+the region CLI. The compact fixture and reports were preserved, and temporary
+runtime copies were retired after recording their hashes. Additional source
+grids remain open when a workflow needs them.
+[Stack coordinate contract](../plugins/ome_tiff_writer/STACK.md#export-a-stack-from-one-stored-tiff-level) ·
+[Classic TIFF and OME-Zarr](../build/stored-tiff-level-stack/classic-checks.log) ·
+[BigTIFF](../build/stored-tiff-level-stack/bigtiff-checks.log) ·
+[Direct OME-Zarr and source refusal](../build/stored-tiff-level-stack/additional-checks.log) ·
+[Runtime identities](../build/stored-tiff-level-stack/staged-runtime.sha256)
+
+### Verified locally - export a crop from a stored NGFF 0.5 level
+
+The retained NGFF 0.5 reader could read the stored 2.5× array, but the original
+writer route refused it. The shared host now uses the reader's exact sample
+lattice for single-raster TIFF and PNG export. The output reports the selected
+level, actual array indices and effective XY pitch. PNG also retains the
+reader snapshot digest. The original NGFF store holds the full array transform.
+
+Ten new Windows CLI checks covered direct and saved-project output, a project
+calibration override, exact UInt16 samples on TIFF and PNG reopen, and refused
+partial crops and selected-array coordinate overrides. All 27 existing NGFF
+checks and 46 ICC TIFF and PNG regressions passed. Validation used the retained
+modules and one cached region CLI rebuild. The temporary runtime copies were
+retired after recording their hashes. Other export grids remain open for a
+named workflow.
+[Coordinate contract](../plugins/ome_tiff_writer/README.md#export-one-stored-ome-zarr-level) ·
+[NGFF checks](../build/stored-ngff05-level-crop/ngff-checks.log) ·
+[PNG native reopen](../build/stored-ngff05-level-crop/native-png-reopen-verified.log) ·
+[TIFF regression](../build/stored-ngff05-level-crop/tiff-checks.log) ·
+[Runtime identities](../build/stored-ngff05-level-crop/staged-runtime.sha256)
+
+### Verified locally - export a crop from one stored OME-Zarr level
+
+The baseline file-writer route refused a stored 2.5× NGFF 0.4 crop. The native
+host now passes the selected samples and effective XY pitch to single-raster
+file writers. Twelve new Windows CLI checks verified scalar TIFF and PNG from
+both coordinate modes and from a saved project with an XY override. Reopen
+preserved all UInt16 samples. PNG embeds the source transform and actual array
+origin. For Classic TIFF, use the CLI report to recover the source grid.
+
+The initial regression found an OpenSlide DLL path mismatch in the retained
+NGFF 0.5 plugin. Co-locating its admitted files with the current CLI resolved
+admission. All 16 existing NGFF checks and 46 ICC TIFF/PNG checks passed.
+The temporary runtime copies were retired after recording their hashes.
+The next export profile needs a named source and grid contract.
+[Coordinate contract](../plugins/ome_tiff_writer/README.md#export-one-stored-ome-zarr-level) ·
+[NGFF checks](../build/stored-ngff-level-crop/ngff-checks-02.log) ·
+[Native PNG reopen](../build/stored-ngff-level-crop/native-png-reopen-verified.log) ·
+[TIFF regression](../build/stored-ngff-level-crop/tiff-checks.log) ·
+[Staged runtime identities](../build/stored-ngff-level-crop/staged-runtime.sha256)
+
+### Verified locally - export a crop from one stored TIFF level
+
+The baseline file-writer route refused all positive source levels. The native
+host now accepts a single stored TIFF level for single-raster file writers.
+The first source pixel follows the reader's level-zero coordinate convention,
+and output pitch uses the selected level's downsample for acquisition and
+saved-project calibration. Stack and pyramid requests keep the level-zero
+base contract.
+
+On the cached Python-disabled Windows CLI, 28 targeted checks verified an
+offset crop in a stored 4× SubIFD. Direct and saved-project TIFF export and
+reopen preserved exact scalar and RGB samples and anisotropic pitch. The ICC
+writers used the selected IFD's profile. The PNG output also retained the
+requested and effective crop origins, and native PNG reopen matched every
+sample. Missing levels, partial crops, untagged selected IFDs for ICC, and
+reduced stack bases refused before publication. All 100 existing writer
+checks passed with the same retained modules. Only the region CLI rebuilt.
+Other grids remain candidates for a named workflow.
+[Coordinate contract](../plugins/ome_tiff_writer/README.md#export-one-stored-tiff-level) ·
+[Scalar TIFF](../build/stored-tiff-level-crop/scalar-checks.log) ·
+[RGB TIFF](../build/stored-tiff-level-crop/rgb-checks.log) ·
+[TIFF and PNG ICC](../build/stored-tiff-level-crop/icc-checks.log) ·
+[Native PNG reopen and stack refusal](../build/stored-tiff-level-crop/additional-checks.log) ·
+[OME-TIFF regression](../build/stored-tiff-level-crop/ome-checks.log)
+
+### Verified locally - retain saved QuPath workflow provenance
+
+Native migration stores portable QuPath 0.7.0 script and plugin steps as an
+ordered ImageData property. The native project test matched script and
+argument text, a boolean, real values and the exact integer
+`9007199254740993` after reopen. It also verified that a step with a non-string
+parameter key triggers loss review for its entire history while the ordinary
+image properties survive. Script text is inert and leaves analysis settings
+and objects untouched.
+
+The original saved-data fixture exposed the built-in image-type enum on the
+first regression pass. With its class and constant retained, both the new
+supported fixture and the original fixture imported through the CLI without
+loss admission. The mixed fixture required explicit loss admission. The CLI
+observer initially looked for refusal JSON on stdout and recovered using the
+saved stderr response. Windows native tests and CLI checks passed using the
+Python-disabled host. Other workflow step forms remain subject to loss review.
+[Property contract](image-data-properties.md#saved-imagedata-properties) ·
+[Fixture](../tests/fixtures/qupath-workflow-project-0.7.0/reference.json) ·
+[Native test](../build/qupath-workflow-migration/ctest-02.log) ·
+[CLI result](../build/qupath-workflow-migration/cli-result-02.json)
+
+### Verified locally - migrate saved QuPath line annotations
+
+The baseline importer refused the QuPath 0.7.0 `LineROI` serialization proxy.
+The saved-data decoder now passes its ordered endpoint doubles through the
+existing native polyline and object-plane authorities. The authored project
+contains a default-plane diagonal and a reversed horizontal line nested under
+a parent annotation on `(c=0, z=1, t=2)`.
+
+On the cached Python-disabled Windows build, `qupath_project` CTest verified
+the exact endpoints, UUID mappings, planes, class, metadata, parent, XY pitch
+and stored measurement through native reopen. Recomputed calibrated lengths
+agreed within `1e-12` relative error. Reviewed CLI import and nested GeoJSON
+export passed with zero reported losses, eight exact coordinates and bit-exact
+stored lengths. The combined build used the existing geometry and interchange
+code. Additional saved-object profiles remain open for a named input.
+[Fixture and hashes](../tests/fixtures/manifest.json) ·
+[Original refusal](../build/qupath-line-migration/baseline.log) ·
+[CLI result](../build/qupath-line-migration/verified-cli.log) ·
+[Native test](../build/qupath-line-migration/ctest.log)
+
+### Verified locally - migrate nested QuPath TIFF canvas transforms
+
+The baseline importer refused five project entries saved by QuPath 0.7.0
+with nested turns and flips. The native importer now reduces the saved
+operation chain to one TIFF canvas view and checks the dimensions declared
+at each stage. The reviewed Windows CLI import reopened all five linked
+entries with exact full-canvas SHA-256 matches for 46,080 RGB samples.
+The cases include both operation orders, three-step chains and rotations
+that cancel to the original view.
+
+Native `qupath_project` CTest also passed saved ROI coordinates, anisotropic
+XY calibration, relink, invalid inner dimensions and unsupported inner
+rotations. The first negative test picked up a deliberately truncated file
+from the suite's shared test directory. Giving the malformed project its own
+directory resolved the test interference. The next migration profile needs a
+concrete QuPath project or saved-data case.
+[Migration contract](annotation-migration.md#nested-tiff-canvas-transforms) ·
+[QuPath reference](../tests/fixtures/qupath-nested-tiff-project-0.7.0/reference.json) ·
+[CLI result](../build/qupath-nested-tiff-migration/verified-cli.log) ·
+[Native test](../build/qupath-nested-tiff-migration/ctest-02.log)
+
+### Verified locally - export calibrated RGB crops as plain TIFF
+
+The optional native `tiff-rgb` writer exports an offset crop of a selected
+level and Z/T plane as packed UInt8 or UInt16 RGB Classic TIFF. On Windows,
+17 RGB checks verified standard TIFF tags, exact samples, anisotropic XY
+calibration, direct and saved-project export, and native reopen. Refusal
+checks covered known ICC and associated alpha, signed samples, channel count
+and budget. All 22 scalar TIFF checks passed on the same host.
+
+The first RGB check exposed the ABI's channel-major input order. The encoder
+now buffers two planes within a 128 MiB bound and interleaves them while
+reading the third. This is local qualification of the selected profile.
+Further export profiles remain in the checklist for a named use.
+[RGB checks](../tools/ci/check_plain_tiff_writer.py) ·
+[RGB result](../build/tiff-rgb-export/rgb-checks-02.log) ·
+[Scalar result](../build/tiff-rgb-export/scalar-checks-02.log)
+
+### Verified locally - preserve RGB TIFF profiles through crop and reopen
+
+The optional Windows x64 `tiff-icc` writer preserves the selected RGB TIFF
+page's original ICC bytes in tag 34675 and its exact UInt8 or UInt16 samples in
+a calibrated level-zero crop. The 22 native CLI checks exercised direct and
+saved-project export, independent decoding, native reopen and exact profile
+re-export. The selected-page check rejects an untagged page in the same file.
+The ICC-capable PNG reader also supplied identical profile and sample bytes
+through the existing color writer ABI. The 18 plain RGB and 22 scalar checks
+passed on the updated Python-disabled host.
+
+The first compile exposed a missing logical-view forwarding method. The first
+test expected reduced-level CLI support and ignored libtiff's reader-side
+resolution rounding. The revised check exercises explicitly selected pages
+and independently verifies source, reopened and re-exported pitch at their
+declared precision. The PNG smoke check used the 1.1.0 reader's ICC capability.
+The remaining export profiles stay open for a named workflow.
+[Writer contract](../plugins/ome_tiff_writer/README.md#icc-preserving-tiff-rgb-exchange) ·
+[ICC module and check identities](../build/tiff-icc-export/icc-checks-02.log) ·
+[Plain RGB](../build/tiff-icc-export/rgb-checks-02.log) ·
+[Scalar](../build/tiff-icc-export/scalar-checks.log)
+
+### Verified locally - preserve TIFF ICC profiles in PNG crops
+
+The baseline ICC PNG writer refused the tagged TIFF, and a plain grayscale
+export dropped its ICC context. The native host now passes the TIFF layout
+and profile through the existing color ABI and rejects tagged TIFF in the
+plain PNG routes. For the ICC PNG encoder, it derives sample-role labels
+from the TIFF layout while retaining saved channel metadata.
+
+All 12 TIFF-to-PNG checks passed on the cached Python-disabled Windows
+host. They covered exact RGB and unassociated RGBA samples at both unsigned
+depths, hidden RGB under zero alpha, original ICC bytes, anisotropic `pHYs`,
+saved-project export and native PNG reopen. Controls refused associated or
+unspecified alpha and plain PNG profile loss. The 35 existing PNG checks
+passed. The TIFF reader and shared routing changes also passed 40 TIFF
+ICC and plain RGB regression checks. The first combined run exposed the
+generic TIFF labels at the encoder boundary and passed after the host mapped
+the already-validated channel roles.
+
+Other TIFF alpha and metadata writers remain candidates for a named workflow.
+[PNG writer contract](../plugins/png_writer/README.md#embedded-icc-png-exchange) ·
+[PNG checks](../build/tiff-to-png-icc/png-checks-02.log) ·
+[TIFF ICC](../build/tiff-to-png-icc/tiff-icc-checks.log) ·
+[Plain RGB TIFF](../build/tiff-to-png-icc/tiff-rgb-checks.log)
+
+### Verified locally - preserve straight RGBA and ICC in TIFF crops
+
+The original RGB-only TIFF ICC module refused the four-channel baseline.
+Version 1.1.0 uses the same ABI and provider ID to write unassociated alpha
+in TIFF tag 338. The 14 new cases passed on the retained Python-disabled
+Windows host. Independent TIFF decoding checked the original ICC profile,
+anisotropic pitch, and all UInt8 and UInt16 samples, including RGB under zero
+alpha. Direct and saved-PNG-project exports matched byte for byte. Native TIFF
+project reopen preserved all samples, and re-export reproduced the exact file.
+The four-channel associated-alpha control refused before publication.
+
+The existing ICC, plain RGB, scalar, OME-TIFF stack and OME-BigTIFF stack checks
+also passed. Validation rebuilt only the standalone modules and reused the
+host and offline OME schema and test dependencies. The associated-alpha check
+was tightened to request all four channels and passed without a rebuild.
+Other alpha and metadata profiles remain in the export catalogue for a named
+workflow.
+[Writer contract](../plugins/ome_tiff_writer/README.md#icc-preserving-tiff-rgb-exchange) ·
+[ICC module identity and checks](../build/tiff-icc-alpha/icc-checks-02.log) ·
+[Plain RGB](../build/tiff-icc-alpha/rgb-checks.log) ·
+[Scalar TIFF](../build/tiff-icc-alpha/scalar-checks.log) ·
+[OME-TIFF](../build/tiff-icc-alpha/ome-checks.log) ·
+[OME-BigTIFF](../build/tiff-icc-alpha/bigtiff-checks.log)
+
+### Verified locally - OMERO private read protocol
+
+The Windows native client sends the documented API v0 CSRF token and login
+form before private reads. Credentials enter the CLI through redirected
+standard input. A dedicated WinHTTP session keeps cookies in memory for
+the selected deployment, while external NGFF uses the anonymous transport.
+Local CTest passed protocol, CLI and exchange. The scripted CLI fixture
+verified private image metadata, failed login, refusal to follow a login
+redirect and authenticated redirects off server, session close and raw
+bundle export through a same-origin anonymous NGFF link.
+
+The cached Python-disabled native build compiled the OMERO CLI and tests.
+The updated public transport also reopened IDR image 1884807 metadata over
+real HTTPS. Private testing used an injected protocol fixture. A deployment
+and account were still needed at this checkpoint for live private qualification.
+Server write-back remains open and live raster-mask exchange remains deferred.
+[Private CLI usage](omero-integration.md#private-read-access) ·
+[Native tests](../cpp/tests/omero_cli_tests.cpp)
+
+### Verified locally - replay responses from a private OMERO deployment
+
+A loopback-only Docker deployment of OMERO.server 5.6.15 and OMERO.web 5.33.4
+returned HTTP 403 for anonymous access and a wrong password. A non-admin
+fixture account retrieved its private project, dataset, UInt16 image metadata
+and one point ROI. The reference client contacted OMERO.web inside its
+container. The capture stores only the data responses and outcome codes.
+All three Windows OMERO suites passed. The native CLI test replayed the
+responses through the transport seam and verified the original point, exact
+C/Z/T, ROI/shape IDs and an offline edit.
+[Private response fixture](../tests/fixtures/omero-private-v1/real-responses.json) ·
+[Container setup reference](https://ome.github.io/training-docker/12-dockercompose/)
+
+The fixture required membership in the OMERO `user` group and unloaded IDs
+to link the generated image. The first replay looked for the plane in the
+GeoJSON projection. The check now reads the exact plane from the retained
+source shape and the offline edit. The Docker services are stopped. The
+automatic review rejected the temporary localhost trust command and the
+alternate TLS harness. Private WinHTTP end-to-end verification remains open.
+
+The general JSON save API lists projects, datasets and screens. ROI updates
+use OMERO.iviewer's separate endpoint, with per-operation errors and returned
+shape IDs. [JSON save contract](https://omero.readthedocs.io/en/v5.6.16-1/developers/json-api.html#creating-and-saving-objects) ·
+[OMERO.iviewer endpoint](https://github.com/ome/omero-iviewer/blob/master/plugin/omero_iviewer/views.py)
+
+### Verified locally - OMERO.iviewer point write-back
+
+An independent client submitted a point update to OMERO.iviewer 0.21.0 in the
+existing loopback deployment. The server acknowledged ROI/shape `1:1`, and
+readback preserved its name and C/Z/T while changing XY to `(2.75, 4)`. The
+fixture was restored and the containers stopped.
+[OMERO.iviewer source](https://github.com/ome/omero-iviewer/blob/v0.21.0/plugin/omero_iviewer/views.py) ·
+[Local endpoint result](../build/omero-local-qualification/iviewer-reference.json)
+
+The native `roi-write` command reuses the source-bound exchange and checks
+returned IDs and fresh readback. The cached CLI and three native OMERO suites
+passed. The captured-response test checked exact POST data, no-op and stale
+refusals, server-reported errors and mismatched readback without a retry.
+The live endpoint check used the independent client. Native WinHTTP against a
+trusted private deployment remains open.
+[Command](omero-integration.md#submit-vector-roi-edits-to-omeroiviewer) ·
+[Native checks](../build/omero-local-qualification/writeback-ctest.log)
+
+### Verified locally - migrate saved QuPath TIFF flips
+
+QuPath 0.7.0 saved horizontal, vertical and dual-axis flips of the retained
+RGB OME-TIFF. The original CLI refused all three wrappers. The native TIFF
+reader now composes column reflection with its existing orientation and
+quarter-turn mapping. The project preserves the reflected view through reopen
+and relink, with the saved annotation geometry and XY pitch intact.
+[QuPath flip semantics](https://github.com/qupath/qupath/blob/v0.7.0/qupath-core/src/main/java/qupath/lib/images/servers/FlippedImageServer.java) ·
+[Reference capture](../tests/fixtures/qupath-flipped-project-0.7.0/reference.json)
+
+Review-bound CLI import and full-canvas reopen matched 27,648 UInt8 samples
+against independent TIFF flips and matched all three QuPath annotation crops.
+The project regression passed reflection, rotation and untransformed view
+checks, exact crop display, coordinate identity, relink and malformed flip
+refusal. The rebuilt raw-image suite passed from a short working directory.
+Its first run stopped at cleanup of a 271-character fixture path in the
+deep cache. The cached Python-disabled build kept the earlier TIFF view
+serializations as explicit regression checks.
+[CLI verification](../build/qupath-flipped-migration/verified.log) ·
+[Project CTest](../build/qupath-flipped-migration/ctest.log) ·
+[Raw-image suite](../build/qupath-flipped-migration/raw-short.log)
+
+### Verified locally - migrate saved ImageJ TIFF hyperstacks
+
+QuPath 0.7.0 selected `ImageJServerBuilder` when saving the calibrated TIFF
+hyperstack. Native preview originally refused the builder even with the
+existing ImageJ TIFF plugin selected. Preview now routes that unwrapped
+URI builder to the optional plugin and reports a missing or incompatible
+provider before import.
+
+Review-bound migration and reopen matched all 756 UInt16 samples, the
+0.25 × 0.5 µm raw XY pitch, and the saved 1.5 µm Z spacing and 2.25 s time
+interval. The saved annotation kept its source UUID mapping, rectangle,
+channel/Z/time plane and exact measurement. The original fixture files
+retained their hashes. The Python-disabled Windows migration suite and all
+41 installed-reader script checks passed. The first script run used a
+built-in reader as its negative override and hit the CLI syntax check.
+Using a different plugin ID exercised the intended builder guard. The
+existing ImageJ TIFF module was reused. Further ImageJ layouts require
+their own verification.
+[Verification script](../tools/ci/check_imagej_tiff_reader.py) ·
+[Fixture producer](../tools/upstream/qupath_imagej_project_reference.groovy)
+
+### Verified locally - dearray one TMA panel on a multi-array slide
+
+The Windows native CLI proposed a 6 × 8 grid on the left panel of `200432.svs`.
+All 48 slot names, positions and missing flags passed the frozen overview
+reference. F-8 was correctly marked missing. The maximum center error was
+3.03 preview pixels against a predeclared 9-pixel tolerance. Review-bound
+import and reopen reproduced the exact exported core rows and preserved both
+the original slide and the source project bytes. The slide's published MD5
+and file size matched, and the check pinned its SHA-256.
+[Dataset and license](https://api.figshare.com/v2/articles/19324118) ·
+[Reference](../tests/fixtures/tma-dearray-real-200432.json) ·
+[Verification script](../tools/ci/check_tma_real_window.py)
+
+The initial whole-slide request exceeded the candidate bound because it
+included both arrays. A cropped diagnostic isolated the left panel, then
+the shared native preview window preserved original slide coordinates. The
+cached build passed the native TMA suite and the real-slide CLI check,
+including whole-slide and invalid-window refusal. Evidence covers the left
+panel and local Windows CLI.
+
+### Verified locally - dearray a skewed TMA panel with missing edge cores
+
+The right panel of the same slide verified a separate skewed 6 × 9 layout.
+The default fit refused it. An explicit `--max-fit-error 0.35` proposed all
+54 slots with the five visibly empty edge sites marked missing and the
+fragmented F-2 core marked present. The maximum error was 6.11 preview pixels
+against the frozen 9-pixel tolerance. Reviewed import and reopen reproduced
+all core rows exactly.
+
+A deliberately clipped window initially published inferred cores with
+partial sampling support. The detector now counts excluded in-slide pixels
+as unavailable for the existing minimum support check. The clipped request
+refuses. The native Windows TMA suite passed, and both valid proposals kept
+their exact prior QPTMA bytes after the change. This evidence covers two
+layouts on one slide.
+[Right panel reference](../tests/fixtures/tma-dearray-real-200432-right.json) ·
+[Verifier](../tools/ci/check_tma_real_window.py)
+
+### Verified locally - replay the legacy tight-grid cell record
+
+The full Python-disabled Windows native cell suite and its baseline-only route
+both passed at `a456c983` with the strengthened replay test. Record 9 reopened
+and verified against the saved result with its original 18,212,166-byte budget,
+exact input SHA-256 and legacy statistics policy. The fixture matches its original
+SHA-256. No production accounting change was needed in this configuration.
+The old desktop and native refusals remain historical evidence. A matched
+QuPath result and a current desktop run were outside this native recheck.
+The first cache lacked reusable core objects. The build was stopped and the
+populated native-format cache provided the current test binary.
+[Native baseline](../build/native-format-closeout/validation-packet/configure-root-02/legacy-tight-baseline.log) ·
+[Full cell suite](../build/native-format-closeout/validation-packet/configure-root-02/legacy-tight-full-before.log)
+
+The existing class migration evidence also closes the ancestry and zero-image
+defaults subitem. The saved-data decoder reconstructs explicit class paths and
+the project tests cover ordered, repeated defaults. Corrected the audit and
+migration guide to reflect the delivered contract. Reused the
+[class workflow receipt](benchmarks/class-hierarchy-r4/README.md#installed-workflow-closeout-2026-11-05).
+
+### Verified locally - DoG superpixels for a saved RGB annotation
+
+The Python-disabled Windows CLIs create, verify and export a DoG run through
+the shared label workflow. Analytical separated impulses and a connected saddle
+verified exact labels, together with alpha/domain/refusal and quota checks.
+The affected label and cell suites passed. Retained SLIC and TIFF/PNG mask
+records replayed exactly. The [method contract](label-analysis.md#dog-superpixels)
+records the grayscale, cutoff and watershed choices and the difference in
+partition semantics from QuPath. The populated cache compiled the affected
+native targets and reused existing dependencies. A test edit during the build
+caused one extra configure. Finish and verify fixtures before the next build.
+[Native tests](../build/native-format-closeout/validation-packet/configure-root-02/dog-superpixels-tests.log) ·
+[CLI receipt](../build/native-format-closeout/validation-packet/configure-root-02/dog-superpixels-cli.jsonl) ·
+[Retained SLIC replay](../build/native-format-closeout/validation-packet/configure-root-02/dog-retained-slic.json) ·
+[Retained mask replay](../build/native-format-closeout/validation-packet/configure-root-02/dog-retained-replay.log)
+
+### Verified locally - migrate QuPath OME-Zarr directory projects
+
+QuPath 0.7.0 saved an NGFF 0.4 directory as a Bio-Formats URI with a trailing
+slash. Native migration now selects the built-in NGFF reader, saves its
+directory locator and binds the complete inventory to the preview. Fresh CLI
+review-bound import and reopen passed. Native tests checked all 1,536 UInt16
+samples, three saved objects and their parent links, the raw source's
+0.25 × 0.5 µm spacing and QuPath's explicitly unknown project calibration.
+A changed chunk invalidated the held review and an output path inside the
+source store was refused. The next review reported a different input identity.
+
+Initial routing sent the directory to OpenSlide. Enabling NGFF routing
+exposed an ancestor walk that could loop on trailing separators. The shared
+reader now normalizes the store root and the project uses the opened reader's
+locator when attaching. The Python-disabled Release cache rebuilt the needed
+CLIs and tests. QuPath project, reader registry and native OME-Zarr project
+suites passed with a timeout. The 20 store members and captured project files
+match the synthetic fixture inventory.
+[Original preview](../build/native-format-closeout/validation-packet/configure-root-02/qupath-ngff-migration/baseline.log) ·
+[CLI import](../build/native-format-closeout/validation-packet/configure-root-02/qupath-ngff-migration/import-locator.log) ·
+[Saved-project raw export](../build/native-format-closeout/validation-packet/configure-root-02/qupath-ngff-migration/reopen-locator.log) ·
+[Native suites](../build/native-format-closeout/validation-packet/configure-root-02/qupath-ngff-migration/native-locator.log)
+
+### Verified locally - migrate saved QuPath tile detections
+
+The pinned QuPath 0.7.0 capture has rectangular and irregular
+`PathTileObject` children with distinct measurements and a shared annotation
+parent. The original CLI refused the project at the unsupported hierarchy
+object. The native saved-data decoder now imports each tile as a detection
+and retains its QuPath subtype in object metadata.
+
+The affected Python-disabled CLI and migration test rebuilt in the populated
+Windows cache. CLI preview and review-bound import produced a three-object
+project with no reported losses. Native import and reopen matched upstream
+UUID mappings, exact rectangle and polygon geometry, parent links, class,
+measurements, plane and calibration. Existing QuPath project migration cases
+passed. The fixture uses the retained synthetic TIFF and exact saved-data
+bytes. Only the manifest URIs were made relative to the fixture directory.
+[QuPath capture](../build/native-format-closeout/validation-packet/configure-root-02/qupath-tile-migration/upstream.log) ·
+[Baseline refusal](../build/native-format-closeout/validation-packet/configure-root-02/qupath-tile-migration/baseline.log) ·
+[CLI import](../build/native-format-closeout/validation-packet/configure-root-02/qupath-tile-migration/import.json) ·
+[Native regression](../build/native-format-closeout/validation-packet/configure-root-02/qupath-tile-migration/native.log)
+
+### Verified locally - migrate QuPath quarter-turn TIFF projects
+
+The previous importer refused all three captured QuPath 0.7.0 `rotated`
+builders. The Python-disabled Windows CLI now reviews, imports and reopens the
+linked TIFF project, and exports all three saved crops with exact QuPath RGBA.
+The native test also verifies raw samples, ROI geometry, calibration, frame
+identity, relink and resave. All 24 TIFF orientation and quarter-turn combinations
+match independent expected pixels. The project, save, registration, raw image,
+region export, dark/flat and both Zarr view regressions passed. Unrotated view
+bytes retain version 1. [Migration profile](annotation-migration.md#saved-tiff-canvas-rotations)
+
+The upstream capture needed one `--args` per path. The native first attempt
+called a private API and reused a malformed fixture directory. Correcting the
+test and isolating its fixtures reused the compiled core. The existing raw test
+could not clean a 294-character checkpoint path and passed from a short scratch
+path. No package was built. Broader migration remains open for other builders
+and saved object representations. Next, use the existing `pyramid-unaligned`
+fixture to examine an OME-Zarr crop starting at X=1 across multiple levels.
+Set an explicit output-grid contract before changing the stored-level copier.
+[Before import](../build/native-format-closeout/validation-packet/configure-root-02/rotation-cli-before.json) ·
+[CLI after import](../build/native-format-closeout/validation-packet/configure-root-02/rotation-cli-receipt.json) ·
+[Native verification](../build/native-format-closeout/validation-packet/configure-root-02/rotated-native-final.log) ·
+[Orientation checks](../build/native-format-closeout/validation-packet/configure-root-02/rotated-tag-composition.log)
+
+### Verified locally - crop-relative OME-Zarr pyramids
+
+`--pyramid-grid crop-nearest` starts from the exact level-zero crop, uses
+dyadic crop-local center grids, and copies one nearest source tuple per output
+cell. Ties choose the higher index and partial edges clamp within the crop.
+The Python-disabled Windows region CLI passed 39 stack/pyramid checks and the
+native region export test. Independent readback checked all T/Z/C planes for
+the X=1, Y=3 odd crop, direct and saved-project export, a single-level input,
+the crop provenance, and native reopen. Stored aligned levels and the default
+off-lattice refusal passed. The first verifier attempt referenced a separate
+copy of OpenSlide. The admitted NGFF manifest beside the existing native
+runtime shares its loaded dependency and allowed the same checks to run.
+No writer, reader, or package rebuild was needed.
+[Command and grid contract](../plugins/ome_zarr_writer/STACK.md#generate-a-crop-relative-pyramid) ·
+[CLI verification](../build/native-format-closeout/validation-packet/configure-root-02/crop-nearest-verified.log) ·
+[Native regression](../build/native-format-closeout/validation-packet/configure-root-02/crop-nearest-native.log)
+
+Next, qualify an optional native reader for an ImageJ TIFF hyperstack. The
+authored C/Z/T fixture has two channels, three slices, two frames, and 12
+matching scalar IFDs. The current TIFF route rejects the selected C/Z/T block.
+Use the ImageJ description and TIFF calibration to bind explicit axis order,
+then verify exact samples and reopen with the selected plugin.
+[ImageJ hyperstack documentation](https://imagej.net/ij/docs/menus/image.html) ·
+[Native baseline](../build/native-format-closeout/validation-packet/configure-root-02/imagej-tiff-gap/native-before.log)
+
+### Verified locally - native ImageJ TIFF hyperstacks
+
+`org.qupathxx.imagej-tiff` v1.0.0 opens bounded uncompressed classic TIFF
+directories with ImageJ C/Z/T metadata. The Windows installed and independent
+source builds both passed 30 checks, including actual ImageJ 1.54p output,
+multi-strip and both-endian fixtures, exact Float32 bit patterns, calibration,
+padding, preview, rejection and project reopen. The existing TGA adapter
+passed 29 profiles and 88 CLI checks with the shared helper. The 19-member
+handoff includes matching source, kit and AGPL license. The relocated module
+reopened the saved source with identical bytes. Host executables were reused.
+The first ImageJ fixture command used the wrong method signature. Correcting
+the argument order produced the pinned synthetic fixture. TIFF profiles
+beyond these admitted layouts remain open. [Reader contract](../plugins/imagej_tiff/README.md)
+[Installed checks](../build/native-format-closeout/validation-packet/configure-root-02/imagej-tiff-gap/verification-installed.log) ·
+[Offline checks](../build/native-format-closeout/validation-packet/configure-root-02/imagej-tiff-gap/verification-offline.log) ·
+[Local handoff](../build/native-format-closeout/validation-packet/configure-root-02/imagej-tiff-gap/qupathxx-imagej-tiff-1.0.0-windows-x64-local.zip)
+
+Next, review native model execution for single-channel fluorescence nuclei.
+The upstream InstanSeg index marks `single_channel_nuclei` 0.1.2 Apache-2.0.
+Check the model archive's own weights, training/evaluation provenance and
+runtime dependencies, then verify one calibrated open-format crop through the
+native label workflow. This selection remains open pending that evidence.
+[Upstream model index](https://github.com/instanseg/instanseg/blob/v0.1.2/instanseg/bioimageio_models/model-index.json) ·
+[Model release](https://github.com/instanseg/instanseg/releases/tag/instanseg_models_v0.1.2)
+
+The release ZIP matches GitHub's SHA-256
+`6bc2e4cd8acd9bea64a04e926a74a53f922d76fd6c1dc633ca0bca335df4d4d7`.
+Its BioImage Model Zoo descriptor calls the model version `0.1.0` within the
+`instanseg_models_v0.1.2` release. It declares Apache-2.0, TorchScript and
+0.5 µm XY sampling. The `instanseg.pt` SHA-256 matches the descriptor at
+`118066231fb7753ffb048bcd2164186397bcc5c8fc4ad7f826efe928b515794c`.
+The model README lists CPDMI 2023 (CC BY 4.0), BBBC038 (CC0) and S-BSST265
+(CC0). Synapse confirms the CPDMI license and Broad confirms BBBC038. The
+original S-BSST265 ZIP's author README explicitly assigns CC0. Its SHA-256 is
+`8285987ed4d57c46a46a55a33c1c085875ea41f429b59cde31d249741aa07ad1`.
+[Synapse data license](https://repo-prod.prod.sagebase.org/repo/v1/entity/syn27624812/wiki) ·
+[BBBC038](https://bbbc.broadinstitute.org/BBBC038#copyright) ·
+[BioImage Archive record](https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BSST265)
+
+The official Windows CPU LibTorch 2.7.1 archive enables Intel MKL in its
+`ATen/Config.h`. The archive was inspected without loading its binaries.
+Its SHA-256 is `a294845080d67ff579073b7b6e17e7da1cc856dde6e63fca2d71498b482580f8`.
+The Anaconda Windows CPU OpenBLAS build of LibTorch 2.14.1
+(`cpu_openblas_h51a074e_0`) has SHA-256
+`c2e21f57f3892f51248e268497a62636e422a6180d1ec618444eaee808663d35`.
+Its configuration disables MKL and the native DLL imports OpenBLAS, oneDNN,
+LLVM OpenMP, SLEEF, protobuf and libuv, with the host Windows C runtime.
+The loose SDK was extracted from SHA-verified packages using the solved
+dependency versions. Micromamba's nested cache caused Windows extraction
+failures. Direct extraction to a shallow SDK reused the verified downloads.
+The package `LICENSE` and `NOTICE` and the dependency license files are staged
+for review. A distributable runtime still needs matching notices and source
+identities for the actual shipped DLL set.
+[Anaconda builds](https://anaconda.org/channels/anaconda/packages/libtorch/files)
+
+The standalone Windows x64 C++ probe loaded the exact weights with the
+OpenBLAS runtime using CPU inference and one thread. Two forward passes on
+an authored 128 × 128 single-channel tensor agreed exactly. They returned
+one Float32 label plane containing nonnegative integer values, four instances
+and 1,502 foreground pixels. The archive's example tensors were excluded
+because their provenance is unstated. No QuPathxx product build was run.
+[Dependency solve](../build/native-format-closeout/validation-packet/configure-root-02/instanseg-preflight/openblas-solve.json) ·
+[Probe source](../build/native-format-closeout/validation-packet/configure-root-02/instanseg-preflight/probe.cpp) ·
+[Forward pass](../build/native-format-closeout/validation-packet/configure-root-02/instanseg-preflight/probe-run.log)
+
+### Verified locally - native InstanSeg nuclei in a saved project
+
+The opt-in Windows x64 label CLI runs the pinned model through the shared C++
+label workflow. An offset 128 × 128 crop at 0.5 µm XY from an authored UInt16
+OME-TIFF published four nuclei. A fresh process matched the saved record, raw
+input and raster identities. Export contained 1,517 foreground pixels. An
+independent checker confirmed four distinct foreground centers, the contours'
+registration in the image frame and all four saved object links. Fractional
+ROI coordinates, wrong weights and weights modified at the saved locator were
+refused. Source project and TIFF bytes stayed intact.
+
+LibTorch initially collided with the reader's pinned zlib in CMake. Torch
+discovery now uses a separate directory to isolate its imports. The local
+profile disabled SDK installation because the package mapping has no Torch
+runtime entry. The populated Release cache built the CLI and tests with
+Python disabled. Both label suites passed. The retained TIFF and PNG cases
+preserved exact record IDs, CSV bytes and the PNG QPL archive.
+
+The selected native inference profile is closed locally. Broader model support,
+desktop controls and release packaging retain their separate scopes. The
+remaining checklist rows are candidates for the next named workflow.
+[CLI contract](label-analysis.md#native-instanseg-nuclei) ·
+[Crop receipt](../build/native-format-closeout/validation-packet/configure-root-02/instanseg-preflight/product-check-02.log) ·
+[Native regressions](../build/native-format-closeout/validation-packet/configure-root-02/instanseg-preflight/regression.log) ·
+[Retained replay](../build/native-format-closeout/validation-packet/configure-root-02/instanseg-preflight/regression-retained.log)
 
 ## Verified locally - apply ICC protection to grayscale-alpha PNG export
 
@@ -350,6 +2580,96 @@ Local module SHA-256 `75bda17a03fa298dcc82b7b9d385f49a97b410dd5001dddce638bb711e
 [Baseline refusal](../build/geo-shapes-producer/auto-id-frozen.log) ·
 [Offline string links](../build/geo-shapes-producer/auto-index-string-final/offline-page-0.log) ·
 [Offline UInt64 links](../build/geo-shapes-producer/auto-index-uint64-final/offline-page-0.log)
+
+## Verified locally - read the stored fractional NGFF pyramid
+
+The native OME-Zarr reader previously stopped at metadata intake for the
+calibrated 2.5× fixture. It now admits centered isotropic levels on the bounded
+binary-fraction lattice. It floors level-zero integers with exact quotient and
+remainder arithmetic, including negative padding. The viewport maps the
+origin once and advances in array indices across its 256-pixel seam.
+
+The Python-disabled rebuilt region and project CLIs matched the independent
+UInt16 source on direct, unaligned, explicit-index and saved-project crops.
+The receipt retained the reduced XY pitches and original transform. The
+viewport matched all 258 columns and the off-center control was refused. The
+three existing native OME-Zarr suites passed. The first verifier used normal
+NumPy output for padding. It now requests an explicit validity field and
+checks that mask as well as the samples.
+
+The retained stack export refused the same source because the ABI7 level
+descriptor carries integer scales. That baseline defines the writer check below.
+[Reader baseline](../build/native-format-closeout/validation-packet/configure-root-02/fractional-ngff/baseline.log) ·
+[CLI and viewport checks](../build/native-format-closeout/validation-packet/configure-root-02/fractional-ngff/check-03.log) ·
+[Native regressions](../build/native-format-closeout/validation-packet/configure-root-02/fractional-ngff/regression.log) ·
+[Export baseline](../build/native-format-closeout/validation-packet/configure-root-02/fractional-ngff/writer-baseline.log)
+
+## Verified locally - copy stored fractional OME-Zarr pyramids
+
+Stack writer 1.5.0 adds an optional typed fractional-scale callback to ABI7.
+The Python-disabled Windows host and NGFF 0.5 image reader 1.21.0 copied a
+calibrated NGFF 0.4 pyramid with stored scale 2.5×. The new module preserved
+the exact UInt16 arrays and reduced XY pitch on direct and aligned saved
+crops. Output uses crop-local transforms, with the original source origin
+and scale recorded in provenance. A saved NGFF 0.5 link reopened the
+reduced array, and re-export retained both arrays and all multiscale transforms.
+An in-bounds unaligned crop and the retained writer's fractional request were
+refused without output. All 16 focused checks and the native region test passed.
+The 39 integer-scale integration checks passed with each of the new and
+retained writer modules against the current host and reader.
+
+The verification initially staged the reader apart from the host's loaded
+OpenSlide dependency. Co-locating the verified host binaries and dependency
+with the reader satisfied native admission. The alignment refusal fixture now
+supplies an in-bounds width to exercise the intended guard. New module DLLs
+were staged in separate output directories using the retained build caches.
+[Fractional export verification](../build/native-format-closeout/validation-packet/configure-root-02/fractional-ngff/export-check-03.log) ·
+[Integer regression](../build/native-format-closeout/validation-packet/configure-root-02/fractional-ngff/export-regression-02.log) ·
+[Retained writer regression](../build/native-format-closeout/validation-packet/configure-root-02/fractional-ngff/export-regression-legacy.log) ·
+[Source inputs](../build/native-format-closeout/validation-packet/configure-root-02/fractional-ngff/export-source-inputs.sha256) ·
+[Writer manifest](../build/native-format-closeout/validation-packet/configure-root-02/fractional-ngff/ome-zarr-stack-writer-new/ome-zarr-stack-writer-plugins.json) ·
+[Reader manifest](../build/native-format-closeout/validation-packet/configure-root-02/fractional-ngff/ngff05-new/ngff05-reader-plugins.json)
+
+## Verified locally - crop-relative OME-TIFF and BigTIFF pyramids
+
+The existing host refused `crop-nearest` with the TIFF stack writer. The shared
+native region exporter now routes that grid through the admitted ABI8 Classic
+TIFF and BigTIFF modules. An offset 23 × 15 calibrated crop from a flat OME-TIFF
+stack produced 12 × 8 and 6 × 4 SubIFDs at factors 2 and 4. Independent readers
+matched all selected T/Z/C samples and the OME-XML calibration and provenance
+on direct and saved-project exports. The native reader reopened level 2
+exactly. Both writers refused a 5 × 5 crop whose TIFF dimensions would imply a
+different scale, before any output was written.
+
+The Python-disabled region CLI rebuilt in the existing cache. The 24 Classic,
+27 BigTIFF, 39 OME-Zarr and native region checks passed. The first OME-Zarr
+regression run picked a different reader manifest and was refused at project
+link. Reusing the manifest from the prior qualified crop replay resolved it.
+This profile uses dyadic scales that TIFF can recover from dimensions.
+[Original refusal](../build/native-format-closeout/validation-packet/configure-root-02/ome-tiff-crop-nearest/baseline.log) ·
+[Classic TIFF checks](../build/native-format-closeout/validation-packet/configure-root-02/ome-tiff-crop-nearest/ome-tiff-01.log) ·
+[BigTIFF checks](../build/native-format-closeout/validation-packet/configure-root-02/ome-tiff-crop-nearest/ome-bigtiff-01.log) ·
+[OME-Zarr regression](../build/native-format-closeout/validation-packet/configure-root-02/ome-tiff-crop-nearest/zarr-regression-current.log) ·
+[Native region test](../build/native-format-closeout/validation-packet/configure-root-02/ome-tiff-crop-nearest/native.log)
+
+## Verified locally - configurable crop pyramid steps
+
+The native crop sampler now accepts `--pyramid-factor` with `crop-nearest`.
+An offset 27 × 18 crop of a flat calibrated stack generated 9 × 6 and 3 × 2
+levels at 3× and 9×. Classic and BigTIFF matched all selected sample tuples,
+OME-XML calibration and provenance on direct and saved-project export. Native
+reopen recovered exact samples at a nonzero level-zero offset. NGFF matched
+its recorded physical transforms and reopened the 9× level exactly. Existing
+2×, stored-level NGFF and refusal checks passed.
+
+The initial CLI rejected the factor flag. The corrected Windows host reused
+the existing writer modules. The first NGFF run used a dependency from a
+different directory and the loader refused it. Co-locating the unchanged
+reader and matching runtime resolved the check. Further TIFF layouts still
+require the emitted dimensions to recover the requested scale.
+[Classic verification](../build/tiff-pyramid-factor/classic-01.log) ·
+[BigTIFF verification](../build/tiff-pyramid-factor/bigtiff-01.log) ·
+[OME-Zarr verification](../build/tiff-pyramid-factor/zarr-03.log)
 
 ## Verified locally - copy stored levels into OME-TIFF SubIFDs
 
