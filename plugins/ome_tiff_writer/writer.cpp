@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <qupathxx/image_writer_plugin.h>
 #include "../format-common/reader_input.hpp"
-#ifdef QPX_TIFF_INDEXED
+#if defined(QPX_TIFF_INDEXED) || defined(QPX_TIFF_RGBA)
 #include "../format-common/json_tree.hpp"
 #endif
 #include "../../cpp/tiff_pyramid_geometry.hpp"
@@ -28,6 +28,11 @@ constexpr bool plain_tiff=false;
 constexpr bool rgb_tiff=true;
 #else
 constexpr bool rgb_tiff=false;
+#endif
+#ifdef QPX_TIFF_RGBA
+constexpr bool rgba_tiff=true;
+#else
+constexpr bool rgba_tiff=false;
 #endif
 #ifdef QPX_TIFF_WHITE_IS_ZERO
 constexpr bool white_is_zero_tiff=true;
@@ -61,6 +66,32 @@ std::vector<std::uint16_t> read_color_map(const Request& request) {
         values.push_back(std::uint16_t(value));
     }
     return values;
+}
+#endif
+
+#ifdef QPX_TIFF_RGBA
+void validate_rgba_provenance(const Request& request) {
+    const auto& provenance=request.provenance_json;
+    require(provenance.data && provenance.size>=2 && provenance.size<=128u*1024,
+            "Straight-RGBA TIFF requires bounded provenance JSON");
+    Arena arena(1024u*1024);
+    const qpx_native_json::Tree tree({provenance.data,std::size_t(provenance.size)},&arena.memory,
+                                    request.cancel,64,2048,16);
+    const auto& root=tree.root();
+    require(qpx_native_json::string(tree.get(root,"schema"))=="qpx.raw-image-export/1",
+            "Straight-RGBA TIFF requires raw image export provenance");
+    const auto reader=qpx_native_json::string(tree.get(root,"reader"));
+    require(reader=="tiff" || reader=="org.qupathxx.png",
+            "Straight-RGBA TIFF requires native TIFF or PNG provenance");
+    require(!tree.find(root,"icc_profile_sha256"),"Straight-RGBA TIFF cannot preserve the source ICC profile");
+    if(reader=="org.qupathxx.png") {
+        constexpr std::array<std::string_view,4> names{"Red","Green","Blue","Alpha"};
+        for(std::size_t c=0;c<names.size();++c) {
+            const auto& name=request.channel_names[c];
+            require(name.data && name.size==names[c].size() && std::string_view(name.data,names[c].size())==names[c],
+                    "Straight-RGBA TIFF requires Red, Green, Blue and Alpha PNG channels in order");
+        }
+    }
 }
 #endif
 
@@ -370,9 +401,17 @@ void encode_image(const Request* request,const PlaneGrid& grid,Read read,
             request->width<=UINT32_MAX && request->height && request->height<=UINT32_MAX &&
             request->max_output_bytes && request->max_output_bytes<=maximum_bytes,
             "Invalid TIFF request");
-    if(rgb_tiff) {
-        if(profile.empty())require(request->channels==3,"RGB TIFF requires exactly three channels in RGB order");
-        else require(request->channels==3 || request->channels==4,"TIFF ICC requires complete RGB or straight RGBA");
+    if constexpr(rgb_tiff) {
+        if constexpr(rgba_tiff) {
+            require(request->channels==4,"Straight-RGBA TIFF requires exactly four channels in RGBA order");
+#ifdef QPX_TIFF_RGBA
+            validate_rgba_provenance(*request);
+#endif
+        } else if(profile.empty()) {
+            require(request->channels==3,"RGB TIFF requires exactly three channels in RGB order");
+        } else {
+            require(request->channels==3 || request->channels==4,"TIFF ICC requires complete RGB or straight RGBA");
+        }
         require(request->sample_type==QPX_READER_UINT8 || request->sample_type==QPX_READER_UINT16,
                 "RGB TIFF requires UInt8 or UInt16 samples");
         require(grid.z==1 && grid.time==1 && level_count==1,"RGB TIFF requires one Z/T plane and one level");
@@ -461,25 +500,26 @@ void encode_image(const Request* request,const PlaneGrid& grid,Read read,
             emit(interleaved.data(),std::size_t(count)*pixel_bytes);
             first+=count;
         }
-        return;
-    }
-    constexpr std::array<char,7> padding{};
-    for(std::uint32_t level=0;level<layouts.size();++level) {
-      const auto& raster=layouts[level];
-      const auto sample_count=raster.width*raster.height;
-      for(std::uint32_t time=0;time<grid.time;++time)
-        for(std::uint32_t z=0;z<grid.z;++z)
-            for(std::uint32_t channel=0;channel<request->channels;++channel) {
-                for(std::uint64_t first=0;first<sample_count;) {
-                    poll(request->cancel);
-                    const auto n=std::min<std::uint64_t>(page_samples,sample_count-first);
-                    const auto status=read(level,time,z,channel,first,n,page.data());
-                    if(status!=QPX_READER_OK)fail("OME-TIFF sample source refused",status);
-                    emit(page.data(),std::size_t(n)*type.bytes);
-                    first+=n;
-                }
-                if(raster.stride!=raster.strip_bytes)emit(padding.data(),std::size_t(raster.stride-raster.strip_bytes));
-            }
+    } else {
+        constexpr std::array<char,7> padding{};
+        for(std::uint32_t level=0;level<layouts.size();++level) {
+            const auto& raster=layouts[level];
+            const auto sample_count=raster.width*raster.height;
+            for(std::uint32_t time=0;time<grid.time;++time)
+                for(std::uint32_t z=0;z<grid.z;++z)
+                    for(std::uint32_t channel=0;channel<request->channels;++channel) {
+                        for(std::uint64_t first=0;first<sample_count;) {
+                            poll(request->cancel);
+                            const auto n=std::min<std::uint64_t>(page_samples,sample_count-first);
+                            const auto status=read(level,time,z,channel,first,n,page.data());
+                            if(status!=QPX_READER_OK)fail("OME-TIFF sample source refused",status);
+                            emit(page.data(),std::size_t(n)*type.bytes);
+                            first+=n;
+                        }
+                        if(raster.stride!=raster.strip_bytes)
+                            emit(padding.data(),std::size_t(raster.stride-raster.strip_bytes));
+                    }
+        }
     }
 }
 

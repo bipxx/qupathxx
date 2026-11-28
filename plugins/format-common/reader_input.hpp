@@ -93,7 +93,11 @@ inline Bytes read(qpx_reader_string_v1 source,qpx_reader_cancel_v1 cancel,std::p
  const auto size=std::filesystem::file_size(native);valid(size && size<=64u*1024*1024,"Binary source must contain 1 byte to 64 MiB");
  require(size<=file_limit,"Binary source exceeds the requested file allowance");
  auto* data=static_cast<std::uint8_t*>(r->allocate(std::size_t(size),alignof(std::uint8_t)));
+#ifdef _WIN32
  std::unique_ptr<std::FILE,decltype(&std::fclose)> file(_wfopen(native.c_str(),L"rb"),std::fclose);
+#else
+ std::unique_ptr<std::FILE,decltype(&std::fclose)> file(std::fopen(native.c_str(),"rb"),std::fclose);
+#endif
  valid(bool(file),"Cannot open binary source");valid(!std::setvbuf(file.get(),nullptr,_IONBF,0),"Cannot configure binary input");
  for(std::size_t at=0;at<size;){poll(cancel);auto n=std::min<std::size_t>(4096,std::size_t(size)-at);valid(std::fread(data+at,1,n,file.get())==n,"Binary source changed or truncated");at+=n;}
  valid(std::fgetc(file.get())==EOF && !std::ferror(file.get()),"Binary source changed while reading");poll(cancel);return {data,std::size_t(size)};

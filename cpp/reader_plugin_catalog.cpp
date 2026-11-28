@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 #include "reader_plugin.hpp"
 #include "reader_registry.hpp"
 #include "qupathxx/reader_plugins.hpp"
@@ -68,6 +69,10 @@ bool is_reader_plugin_server(const ImageServer&) noexcept {return false;}
 std::shared_ptr<const ReaderPluginLink> capture_native_reader_plugin_link(const ImageServer&) {return {};}
 std::shared_ptr<const DirectoryStoreSnapshot> capture_native_reader_plugin_store(const ImageServer&) {return {};}
 std::shared_ptr<const std::string> capture_native_reader_plugin_label_description(const ImageServer&) {return {};}
+RawIccProfile capture_native_reader_plugin_icc_profile(const ImageServer&,const std::atomic<bool>*) {return {};}
+qpx_png_palette_v1 capture_native_reader_png_palette(const ImageServer&,const std::atomic<bool>*) {return {};}
+std::vector<double> capture_native_reader_plugin_plane_times(const ImageServer&,const RawRegionRequest&,
+    std::uint32_t,std::uint32_t,const std::atomic<bool>*) {return {};}
 #endif
 }
 void qpx::configure_reader_plugins(const std::string& manifest){detail::configure_reader_plugins(manifest);}

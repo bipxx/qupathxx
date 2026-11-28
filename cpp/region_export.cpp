@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 #include "qupathxx/region_export.hpp"
 #include "qupathxx/workflow.hpp"
 #include "qupathxx/project.hpp"
@@ -1012,6 +1013,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         const auto& format=writer->info.format_id;
         const bool color_writer=writer->info.abi==QPX_IMAGE_WRITER_ABI_V9;
         const bool plain_rgb_tiff=format=="tiff-rgb";
+        const bool plain_rgba_tiff=format=="tiff-rgba";
         const bool plain_png=format=="png-gray" || format=="png-ga" || format=="png-rgb" || format=="png-rgba";
         if(options.pyramid_levels>1 && !detail::image_writer_pyramid_abi(writer->info.abi))
             throw std::invalid_argument("Selected image writer does not support pyramid export");
@@ -1075,7 +1077,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         } else if(raster.white_is_zero) {
             throw std::invalid_argument("Selected image writer cannot preserve white-is-zero TIFF polarity");
         }
-        if(color_writer || plain_rgb_tiff || plain_png) {
+        if(color_writer || plain_rgb_tiff || plain_rgba_tiff || plain_png) {
             icc=detail::capture_native_reader_plugin_icc_profile(*server,cancelled);
             if(color_writer) {
                 if(icc.bytes.empty())icc=detail::tiff_icc_profile(*server,request,cancelled);
@@ -1083,8 +1085,36 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
                 if(request.first_channel || request.channels!=icc.layout)
                     throw std::invalid_argument("ICC export requires every RGB or straight RGBA source channel in order");
             } else if(!icc.bytes.empty() || report.reader=="org.qupathxx.png-icc" || raster.icc_or_associated_alpha) {
+                if(plain_rgba_tiff)
+                    throw std::invalid_argument("Straight-RGBA TIFF cannot preserve the source ICC profile or associated alpha");
                 throw std::invalid_argument(plain_rgb_tiff?"RGB TIFF cannot preserve the source ICC profile or associated alpha":
                     "Selected PNG writer would discard the source ICC profile or associated alpha semantics");
+            }
+        }
+        if(plain_rgba_tiff) {
+            constexpr auto source_error="Straight-RGBA TIFF export requires untagged straight RGBA from native TIFF or PNG";
+            if(request.first_channel!=0 || request.channels!=4 || metadata->channels!=4)
+                throw std::invalid_argument(source_error);
+            if(report.reader=="tiff") {
+                if(!raster.selected_straight_alpha)throw std::invalid_argument(source_error);
+                auto rgb_only=request;
+                rgb_only.channels=3;
+                const auto rgb_raster=detail::tiff_raster_semantics(*server,rgb_only,1,1,1,cancelled);
+                if(rgb_raster.selected_straight_alpha)throw std::invalid_argument(source_error);
+                if(metadata->dimension_order!="XYC") {
+                    // Native OME-TIFF names end in the sample's index within its IFD.
+                    // A final Gray+Alpha IFD after scalar channels would end in " / 2".
+                    constexpr std::string_view fourth_sample=" / 4";
+                    const std::string_view name=metadata->channel_names.at(3);
+                    if(name.size()<fourth_sample.size() ||
+                       name.substr(name.size()-fourth_sample.size())!=fourth_sample)
+                        throw std::invalid_argument(source_error);
+                }
+            } else if(report.reader=="org.qupathxx.png") {
+                if(metadata->channel_names!=std::vector<std::string>{"Red","Green","Blue","Alpha"})
+                    throw std::invalid_argument(source_error);
+            } else {
+                throw std::invalid_argument(source_error);
             }
         }
         if(stack) {

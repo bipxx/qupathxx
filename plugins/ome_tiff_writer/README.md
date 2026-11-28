@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Native OME-TIFF raw crop writer
 
 Use the optional Windows x64 writer to export a calibrated crop from a
@@ -112,6 +113,24 @@ calibration contract as scalar TIFF. The writer accepts one stored level and
 one Z/T plane from native TIFF. Known embedded ICC profiles and associated alpha cause this
 profile to refuse the request. Build it with `QUPATHXX_TIFF_WRITE_RGB=ON`.
 
+## Plain TIFF straight-RGBA exchange
+
+`org.qupathxx.tiff-rgba-writer` stores untagged UInt8 or UInt16 RGBA as
+interleaved, uncompressed Classic TIFF. `ExtraSamples=2` identifies straight
+alpha, and all samples retain their original codes, including RGB beneath zero
+alpha. XY resolution follows the plain TIFF scalar contract.
+
+Select all four channels in order from one Z/T position in native TIFF or PNG.
+Use `--channel 0 --channels 4` and, for a stored TIFF level, `--level N`. The
+host checks TIFF alpha metadata on the base and selected IFDs. PNG channels
+must be named `Red`, `Green`, `Blue`, and `Alpha`. Embedded ICC and associated
+alpha are refused.
+
+Build with `QUPATHXX_TIFF_WRITE_RGBA=ON` and use the emitted
+`tiff-rgba-writer-plugins.json` with the matching host. Set
+`QUPATHXX_TIFF_WRITER_BUILD_TESTS=ON` to build `qpx_tiff_rgba_writer_tests`.
+Pass the built `qpx_tiff_rgba_writer.dll` path as its only argument.
+
 ## ICC-preserving TIFF RGB exchange
 
 `org.qupathxx.tiff-icc-writer` adds the original bounded RGB profile bytes
@@ -124,10 +143,10 @@ through the ICC capability. Associated alpha, unspecified extra samples and
 grayscale profiles are outside this profile. Display color management has a
 separate contract. [ICC profile embedding specification](https://archive.color.org/files/technotes/ICC-Technote-ProfileEmbedding.pdf) · [TIFF tag reference](https://libtiff.gitlab.io/libtiff/specification/coverage.html)
 
-Both RGB modules use AGPL-3.0-only source and have no required TIFF codec or
-color engine. They retain at most 128 MiB for the channel planes preceding
-the last one and use the Classic TIFF 512 MiB file ceiling. Request a new
-output path.
+The plain RGB, straight-RGBA and ICC-preserving TIFF modules use AGPL-3.0-only
+source and require no TIFF codec or color engine. They retain at most 128 MiB
+for the channel planes preceding the last one and use the Classic TIFF 512 MiB
+file ceiling. Request a new output path.
 
 ```powershell
 cmake -S plugins/ome_tiff_writer -B build/tiff-icc-writer -G "Visual Studio 17 2022" -A x64 -T version=14.44.35207 -DQUPATHXX_TIFF_WRITE_ICC=ON
