@@ -3238,7 +3238,7 @@ correct. TIFF pyramids, larger files and irregular time remain in X02.
 [ABI1 TIFF regression](../build/gui-aggregation/catalogue-closure/ome-tiff-stack-writer/legacy.json) ·
 [ABI3 OME-Zarr regression](../build/gui-aggregation/catalogue-closure/ome-tiff-stack-writer/ngff-regression.json) ·
 [Source replay](../build/gui-aggregation/catalogue-closure/ome-tiff-stack-writer/handoff/source-replay.log) ·
-[Selective removal](../build/gui-aggregation/catalogue-closure/ome-tiff-stack-writer/handoff/relocated%20and%20removed/receipt.json)
+Selective removal (`../build/gui-aggregation/catalogue-closure/ome-tiff-stack-writer/handoff/relocated and removed/receipt.json`, local artifact not retained)
 
 ## Verified locally - export regular Z and time stacks as OME-Zarr
 
@@ -3271,7 +3271,7 @@ with Python disabled. Wider pyramids and irregular time axes remain in X02.
 [Saved axis overrides](../build/gui-aggregation/catalogue-closure/ome-zarr-stack-writer/axis-override-02.json) ·
 [ABI1/2 regression](../build/gui-aggregation/catalogue-closure/ome-zarr-stack-writer/rebuilt-legacy.json) ·
 [Source replay](../build/gui-aggregation/catalogue-closure/ome-zarr-stack-writer/handoff/source-replay.log) ·
-[Selective removal](../build/gui-aggregation/catalogue-closure/ome-zarr-stack-writer/handoff/relocated%20and%20removed/receipt.json)
+Selective removal (`../build/gui-aggregation/catalogue-closure/ome-zarr-stack-writer/handoff/relocated and removed/receipt.json`, local artifact not retained)
 
 ## Verified locally - publish raw OME-Zarr crops as directory stores
 
@@ -3305,7 +3305,7 @@ pyramids remain open in X02.
 [Archive regression](../build/gui-aggregation/catalogue-closure/ome-zarr-directory-writer/archive-regression-03.json) ·
 [Publication race](../build/gui-aggregation/catalogue-closure/ome-zarr-directory-writer/publication-race.json) ·
 [Source replay](../build/gui-aggregation/catalogue-closure/ome-zarr-directory-writer/handoff/source-replay.log) ·
-[Selective removal](../build/gui-aggregation/catalogue-closure/ome-zarr-directory-writer/handoff/relocated%20and%20removed/receipt.json)
+Selective removal (`../build/gui-aggregation/catalogue-closure/ome-zarr-directory-writer/handoff/relocated and removed/receipt.json`, local artifact not retained)
 
 ## Verified locally - preserve straight alpha in raw PNG crops
 
@@ -3334,7 +3334,7 @@ Broader alpha-bearing source profiles require explicit alpha association.
 [Relocated replay](../build/gui-aggregation/catalogue-closure/png-rgba-writer/handoff/relocated-replay.json) ·
 [Offline writer replay](../build/gui-aggregation/catalogue-closure/png-rgba-writer/handoff/rebuilt-replay.json) ·
 [Combined catalogue](../build/gui-aggregation/catalogue-closure/png-rgba-writer/handoff/coadmission.json) ·
-[Selective removal](../build/gui-aggregation/catalogue-closure/png-rgba-writer/handoff/relocated%20and%20removed/receipt.json)
+Selective removal (`../build/gui-aggregation/catalogue-closure/png-rgba-writer/handoff/relocated and removed/receipt.json`, local artifact not retained)
 
 ## Verified locally - preserve H5AD feature names and types on project replay
 
@@ -3362,7 +3362,7 @@ Return to the qualified catalogue for the next demonstrated workflow gap.
 [Legacy project reopen](../build/gui-aggregation/catalogue-closure/h5ad-feature-replay/legacy-project-reopen.json) ·
 [Legacy native tests](../build/gui-aggregation/catalogue-closure/h5ad-feature-replay/legacy-tests.log) ·
 [Source replay](../build/gui-aggregation/catalogue-closure/h5ad-feature-replay/handoff/source-replay.log) ·
-[Selective removal](../build/gui-aggregation/catalogue-closure/h5ad-feature-replay/handoff/relocated%20and%20removed/receipt.json)
+Selective removal (`../build/gui-aggregation/catalogue-closure/h5ad-feature-replay/handoff/relocated and removed/receipt.json`, local artifact not retained)
 
 ## Verified locally - verify native H5AD spatial provenance on project reattachment
 
@@ -3392,7 +3392,7 @@ the next demonstrated workflow gap.
 [Relocated replay](../build/gui-aggregation/catalogue-closure/h5ad-frame-replay/handoff/relocated-replay.json) ·
 [Legacy native tests](../build/gui-aggregation/catalogue-closure/h5ad-frame-replay/legacy-tests.log) ·
 [Source replay](../build/gui-aggregation/catalogue-closure/h5ad-frame-replay/handoff/source-replay.log) ·
-[Selective removal](../build/gui-aggregation/catalogue-closure/h5ad-frame-replay/handoff/relocated%20and%20removed/receipt.json)
+Selective removal (`../build/gui-aggregation/catalogue-closure/h5ad-frame-replay/handoff/relocated and removed/receipt.json`, local artifact not retained)
 
 ## Verified locally - reattach native Loom exports without a positions TSV
 
@@ -3425,7 +3425,7 @@ Return to the qualified catalogue for the next demonstrated workflow gap.
 [Offline reader replay](../build/gui-aggregation/catalogue-closure/loom-embedded/handoff/rebuilt-replay.json) ·
 [Offline host configuration](../build/gui-aggregation/catalogue-closure/loom-embedded/handoff/offline-host.json) ·
 [Legacy replay](../build/gui-aggregation/catalogue-closure/loom-embedded/handoff/legacy-replay.json) ·
-[Selective removal](../build/gui-aggregation/catalogue-closure/loom-embedded/handoff/relocated%20and%20removed/receipt.json)
+Selective removal (`../build/gui-aggregation/catalogue-closure/loom-embedded/handoff/relocated and removed/receipt.json`, local artifact not retained)
 
 ## Verified locally - preserve stored entries when reimporting native Loom exports
 
@@ -3460,7 +3460,7 @@ static dependencies.
 [Archive admission](../build/gui-aggregation/catalogue-closure/loom-sparse/handoff/qupathxx-loom-sparse-1.0.0-windows-x64.admission.json) ·
 [Relocated replay](../build/gui-aggregation/catalogue-closure/loom-sparse/handoff/relocated-replay.json) ·
 [Offline reader replay](../build/gui-aggregation/catalogue-closure/loom-sparse/handoff/rebuilt-replay.json) ·
-[Selective removal](../build/gui-aggregation/catalogue-closure/loom-sparse/handoff/relocated%20and%20removed/receipt.json)
+Selective removal (`../build/gui-aggregation/catalogue-closure/loom-sparse/handoff/relocated and removed/receipt.json`, local artifact not retained)
 
 ## Verified locally - stage the native SVG annotation writer and host
 
@@ -3501,7 +3501,7 @@ also enforces the importer's node and points attribute limits.
 [Offline writer replay](../build/gui-aggregation/catalogue-closure/svg-writer/handoff/rebuilt-replay.json) ·
 [Offline host configuration](../build/gui-aggregation/catalogue-closure/svg-writer/handoff/offline-host.json) ·
 [ABI1 regression](../build/gui-aggregation/catalogue-closure/svg-writer/abi1-regression.json) ·
-[Selective removal](../build/gui-aggregation/catalogue-closure/svg-writer/handoff/relocated%20and%20removed/receipt.json)
+Selective removal (`../build/gui-aggregation/catalogue-closure/svg-writer/handoff/relocated and removed/receipt.json`, local artifact not retained)
 
 ## Verified locally - read default Zarr-Python crop archives
 
@@ -3533,7 +3533,7 @@ the cached codec libraries and exact native host and SDK.
 [Archive admission](../build/gui-aggregation/catalogue-closure/ngff05-zip/default-producer-handoff/qupathxx-ngff05-zip-1.2.0-windows-x64.admission.json) ·
 [Relocated replay](../build/gui-aggregation/catalogue-closure/ngff05-zip/default-producer-handoff/relocated-replay.json) ·
 [Offline reader replay](../build/gui-aggregation/catalogue-closure/ngff05-zip/default-producer-handoff/rebuilt-replay.json) ·
-[Selective removal](../build/gui-aggregation/catalogue-closure/ngff05-zip/default-producer-handoff/relocated%20and%20removed/receipt.json)
+Selective removal (`../build/gui-aggregation/catalogue-closure/ngff05-zip/default-producer-handoff/relocated and removed/receipt.json`, local artifact not retained)
 
 ## Verified locally - open independent OME-Zarr ZipStore crop archives
 
@@ -4659,7 +4659,7 @@ input QMX offline. It passed 68 commands locally. Removal preserved 104
 research files. Ten older handoffs kept their preflight scope.
 
 [Windows handoff](../build/native-format-closeout/validation-packet/current-native-matrix-real-install/windows-native-handoff/handoff.json)
-[Packaged exchange verification](../build/native-format-closeout/validation-packet/current-native-matrix-real-install/archive-replay/latest%20research/matrix/validation.json)
+Packaged exchange verification (`../build/native-format-closeout/validation-packet/current-native-matrix-real-install/archive-replay/latest research/matrix/validation.json`, local artifact not retained)
 [Fresh-host checker local receipt](../build/qpx-host-real-report/handoff.json)
 
 Hosted dispatch preflight verified all eight archive hashes, source identity,
@@ -4759,7 +4759,7 @@ Nine older handoffs retained their preflight scope. Hosted validation awaits
 release authorization and a prepared tag.
 
 [Windows handoff](../build/native-format-closeout/validation-packet/current-native-matrix-deflate-install/windows-native-handoff/handoff.json)
-[Packaged spatial verification](../build/native-format-closeout/validation-packet/current-native-matrix-deflate-install/archive-replay/latest%20research/matrix/validation.json)
+Packaged spatial verification (`../build/native-format-closeout/validation-packet/current-native-matrix-deflate-install/archive-replay/latest research/matrix/validation.json`, local artifact not retained)
 [Fresh-host checker local receipt](../build/qpx-host-deflate-report/handoff.json)
 
 ## Verified locally - reopen Matrix Market ZIPs in any member order
@@ -5071,7 +5071,7 @@ passed preflight with their original check selection. No build or check retries
 were needed. Hosted validation awaits release authorization and a prepared tag.
 
 [Windows handoff](../build/native-format-closeout/validation-packet/current-native-matrix-zip-install/windows-native-handoff/handoff.json)
-[Packaged matrix and spatial checks](../build/native-format-closeout/validation-packet/current-native-matrix-zip-install/archive-replay/latest%20research/matrix/validation.json)
+Packaged matrix and spatial checks (`../build/native-format-closeout/validation-packet/current-native-matrix-zip-install/archive-replay/latest research/matrix/validation.json`, local artifact not retained)
 [Fresh-host checker local receipt](../build/qpx-host-zip-report/handoff.json)
 
 ## Verified locally - index the native Matrix Market export archive
@@ -5129,7 +5129,7 @@ handoffs passed preflight with their original check selection. Hosted validation
 awaits a prepared release tag carrying the staged assets.
 
 [Windows handoff](../build/native-format-closeout/validation-packet/current-native-gzip-install/windows-native-handoff/handoff.json)
-[Packaged matrix and spatial checks](../build/native-format-closeout/validation-packet/current-native-gzip-install/archive-replay/latest%20research/matrix-resumed/validation.json)
+Packaged matrix and spatial checks (`../build/native-format-closeout/validation-packet/current-native-gzip-install/archive-replay/latest research/matrix-resumed/validation.json`, local artifact not retained)
 [Fresh-host checker local receipt](../build/qpx-host-gzip-report/handoff.json)
 
 ## Verified locally - gzip Matrix Market exchange inputs
@@ -5192,7 +5192,7 @@ prepared release tag carrying the staged assets.
 [Windows handoff](../build/native-format-closeout/validation-packet/current-native-position-install/windows-native-handoff/handoff.json)
 [Archive checksums](../build/native-format-closeout/validation-packet/current-native-position-install/windows-native-handoff/SHA256SUMS.txt)
 [Archive installation and removal](../build/native-format-closeout/validation-packet/current-native-position-install/handoff-archive-installation-removal.json)
-[Packaged matrix and spatial checks](../build/native-format-closeout/validation-packet/current-native-position-install/archive-replay/latest%20research/matrix/validation.json)
+Packaged matrix and spatial checks (`../build/native-format-closeout/validation-packet/current-native-position-install/archive-replay/latest research/matrix/validation.json`, local artifact not retained)
 
 ## Verified locally - re-export restored spatial positions
 
@@ -5734,7 +5734,7 @@ a separate step.
 
 [Optional provider archive](../build/native-format-closeout/validation-packet/full-native-install/material-review/provider-handoff/qupathxx-windows-x64-optional-providers.zip)
 [Co-install and removal receipt](../build/native-format-closeout/validation-packet/full-native-install/material-review/provider-handoff/installation-removal.json)
-[Workflow reports](../build/native-format-closeout/validation-packet/full-native-install/material-review/provider-handoff/research%20outputs/validation.json)
+Workflow reports (`../build/native-format-closeout/validation-packet/full-native-install/material-review/provider-handoff/research outputs/validation.json`, local artifact not retained)
 
 ## Verified locally - stage the current Windows native payload and source
 
@@ -6271,7 +6271,7 @@ the TMA route's error status. Using the batch dispatcher's existing exit
 status 2 resolved it without a rebuild. Continue with the next demonstrated
 workflow gap.
 
-[Cell-table baseline](../build/native-format-closeout/validation-packet/analysis-protected-project-assets/cell-baseline.log)
+Cell-table baseline (`../build/native-format-closeout/validation-packet/analysis-protected-project-assets/cell-baseline.log`, local artifact not retained)
 [Aggregation baseline](../build/native-format-closeout/validation-packet/analysis-protected-project-assets/agg-baseline.log)
 [Differential baseline](../build/native-format-closeout/validation-packet/analysis-protected-project-assets/de-baseline.log)
 [CLI checks](../build/native-format-closeout/validation-packet/analysis-protected-project-assets/verified/validation.json)
@@ -6507,7 +6507,7 @@ the existing host, probes and codec builds reused. The baseline exposed a
 text-only error shared by both providers. The shared decoder now owns the
 typed lookup and its diagnostic. Continue with the next demonstrated gap.
 
-[Retained refusal](../build/native-format-closeout/validation-packet/arrow-dictionary-integers/baseline.log)
+Retained refusal (`../build/native-format-closeout/validation-packet/arrow-dictionary-integers/baseline.log`, local artifact not retained)
 [Matrix checks](../build/native-format-closeout/validation-packet/arrow-dictionary-integers/matrix-validation/validation.json)
 [Point checks](../build/native-format-closeout/validation-packet/arrow-dictionary-integers/points-validation/validation.json)
 [Relocated package checks](../build/native-format-closeout/validation-packet/arrow-dictionary-integers/relocated.json)
