@@ -21,12 +21,70 @@ void check(bool value, const char* why) {
     if (!value)
         throw std::runtime_error(why);
 }
-struct Transport : OmeroTransport {
+struct Transport : OmeroSessionTransport {
     std::map<std::string, OmeroHttpResponse> responses;
     std::vector<std::string> requests;
+    std::vector<std::string> session_requests;
+    bool private_fixture = false, open = false, logged_in = false;
+    unsigned login_calls = 0, closed = 0;
+    OmeroHttpResponse login_reply{200, "application/json", {}, {}};
+    Json last_roi_write;
+    unsigned roi_writes = 0;
+    bool apply_roi_write = false, reject_roi_write = false;
     OmeroHttpResponse get(const std::string& url, std::size_t, std::uint32_t,
                           const std::atomic<bool>*) override {
         requests.push_back(url);
+        if (private_fixture && url == server + "api/v0/m/images/7/")
+            return {403, "application/json", {}, {}};
+        return lookup(url);
+    }
+    void begin_session(const std::string& base) override {
+        check(!open && base == server, "CLI opened an unexpected OMERO session");
+        open = true;
+    }
+    void end_session() noexcept override {
+        ++closed;
+        open = logged_in = false;
+    }
+    OmeroHttpResponse session_get(const std::string& url, std::size_t, std::uint32_t,
+                                  const std::atomic<bool>*) override {
+        check(open && url.rfind(server, 0) == 0 && url.rfind(server + "external/", 0) != 0,
+              "Private session was used outside the OMERO routes");
+        check(logged_in || url == server + "api/" || url == server + "api/v0/token/",
+              "OMERO queried a private route before login");
+        session_requests.push_back(url);
+        return lookup(url);
+    }
+    OmeroHttpResponse post_login(const std::string& form, std::size_t, std::uint32_t,
+                                 const std::atomic<bool>*) override {
+        check(open && !logged_in && session_requests.back() == server + "api/v0/token/",
+              "OMERO login did not follow its token request");
+        check(form == "server=2&username=viewer%20%26&password=pa%25ss%26%3D%20%2B&csrfmiddlewaretoken=token132",
+              "OMERO login did not encode its form fields exactly");
+        ++login_calls;
+        logged_in = login_reply.status == 200;
+        return login_reply;
+    }
+    OmeroHttpResponse post_roi_update(const std::string& body, const std::string& csrf, std::size_t,
+                                      std::uint32_t, const std::atomic<bool>*) override {
+        check(open && logged_in && csrf == "token132" && session_requests.back() == server + "api/v0/token/",
+              "OMERO write did not use a fresh token in the authenticated session");
+        ++roi_writes;
+        last_roi_write = Json::parse(body);
+        auto update = last_roi_write.at("rois").at("modified").at(0);
+        const auto old_id = update.at("oldId").get<std::string>();
+        update.erase("oldId");
+        if (apply_roi_write) {
+            const auto route = server + "api/v0/m/images/1/rois/?offset=0&limit=200";
+            auto current = Json::parse(lookup(route).body);
+            current.at("data").at(0).at("shapes").at(0).update(update);
+            json(route, current);
+        }
+        const auto ack = reject_roi_write ? R"({"ids":{},"errors":["fixture failure"]})"
+                                          : Json{{"ids", {{old_id, old_id}}}}.dump();
+        return {200, "application/json", {}, {ack.begin(), ack.end()}};
+    }
+    OmeroHttpResponse lookup(const std::string& url) const {
         const auto found = responses.find(url);
         if (found == responses.end())
             throw std::runtime_error("Unexpected CLI request: " + url);
@@ -116,10 +174,10 @@ struct Result {
     std::string output, error;
 };
 Result invoke(std::vector<std::string> args, const std::shared_ptr<Transport>& transport,
-              bool cancelled = false) {
+              bool cancelled = false, std::istream* login_input = nullptr) {
     Streams streams;
     std::atomic<bool> cancellation{cancelled};
-    const auto status = detail::omero_cli(args, cancellation, transport);
+    const auto status = detail::omero_cli(args, cancellation, transport, login_input);
     return {status, streams.output.str(), streams.error.str()};
 }
 Result run(const std::string& command, std::vector<std::string> flags,
@@ -134,6 +192,168 @@ Json report(const Result& result) {
     check(json.at("schema") == "qpx.omero-cli/1" && json.at("server") == server,
           "CLI report contract changed");
     return json;
+}
+void private_routes(const fs::path& root) {
+    const auto credentials = "viewer &\r\npa%ss&= +\r\n";
+    const auto authenticated_fixture = [] {
+        auto transport = fixture();
+        transport->private_fixture = true;
+        transport->json(server + "api/v0/token/", {{"data", "token132"}});
+        transport->json(server + "login-reply", {{"success", true}});
+        transport->login_reply = transport->lookup(server + "login-reply");
+        return transport;
+    };
+    auto transport = authenticated_fixture();
+    check(run("image", {"--id", "7"}, transport).status == 1, "Private image allowed anonymous access");
+    const std::vector<std::string> auth{"image", "--server", server, "--id", "7", "--login-stdin", "2"};
+    check(invoke(auth, transport).status == 1 && transport->session_requests.empty(),
+          "Missing redirected credentials reached the transport");
+    std::istringstream overlong(std::string(1025, 'a') + "\nignored\n");
+    check(invoke(auth, transport, false, &overlong).status == 1 && transport->session_requests.empty(),
+          "Overlong login input reached the transport");
+    std::istringstream success(credentials);
+    check(report(invoke(auth, transport, false, &success)).at("image").at("pixels") == 19,
+          "Private OMERO image metadata was lost");
+    check(transport->login_calls == 1 && transport->closed == 1 && !transport->open,
+          "Private session was not released after a successful read");
+
+    transport = authenticated_fixture();
+    const std::string error_body = "{\"success\":false,\"error\":\"private-response-sentinel\"}";
+    transport->login_reply.body.assign(error_body.begin(), error_body.end());
+    std::istringstream denied(credentials);
+    const auto failure = invoke(auth, transport, false, &denied);
+    check(failure.status == 1 && failure.output.empty() && failure.error.find("login was refused") != std::string::npos &&
+          failure.error.find("private-response-sentinel") == std::string::npos && transport->closed == 1 &&
+          transport->session_requests.size() == 2, "Login failure leaked a response or queried data");
+
+    transport = authenticated_fixture();
+    transport->login_reply = {307, "text/html", "https://other.example/", {}};
+    std::istringstream post_redirect(credentials);
+    const auto post_refused = invoke(auth, transport, false, &post_redirect);
+    check(post_refused.status == 1 && post_refused.error.find("HTTP 307") != std::string::npos &&
+          transport->login_calls == 1 && transport->requests.empty() &&
+          transport->session_requests.size() == 2 && transport->closed == 1,
+          "OMERO followed a login redirect");
+
+    transport = authenticated_fixture();
+    transport->responses[server + "api/v0/m/images/7/"] = {302, "text/html", "https://other.example/", {}};
+    std::istringstream redirect(credentials);
+    const auto redirected = invoke(auth, transport, false, &redirect);
+    check(redirected.status == 1 && redirected.error.find("leaves the selected HTTPS server") != std::string::npos &&
+          transport->requests.empty() && transport->session_requests.size() == 3 && transport->closed == 1,
+          "Authenticated OMERO redirect left the selected base");
+
+    transport = authenticated_fixture();
+    auto response = transport->responses.at(server + "api/v0/m/images/7/");
+    auto image = Json::parse(response.body);
+    image["data"]["omero:details"]["externalInfo"]["Lsid"] = "s3://omero.example/external?anonymous=true";
+    transport->json(server + "api/v0/m/images/7/", image);
+    for (const auto* key : {".zgroup", ".zattrs", "0/.zarray", "0/0.0"})
+        transport->responses[server + "external/" + key] = transport->lookup(store + key);
+    std::istringstream raw_login(credentials);
+    const auto raw = invoke({"raw", "--server", server, "--id", "7", "--login-stdin", "2", "--x", "0",
+                            "--y", "0", "--width", "2", "--height", "2", "--bundle",
+                            (root / "private-raw.zip").u8string()}, transport, false, &raw_login);
+    check(report(raw).at("representation") == "original-channel-samples" &&
+          transport->requests.size() >= 4 && transport->closed == 1,
+          "Private metadata with an anonymous same-origin store failed");
+    for (const auto& url : transport->requests)
+        check(url.rfind(server + "external/", 0) == 0, "OMERO used the anonymous route for private data");
+    check(raw.output.find("token132") == std::string::npos && raw.output.find("pa%ss") == std::string::npos,
+          "Private OMERO report exposed credentials");
+}
+void captured_private_routes(const fs::path& root, const fs::path& capture) {
+    std::ifstream input(capture, std::ios::binary);
+    check(bool(input), "Missing captured OMERO response fixture");
+    const auto fixture = Json::parse(input);
+    check(fixture.at("user") == 2 && fixture.at("group") == 4 &&
+          fixture.at("anonymous_status") == 403 && fixture.at("bad_password_status") == 403,
+          "Unexpected private fixture identity");
+    auto transport = std::make_shared<Transport>();
+    for (const auto& entry : fixture.at("responses").items()) {
+        auto reply = entry.value();
+        if (entry.key() == "api/")
+            reply.at("data").at(0).at("url:base") = server + "api/v0/";
+        transport->json(server + entry.key(), reply);
+    }
+    transport->json(server + "api/v0/token/", {{"data", "token132"}});
+    const std::string success = R"({"success":true})";
+    transport->login_reply.body.assign(success.begin(), success.end());
+    const auto read = [&](const std::string& command, std::vector<std::string> args) {
+        std::vector<std::string> options{command, "--server", server, "--login-stdin", "2"};
+        options.insert(options.end(), args.begin(), args.end());
+        std::istringstream credentials("viewer &\npa%ss&= +\n");
+        return report(invoke(std::move(options), transport, false, &credentials));
+    };
+    for (const auto& [command, name] : {std::pair{"projects", "QPX Private Study"},
+                                      std::pair{"datasets", "QPX Private Acquisition"},
+                                      std::pair{"images", "QPX Private Image"}}) {
+        std::vector<std::string> options{"--limit", "10"};
+        if (std::string(command) != "projects") options.insert(options.end(), {"--id", "1"});
+        const auto value = read(command, std::move(options));
+        check(value.at("objects") == Json::array({{{"id", 1}, {"name", name}}}),
+              "Captured OMERO hierarchy changed during native replay");
+    }
+    const auto info = read("image", {"--id", "1"}).at("image");
+    check(info.at("pixels") == 1 && info.at("width") == 9 && info.at("height") == 7 &&
+          info.at("channels") == 1 && info.at("z_planes") == 2 && info.at("timepoints") == 2 &&
+          info.at("pixel_type") == "uint16", "Captured OMERO image metadata changed during native replay");
+    const auto original = root / "captured-roi.geojson";
+    check(read("rois", {"--id", "1", "--z", "1", "--t", "1", "--output", original.u8string()}).at("shapes") == 1,
+          "Captured OMERO ROI was lost");
+    auto geojson = Json::parse(std::ifstream(original, std::ios::binary));
+    auto& geometry = geojson.at("features").at(0).at("geometry");
+    const auto& original_shape = geojson.at("omero_source_shapes").at("1").at("source");
+    check(geometry.at("coordinates") == Json::array({2.25, 3.5}) && original_shape.at("TheC") == 0 &&
+          original_shape.at("TheZ") == 1 && original_shape.at("TheT") == 1,
+          "Captured OMERO ROI geometry or plane changed during native replay");
+    geometry["coordinates"] = Json::array({2.75, 4.0});
+    const auto edited = root / "captured-roi-edit.geojson", updates = root / "captured-roi-updates.json";
+    std::ofstream(edited, std::ios::binary) << geojson.dump();
+    read("roi-exchange", {"--id", "1", "--z", "1", "--t", "1", "--input", edited.u8string(),
+                          "--output", updates.u8string()});
+    const auto exchange = Json::parse(std::ifstream(updates, std::ios::binary));
+    const auto& roi = exchange.at("data").at(0);
+    const auto& shape = roi.at("shapes").at(0);
+    check(roi.at("@id") == 1 && shape.at("@id") == 1 && shape.at("X") == 2.75 && shape.at("Y") == 4.0 &&
+          shape.at("TheZ") == 1 && shape.at("TheT") == 1 && shape.at("TheC") == 0,
+          "Captured OMERO edits lost source identity or geometry");
+    check(transport->requests.empty() && transport->login_calls == 6 && transport->closed == 6,
+          "Captured OMERO replay escaped the authenticated session");
+    const std::vector<std::string> plane{"--id", "1", "--z", "1", "--t", "1", "--input"};
+    auto flags = plane;
+    flags.push_back(original.u8string());
+    check(read("roi-write", flags).at("state") == "unchanged" && transport->roi_writes == 0,
+          "Unchanged OMERO shapes were sent to the server");
+    flags.back() = edited.u8string();
+    check(run("roi-write", flags, transport).status == 2 && transport->roi_writes == 0,
+          "Unauthenticated write reached the transport");
+    const auto attempt = [&] {
+        std::vector<std::string> args{"roi-write", "--server", server, "--login-stdin", "2"};
+        args.insert(args.end(), flags.begin(), flags.end());
+        std::istringstream credentials("viewer &\npa%ss&= +\n");
+        return invoke(std::move(args), transport, false, &credentials);
+    };
+    transport->reject_roi_write = true;
+    check(attempt().error.find("not verified") != std::string::npos && transport->roi_writes == 1,
+          "Application errors in an HTTP 200 ROI response were accepted or retried");
+    transport->reject_roi_write = false;
+    check(attempt().error.find("not verified") != std::string::npos && transport->roi_writes == 2,
+          "Acknowledgement without matching readback was accepted or retried");
+    transport->apply_roi_write = true;
+    const auto written = read("roi-write", flags);
+    check(written.at("state") == "server-verified" && written.at("updated") == 1 &&
+          written.at("ids") == Json{{"1:1", "1:1"}} &&
+          written.at("before_rois_sha256") != written.at("after_rois_sha256"),
+          "ROI update did not report exact verified IDs and digests");
+    auto expected_write = shape;
+    expected_write.erase("omero:details");
+    expected_write["oldId"] = "1:1";
+    check(transport->last_roi_write == Json{{"imageId", 1}, {"rois", {{"modified", Json::array({expected_write})}}}},
+          "ROI update payload differed from the validated edit");
+    const auto stale = attempt();
+    check(stale.status == 1 && stale.error.find("exact source") != std::string::npos && transport->roi_writes == 3,
+          "Stale ROI edits were posted to the server");
 }
 void routes(const fs::path& root, const std::shared_ptr<Transport>& transport) {
     check(invoke({"--help"}, transport).status == 0 && transport->requests.empty(),
@@ -322,8 +542,9 @@ int main(int argc, char** argv) {
             std::cout << "Extended OMERO CLI checks require native Zarr and GeoJSON support\n";
             return 77;
         }
-        check(argc == 1 || argc == 5,
-              "Expected optional --reader-plugins MANIFEST --preview-jpeg JPEG");
+        const bool captured = argc == 3 && std::string(argv[1]) == "--private-response-capture";
+        check(argc == 1 || captured || argc == 5,
+              "Expected optional --private-response-capture JSON or --reader-plugins MANIFEST --preview-jpeg JPEG");
         const auto root =
             fs::current_path() /
             ("omero-cli-" +
@@ -332,6 +553,8 @@ int main(int argc, char** argv) {
         auto transport = fixture();
         routes(root, transport);
         refusals(root);
+        private_routes(root);
+        if (captured) captured_private_routes(root, fs::u8path(argv[2]));
         if (argc == 5) {
             check(std::string(argv[1]) == "--reader-plugins" &&
                       std::string(argv[3]) == "--preview-jpeg",

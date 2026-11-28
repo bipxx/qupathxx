@@ -17,6 +17,25 @@ biological validation and whole-slide execution are outside this checkpoint.
 Live service integration was excluded from this label checkpoint. The later
 [public OMERO client](omero-integration.md) is a separate owner-selected outcome.
 
+## DoG superpixels
+
+Use a saved area annotation on an RGB image to create regions from grayscale
+edges. The native method reads level-zero pixels and uses the arithmetic mean
+of encoded RGB. Two masked Gaussian filters at `sigma` and `1.6 × sigma`
+produce an absolute response. Four-connected local maxima at or above the
+response cutoff seed a watershed that resolves equal priorities in insertion
+order. A region survives when its mean grayscale value is in the inclusive
+range. Unselected and translucent pixels remain background.
+
+```text
+qupathxx_batch --dog-superpixels study.qpx regions-new.qpx --image 1 --roi 1 --dog-sigma 2 --minimum-response 1 --minimum-mean 10 --maximum-mean 230
+```
+
+Sigma is in level-zero pixels. Response and mean intensity are in encoded
+0–255 units. The output uses the existing label archive, measurement, and
+replay commands. QuPath uses ImageJ peak prominence and outline dilation,
+which can yield different partitions. [QuPath superpixels](https://qupath.readthedocs.io/en/stable/docs/tutorials/superpixels.html)
+
 ## SLIC regions
 
 Select an existing area object in a native project:
@@ -137,6 +156,36 @@ weights, vendor adapter or automatic download is included. This is a generic
 offline file contract, not qualified Cellpose/StarDist version compatibility.
 Local inputs do not become admitted dependencies, fixtures or package assets;
 the [material policy](licensing/restricted-materials.md) still applies.
+
+## Native InstanSeg nuclei
+
+The optional Windows x64 CLI runs the pinned `single_channel_nuclei` TorchScript
+model from the InstanSeg `instanseg_models_v0.1.2` release. Build with
+`QUPATHXX_BUILD_INSTANSEG=ON`, the LibTorch 2.14.1 OpenBLAS SDK `Torch_DIR`, and
+`QUPATHXX_INSTALL_SDK=OFF`. Add the SDK dependency DLL directory to `PATH` for
+the native executable. Use `OMP_NUM_THREADS=1` and `OPENBLAS_NUM_THREADS=1` to
+match the locally verified execution settings. The weights are supplied
+separately and must match the recorded SHA-256. [Model and runtime evidence](current-task.md#verified-locally---native-instanseg-nuclei-in-a-saved-project)
+
+```text
+qupathxx_labels --instanseg input.qpx result.qpx --image 1 --roi 1 --model C:/models/instanseg.pt
+qupathxx_labels --verify-labels result.qpx --image 1 --record RESULT_SHA256
+qupathxx_labels --export-labels result.qpx result.qpl --image 1 --record RESULT_SHA256 --format raster
+```
+
+Select a saved, pixel-aligned rectangular annotation with 32–256 pixels per
+axis at 0.5 µm in both XY directions. `--first-channel`, `--z`, and `--time`
+select the zero-based raw channel and plane. The C++ workflow converts finite
+raw samples to Float32 and normalizes the crop with linearly interpolated 0.1st
+and 99.9th percentiles and an epsilon of `1e-6`. It publishes contours in the
+original image frame and measures the original raw samples. Positive model
+label codes are retained on the corresponding objects. The saved recipe uses
+the absolute model path, and replay checks the model, native runtime, raw input
+and result identities. `--record-only` keeps the result without adding objects.
+
+This is a local CPU crop workflow. LibTorch allocations are separate from the
+native label work budget, and cancellation is observed at the boundaries of
+the model call. The verification covers a synthetic calibrated OME-TIFF fixture.
 
 ## Keep, replay and export
 

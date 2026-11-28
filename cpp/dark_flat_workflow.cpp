@@ -35,7 +35,14 @@ struct DarkFlatRequest::Data {
     DarkFlatRecipe recipe;std::shared_ptr<const ChannelSource> source;
     Data(const Document& doc,std::shared_ptr<ImageServer> dark,std::shared_ptr<ImageServer> flat,DarkFlatOptions options,const std::atomic<bool>* cancelled):authority(doc,RawRegionRequest{}){
         std::array<std::shared_ptr<ImageServer>,3> servers{doc.server(),std::move(dark),std::move(flat)};std::array<std::shared_ptr<const ChannelSource>,3> inputs;
-        for(std::size_t i=0;i<3;++i){workflow_checkpoint(cancelled);const auto& server=servers[i];if(!server || server->reader_id()!="tiff" || !server->tiff_view())throw std::invalid_argument("Saved dark/flat sources require open native TIFF readers");inputs[i]=original_channel_source(server,cancelled);recipe.sources[i]={server->source_locator(),"tiff",inputs[i]->sha256(),server->tiff_view()->series};}
+        for(std::size_t i=0;i<3;++i) {
+            workflow_checkpoint(cancelled);
+            const auto& server=servers[i];const auto view=server?server->tiff_view():nullptr;
+            if(!view || server->reader_id()!="tiff")throw std::invalid_argument("Saved dark/flat sources require open native TIFF readers");
+            if(i && (view->quarter_turns_clockwise || view->reflect_x || view->crop))
+                throw std::invalid_argument("Saved dark/flat fields require untransformed TIFF links");
+            inputs[i]=original_channel_source(server,cancelled);recipe.sources[i]={server->source_locator(),"tiff",inputs[i]->sha256(),view->series};
+        }
         source=dark_flat_channel_source(inputs[0],inputs[1],inputs[2],options);recipe.options=std::move(options);recipe.derived_source_sha256=source->sha256();recipe.validate();workflow_checkpoint(cancelled);
     }
 };

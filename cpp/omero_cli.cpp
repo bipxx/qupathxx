@@ -1,8 +1,10 @@
 #include "omero_cli.hpp"
 #include "qupathxx/omero_rois.hpp"
 #include "qupathxx/reader_plugins.hpp"
+#include "qupathxx/workflow.hpp"
 #include "export_output.hpp"
 #include <nlohmann/json.hpp>
+#include <array>
 #include <charconv>
 #include <filesystem>
 #include <fstream>
@@ -21,7 +23,8 @@ enum class Command {
     PreviewProject,
     Raw,
     Rois,
-    RoiExchange
+    RoiExchange,
+    RoiWrite
 };
 
 struct Options {
@@ -29,6 +32,7 @@ struct Options {
     std::string server, output, manifest, input, receipt, bundle;
     std::uint64_t id = 0, offset = 0;
     std::uint32_t limit = 100;
+    std::uint32_t login_server = 0;
     OmeroLimits limits;
     OmeroRawOptions raw_options;
     OmeroRoiOptions roi_options;
@@ -37,18 +41,20 @@ struct Options {
 
 constexpr const char* usage =
     "Usage: qupathxx_omero "
-    "projects|datasets|images|image|preview|preview-project|raw|rois|roi-exchange --server "
+    "projects|datasets|images|image|preview|preview-project|raw|rois|roi-exchange|roi-write --server "
     "HTTPS_URL [--id ID --offset N --limit N --output NEW_FILE --reader-plugins ABS_MANIFEST "
-    "--timeout-ms N --preview-bytes N]\n"
+    "--timeout-ms N --preview-bytes N --login-stdin SERVER_ID]\n"
     "raw: --x N --y N --width N --height N [--first-channel N --channels N --z N --t N] "
     "(--bundle NEW.zip | --output NEW.npy --receipt NEW.json) [--transfer-bytes N --max-chunks N]\n"
     "rois: --id IMAGE [--z N --t N] --output NEW.geojson [--reader-plugins ABS_MANIFEST]\n"
     "roi-exchange: --id IMAGE [--z N --t N] --input EDITED.geojson --output NEW.json "
     "[--reader-plugins ABS_MANIFEST]\n"
+    "roi-write: --id IMAGE [--z N --t N] --input EDITED.geojson --login-stdin SERVER_ID\n"
     "verify-raw-bundle INPUT.zip: verify a native raw bundle offline\n"
     "extract-raw-bundle INPUT.zip NEW.npy: extract the verified NPY member offline\n"
-    "Public, GET-only OMERO.web API v0. Raw blocks require an explicit anonymous open NGFF "
-    "association. ROI updates/results are offline files; no server writes. Previews remain "
+    "For private access, supply UTF-8 username and password as two "
+    "lines on redirected stdin. Raw blocks require an explicit anonymous open NGFF "
+    "association. Only roi-write submits edits to OMERO.iviewer. Previews remain "
     "uncalibrated rendered thumbnails.\n";
 
 Command command(const std::string& name) {
@@ -61,7 +67,8 @@ Command command(const std::string& name) {
         {"preview-project", Command::PreviewProject},
         {"raw", Command::Raw},
         {"rois", Command::Rois},
-        {"roi-exchange", Command::RoiExchange}};
+        {"roi-exchange", Command::RoiExchange},
+        {"roi-write", Command::RoiWrite}};
     for (const auto& entry : commands)
         if (name == entry.first)
             return entry.second;
@@ -80,11 +87,12 @@ bool writes_file(Command c) {
 }
 bool reads_plugins(Command c) {
     return c == Command::PreviewProject || c == Command::Raw || c == Command::Rois ||
-           c == Command::RoiExchange;
+           c == Command::RoiExchange || c == Command::RoiWrite;
 }
 bool selects_roi_plane(Command c) {
-    return c == Command::Rois || c == Command::RoiExchange;
+    return c == Command::Rois || c == Command::RoiExchange || c == Command::RoiWrite;
 }
+bool reads_roi_edits(Command c) { return c == Command::RoiExchange || c == Command::RoiWrite; }
 
 std::uint64_t integer(const std::string& text) {
     std::uint64_t n = 0;
@@ -112,7 +120,7 @@ bool raw_option(const std::string& flag) {
 }
 void require_option(Command c, const std::string& flag) {
     bool allowed;
-    if (flag == "--server" || flag == "--timeout-ms")
+    if (flag == "--server" || flag == "--timeout-ms" || flag == "--login-stdin")
         allowed = true;
     else if (flag == "--id")
         allowed = c != Command::Projects;
@@ -127,7 +135,7 @@ void require_option(Command c, const std::string& flag) {
     else if (flag == "--receipt" || flag == "--bundle")
         allowed = c == Command::Raw;
     else if (flag == "--input")
-        allowed = c == Command::RoiExchange;
+        allowed = reads_roi_edits(c);
     else if (flag == "--z" || flag == "--t")
         allowed = c == Command::Raw || selects_roi_plane(c);
     else if (raw_option(flag))
@@ -178,7 +186,11 @@ Options parse_options(const std::vector<std::string>& args) {
         const auto& value = args[i];
         if (flag == "--server")
             options.server = value;
-        else if (flag == "--output")
+        else if (flag == "--login-stdin") {
+            options.login_server = std::uint32_t(bounded_integer(value, UINT32_MAX, "OMERO login server ID exceeds UInt32"));
+            if (!options.login_server)
+                throw std::invalid_argument("OMERO login server ID must be positive");
+        } else if (flag == "--output")
             options.output = value;
         else if (flag == "--reader-plugins")
             options.manifest = value;
@@ -221,7 +233,8 @@ Options parse_options(const std::vector<std::string>& args) {
         (seen.count("--reader-plugins") && options.manifest.empty()) ||
         (options.command == Command::Raw &&
          ((!bundle && options.receipt.empty()) || !seen.count("--width") || !seen.count("--height"))) ||
-        (options.command == Command::RoiExchange && options.input.empty()))
+        (reads_roi_edits(options.command) && options.input.empty()) ||
+        (options.command == Command::RoiWrite && !options.login_server))
         throw std::invalid_argument("OMERO arguments do not match the selected command");
     options.limits.validate();
     options.raw_options.validate();
@@ -276,14 +289,36 @@ OmeroPage list_page(OmeroClient& client, const Options& options,
     }
 }
 
+std::string login_line(std::istream& input, std::size_t limit) {
+    std::array<char, 4098> buffer{};
+    if (!input.getline(buffer.data(), static_cast<std::streamsize>(limit + 2)))
+        throw std::invalid_argument("OMERO login requires two bounded lines on redirected stdin");
+    auto count = static_cast<std::size_t>(input.gcount());
+    if (!input.eof())
+        --count; // getline counts the delimiter when it consumes it.
+    if (count && buffer[count - 1] == '\r')
+        --count;
+    if (!count || count > limit)
+        throw std::invalid_argument("OMERO login requires two bounded lines on redirected stdin");
+    return {buffer.data(), count};
+}
+
 Json execute(const Options& options, const std::atomic<bool>& cancelled,
-             std::shared_ptr<OmeroTransport> transport) {
+             std::shared_ptr<OmeroTransport> transport, std::istream* login_input) {
     preflight(options);
     const auto input =
-        options.command == Command::RoiExchange ? read_roi_input(options.input) : std::string{};
+        reads_roi_edits(options.command) ? read_roi_input(options.input) : std::string{};
     OmeroClient client(options.server, transport ? std::move(transport) : native_omero_transport(),
                        options.limits);
-    client.connect(&cancelled);
+    if (options.login_server) {
+        if (!login_input)
+            throw std::invalid_argument("OMERO private login requires redirected stdin");
+        workflow_checkpoint(&cancelled);
+        client.connect_authenticated({options.login_server, login_line(*login_input, 1024),
+                                      login_line(*login_input, 4096)}, &cancelled);
+    } else {
+        client.connect(&cancelled);
+    }
     Json report = {{"schema", "qpx.omero-cli/1"}, {"server", client.server()}};
     if (lists_objects(options.command)) {
         const auto page = list_page(client, options, &cancelled);
@@ -320,6 +355,8 @@ Json execute(const Options& options, const std::atomic<bool>& cancelled,
         save_omero_roi_text(exchanged, options.output, &cancelled);
         report["state"] = "saved-offline-exchange";
         report["shapes"] = Json::parse(exchanged).at("results").size();
+    } else if (options.command == Command::RoiWrite) {
+        report.update(Json::parse(client.write_roi_edits(options.id, input, options.roi_options, &cancelled)));
     } else {
         const auto result = client.preview(options.id, &cancelled);
         if (options.command == Command::PreviewProject)
@@ -336,7 +373,7 @@ Json execute(const Options& options, const std::atomic<bool>& cancelled,
 } // namespace
 
 int omero_cli(const std::vector<std::string>& args, const std::atomic<bool>& cancelled,
-              std::shared_ptr<OmeroTransport> transport) {
+              std::shared_ptr<OmeroTransport> transport, std::istream* login_input) {
     try {
         if (args.empty() || args == std::vector<std::string>{"--help"}) {
             std::cout << usage;
@@ -362,7 +399,7 @@ int omero_cli(const std::vector<std::string>& args, const std::atomic<bool>& can
         if (!options.manifest.empty())
             configure_reader_plugins(options.manifest);
         try {
-            std::cout << execute(options, cancelled, std::move(transport)).dump() << '\n';
+            std::cout << execute(options, cancelled, std::move(transport), login_input).dump() << '\n';
             return 0;
         } catch (const std::exception& error) {
             std::cerr << error.what() << '\n';

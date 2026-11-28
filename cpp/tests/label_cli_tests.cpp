@@ -44,6 +44,29 @@ std::string success(const std::vector<std::string>& args, std::atomic<bool>& can
         throw std::runtime_error("Label CLI failed: " + log.err.str());
     return log.out.str();
 }
+void dog(const fs::path& root, std::atomic<bool>& cancelled) {
+    Project p;
+    auto doc = std::make_shared<Document>(Image(3, 1, {0, 0, 0, 255, 255, 255, 0, 0, 0}));
+    doc->add_rectangle({0, 0, 3, 1}, "Area");
+    p.add_document(doc);
+    const auto input = (root / "dog-input.qpx").u8string();
+    const auto output = (root / "dog-output.qpx").u8string();
+    const auto raster = (root / "dog.qpl").u8string();
+    p.save_new(input);
+    const auto before = bytes(input);
+    const auto report = success({"batch", "--dog-superpixels", input, output, "--image", "1",
+                                 "--roi", "1", "--dog-sigma", ".5", "--minimum-mean", "85"}, cancelled);
+    check(report.find("\"method\":\"dog-superpixels\"") != std::string::npos &&
+          report.find("\"published_objects\":1") != std::string::npos, "DoG CLI publish differs");
+    const auto saved = Project::open_without_journal_recovery(output)->document(1);
+    const auto id = label_analysis_ids(*saved).at(0);
+    check(success({"batch", "--verify-labels", output, "--image", "1", "--record", id}, cancelled)
+              .find("\"method\":\"dog-superpixels\"") != std::string::npos, "DoG exact replay differs");
+    success({"batch", "--export-labels", output, raster, "--image", "1", "--record", id,
+             "--format", "raster"}, cancelled);
+    check(open_label_raster(raster).labels() == std::vector<std::uint32_t>{1, 1, 1} &&
+          before == bytes(input), "DoG CLI exports or source file differ");
+}
 void slic(const fs::path& root, std::atomic<bool>& cancelled) {
     Project p;
     std::vector<std::uint8_t> pixels(8 * 4 * 3, 0);
@@ -273,6 +296,7 @@ int main() {
              std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         check(fs::create_directory(root), "Unique CLI fixture directory");
         slic(root, cancelled);
+        dog(root, cancelled);
         raw(root, cancelled);
         verified_raw_source(root, cancelled);
         std::cout << "Native label CLI: SLIC/spots/offline masks, source preservation, "

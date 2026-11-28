@@ -13,9 +13,8 @@ struct OmeroLimits {
     std::uint32_t timeout_ms = 15000;
     void validate() const;
 };
-// Bounded GET-only transport. No credentials, cookies or live Document pointers
-// belong to the protocol. Native implementations must disable automatic redirects
-// and implicit authentication; the client admits same-server redirects explicitly.
+// Bounded anonymous GET transport. Implementations disable cookies, automatic
+// redirects and implicit authentication. The client admits same-server redirects.
 struct OmeroHttpResponse {
     std::uint32_t status = 0;
     std::string content_type, location;
@@ -27,7 +26,24 @@ class OmeroTransport {
     virtual OmeroHttpResponse get(const std::string& https_url, std::size_t byte_limit,
                                   std::uint32_t timeout_ms, const std::atomic<bool>* cancelled) = 0;
 };
+// The opt-in session is separate from the anonymous GET route. Only the client
+// that successfully opened a session owns its close.
+class OmeroSessionTransport : public OmeroTransport {
+  public:
+    virtual void begin_session(const std::string& https_base) = 0;
+    virtual void end_session() noexcept = 0;
+    virtual OmeroHttpResponse session_get(const std::string&, std::size_t, std::uint32_t,
+                                          const std::atomic<bool>*) = 0;
+    virtual OmeroHttpResponse post_login(const std::string& form, std::size_t, std::uint32_t,
+                                         const std::atomic<bool>*) = 0;
+    virtual OmeroHttpResponse post_roi_update(const std::string& json, const std::string& csrf,
+                                              std::size_t, std::uint32_t, const std::atomic<bool>*);
+};
 std::shared_ptr<OmeroTransport> native_omero_transport();
+struct OmeroLogin {
+    std::uint32_t server_id = 0;
+    std::string username, password;
+};
 struct OmeroObject {
     std::uint64_t id = 0;
     std::string name;
@@ -88,7 +104,7 @@ class OmeroPreview {
     explicit OmeroPreview(std::shared_ptr<const Data>);
     friend class OmeroClient;
 };
-// Public OMERO.web JSON API v0 profile. Each client has one native owner thread.
+// Read-only OMERO.web JSON API v0 profile. Each client has one native owner thread.
 // Metadata and rendered thumbnails are distinct from original raw samples.
 class OmeroClient {
   public:
@@ -97,6 +113,7 @@ class OmeroClient {
     ~OmeroClient();
     OmeroClient(const OmeroClient&) = delete;
     void connect(const std::atomic<bool>* cancelled = nullptr);
+    void connect_authenticated(const OmeroLogin&, const std::atomic<bool>* cancelled = nullptr);
     const std::string& server() const;
     OmeroPage projects(std::uint64_t offset = 0, std::uint32_t limit = 100,
                        const std::atomic<bool>* cancelled = nullptr);
@@ -114,11 +131,16 @@ class OmeroClient {
                                              const std::atomic<bool>* cancelled = nullptr);
     std::shared_ptr<const OmeroRois> rois(std::uint64_t, OmeroRoiOptions = {},
                                           const std::atomic<bool>* cancelled = nullptr);
+    // Existing same-type vector edits with exact source validation and readback.
+    std::string write_roi_edits(std::uint64_t, const std::string& edited_geojson, OmeroRoiOptions = {},
+                                const std::atomic<bool>* cancelled = nullptr);
 
   private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
     std::vector<std::uint8_t> json_get(const std::string&, const std::atomic<bool>*);
+    void require_private_session() const;
+    std::vector<std::uint8_t> submit_roi_update(const std::string&, const std::atomic<bool>*);
     OmeroHttpResponse store_get(const std::string& base, const std::string& key, std::size_t cap,
                                 const std::atomic<bool>*);
     std::vector<std::uint8_t> mask_get(std::uint64_t shape, std::size_t cap,

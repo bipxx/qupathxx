@@ -5,6 +5,7 @@
 namespace qpx {
 enum class TmaPolarity { DarkOnLight, LightOnDark };
 enum class TmaCoreUnits { Pixels, Micrometers };
+struct TmaPreviewWindow { std::int32_t x, y, width, height; };
 
 // Pixel sizes use level-zero coordinates. Physical calibration is never guessed.
 struct TmaDearrayOptions {
@@ -22,6 +23,8 @@ struct TmaDearrayOptions {
     std::size_t max_candidates=10000,work_bytes=64*1024*1024;
     std::uint64_t pair_checks=50000000;
     std::string name="Detected TMA";
+    // Half-open window in the resolved thumbnail's pixel grid.
+    std::optional<TmaPreviewWindow> preview_window;
     void validate() const;
 };
 struct TmaDearrayCoreSize {

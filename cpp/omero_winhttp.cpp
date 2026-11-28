@@ -3,6 +3,7 @@
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <mutex>
 #include <stdexcept>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -65,10 +66,62 @@ std::string header(HINTERNET request, DWORD id) {
                                 WINHTTP_NO_HEADER_INDEX));
     return utf8(std::wstring(buffer.data(), size / sizeof(wchar_t)));
 }
-class Transport final : public OmeroTransport {
+std::unique_ptr<Handle> open_session() {
+    return std::make_unique<Handle>(WinHttpOpen(L"qupathxx-omero/1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                                              WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+}
+class Transport final : public OmeroSessionTransport {
   public:
     OmeroHttpResponse get(const std::string& url, std::size_t limit, std::uint32_t timeout,
                           const std::atomic<bool>* cancelled) override {
+        return request(url, limit, timeout, cancelled, nullptr);
+    }
+    void begin_session(const std::string& https_base) override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (session_)
+            throw std::logic_error("OMERO transport already owns a private session");
+        if (https_base.empty() || https_base.back() != '/')
+            throw std::invalid_argument("OMERO session requires a canonical HTTPS base");
+        base_ = https_base;
+        session_ = open_session();
+    }
+    void end_session() noexcept override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        session_.reset();
+        base_.clear();
+    }
+    OmeroHttpResponse session_get(const std::string& url, std::size_t limit, std::uint32_t timeout,
+                                  const std::atomic<bool>* cancelled) override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!session_ || url.rfind(base_, 0) != 0 || url.find_first_of("%\\#\r\n") != std::string::npos ||
+            url.find('\0') != std::string::npos || url.find("..", base_.size()) != std::string::npos)
+            throw std::invalid_argument("OMERO session request leaves the selected HTTPS base");
+        return request(url, limit, timeout, cancelled, session_.get());
+    }
+    OmeroHttpResponse post_login(const std::string& form, std::size_t limit, std::uint32_t timeout,
+                                 const std::atomic<bool>* cancelled) override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!session_ || form.empty() || form.size() > 16 * 1024)
+            throw std::invalid_argument("Invalid OMERO login request");
+        return request(base_ + "api/v0/login/", limit, timeout, cancelled, session_.get(), &form);
+    }
+    OmeroHttpResponse post_roi_update(const std::string& json, const std::string& csrf, std::size_t limit,
+                                      std::uint32_t timeout, const std::atomic<bool>* cancelled) override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!session_ || json.empty() || json.size() > 16u * 1024 * 1024 || csrf.empty() || csrf.size() > 128 ||
+            csrf.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != std::string::npos)
+            throw std::invalid_argument("Invalid OMERO ROI update request");
+        return request(base_ + "iviewer/persist_rois/", limit, timeout, cancelled, session_.get(), &json, csrf);
+    }
+
+  private:
+    std::mutex mutex_;
+    std::unique_ptr<Handle> session_;
+    std::string base_;
+
+    OmeroHttpResponse request(const std::string& url, std::size_t limit, std::uint32_t timeout,
+                              const std::atomic<bool>* cancelled, Handle* session,
+                              const std::string* payload = nullptr, const std::string& csrf = {}) {
         workflow_checkpoint(cancelled);
         if (url.size() > 4096 || !limit || limit > 64u * 1024 * 1024 || timeout < 100 ||
             timeout > 60000)
@@ -93,26 +146,33 @@ class Transport final : public OmeroTransport {
                                           : std::wstring(L"/");
         if (parts.dwExtraInfoLength)
             path.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
-        Handle session(WinHttpOpen(L"qupathxx-omero/1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                                   WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
-        checked(WinHttpSetTimeouts(session.value, int(timeout), int(timeout), int(timeout),
+        const auto anonymous = session ? nullptr : open_session();
+        const auto handle = session ? session->value : anonymous->value;
+        checked(WinHttpSetTimeouts(handle, int(timeout), int(timeout), int(timeout),
                                    int(timeout)));
-        Handle connection(WinHttpConnect(session.value, host.c_str(), parts.nPort, 0));
-        Handle request(WinHttpOpenRequest(connection.value, L"GET", path.c_str(), nullptr,
-                                          WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+        Handle connection(WinHttpConnect(handle, host.c_str(), parts.nPort, 0));
+        const auto referer = payload ? wide(base_) : std::wstring{};
+        Handle request(WinHttpOpenRequest(connection.value, payload ? L"POST" : L"GET", path.c_str(), nullptr,
+                                          payload ? referer.c_str() : WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                           WINHTTP_FLAG_SECURE));
-        DWORD disable =
-            WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_AUTHENTICATION | WINHTTP_DISABLE_COOKIES;
+        DWORD disable = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_AUTHENTICATION;
+        if (!session)
+            disable |= WINHTTP_DISABLE_COOKIES;
         checked(WinHttpSetOption(request.value, WINHTTP_OPTION_DISABLE_FEATURE, &disable,
                                  sizeof(disable)));
         DWORD policy = WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;
         checked(WinHttpSetOption(request.value, WINHTTP_OPTION_AUTOLOGON_POLICY, &policy,
                                  sizeof(policy)));
         checkpoint();
-        checked(WinHttpSendRequest(
-                    request.value,
-                    L"Accept: application/json, image/jpeg\r\nAccept-Encoding: identity\r\n",
-                    DWORD(-1), WINHTTP_NO_REQUEST_DATA, 0, 0, 0),
+        std::wstring headers = L"Accept: application/json, image/jpeg\r\nAccept-Encoding: identity\r\n";
+        if (!csrf.empty())
+            headers += L"Content-Type: application/json\r\nX-CSRFToken: " + wide(csrf) + L"\r\n";
+        else if (payload)
+            headers += L"Content-Type: application/x-www-form-urlencoded\r\n";
+        const auto length = payload ? DWORD(payload->size()) : 0;
+        checked(WinHttpSendRequest(request.value, headers.c_str(), DWORD(-1),
+                                   payload ? const_cast<char*>(payload->data()) : WINHTTP_NO_REQUEST_DATA,
+                                   length, length, 0),
                 "SendRequest");
         checkpoint();
         checked(WinHttpReceiveResponse(request.value, nullptr), "ReceiveResponse");

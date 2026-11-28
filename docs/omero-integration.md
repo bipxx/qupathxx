@@ -1,6 +1,6 @@
-# Native public OMERO integration
+# Native OMERO integration
 
-The optional C++ client connects to public OMERO.web JSON API v0 servers. It
+The optional C++ client connects to OMERO.web JSON API v0 servers. It
 browses projects/datasets/images, reads typed original-image metadata, downloads
 rendered JPEG thumbnails, saves owned preview projects, retrieves bounded raw
 blocks from explicitly linked open NGFF stores, and exchanges supported ROIs
@@ -9,8 +9,9 @@ All interpretation, identity checks, output and project work is native. It uses
 the existing admitted JPEG plugin; no file-reader ABI or automatic reader
 selection changed. OMERO is a service, not another file format.
 
-This is a public, read-only Windows x64 profile. Private login/SSO, uploads,
-server write-back and whole-slide streaming are not implemented. A preview is explicitly
+The Windows x64 profile supports public and authenticated reads and verified
+same-type vector ROI updates through OMERO.iviewer. SSO, image uploads and
+whole-slide streaming remain outside this profile. A preview is explicitly
 `uncalibrated-server-thumbnail-rgb8`; it is not a quantitative substitute for the
 original image. Original dimensions, channel/type/plane counts and physical
 quantities are reported separately. No plane selection, spatial registration or
@@ -44,12 +45,36 @@ up to64MiB. Preview-project decoding additionally admits at most1M pixels by
 default, independently of the existing codec's bounded private workspace.
 
 HTTPS certificate validation stays enabled. The client does not accept URL
-credentials, use implicit Windows authentication or retain cookies. Redirects
+credentials or use implicit Windows authentication. Public requests discard cookies. Redirects
 are explicit, limited to three and restricted to the selected HTTPS server/base
 path. HTML login/viewer pages, unsupported API versions and HTTP errors refuse;
 server error bodies are not printed. Cancellation is checked around requests,
 response chunks and output; an in-flight synchronous Windows call remains subject
 to its configured I/O timeout.
+
+## Private read access
+
+Add `--login-stdin SERVER_ID` to a network command for password-based private
+access. Use the OMERO server ID listed by the selected web deployment's
+`/api/v0/servers/` endpoint. Supply the UTF-8 username and password on separate
+lines through redirected standard input from your credential provider.
+
+```text
+credential-provider | qupathxx_omero image --server https://omero.example/ --login-stdin 1 --id 7
+```
+
+The native client requests the CSRF token and sends the login form to the
+same HTTPS deployment. The session cookie stays in memory for the client
+instance and is discarded locally when it closes. External NGFF requests are
+anonymous, including when the store shares the OMERO hostname. The raw
+route still requires the image's explicit anonymous NGFF association.
+[OMERO JSON API login](https://omero.readthedocs.io/en/v5.6.16-1/developers/json-api.html#login)
+
+The local upstream deployment verified the denied and successful private
+access outcomes. CTest replays the captured private hierarchy, metadata and
+point ROI through the native CLI. Native private HTTPS still needs an
+end-to-end run against a TLS-trusted deployment.
+[Local verification](current-task.md#verified-locally---replay-responses-from-a-private-omero-deployment)
 
 ## Snapshot and project contracts
 
@@ -159,8 +184,7 @@ stroke-color changes, class names, scalar measurement values, probability and
 metadata facts are associated with the original ROI/shape IDs. Nonfinite scalar
 facts use explicit strings. The file is `qpx.omero-roi-exchange/1`: supported
 shape updates plus associated results, with its own digest. A selected subset
-means updates to that subset, never deletion of omitted server ROIs. This profile
-does not create new server identities or implement remote writes.
+means updates to that subset. `roi-exchange` saves an offline file.
 
 Raster Mask support requires admitted `org.qupathxx.png` in `--reader-plugins`.
 The native mask endpoint must return exact-size RGBA8, transparent-black
@@ -184,6 +208,28 @@ metadata and the exact-size PNG at `/webgateway/render_shape_mask/<shape-id>/`.
 Server operators control public route access through the OMERO.web URL filter.
 [Source-scoped evidence](benchmarks/omero/README.md) ·
 [OMERO.web public publishing documentation](https://omero.readthedocs.io/en/stable/sysadmins/public.html)
+
+## Submit vector ROI edits to OMERO.iviewer
+
+Use `roi-write` with the source-bound GeoJSON from `rois`, the same image and
+plane selection, and credentials for an account allowed to edit those ROIs.
+The selected OMERO.web deployment must expose the OMERO.iviewer endpoint.
+
+```text
+credential-provider | qupathxx_omero roi-write --server https://omero.example/ --login-stdin 1 --id 7 --z 1 --t 1 --input edited.geojson
+```
+
+The command reads current ROIs and submits one batch of changed existing
+vector shapes with their original IDs and types. Omitted and unchanged shapes
+stay in place. New shapes, deletions, type conversions, raster edits and
+result-table upload are outside this profile. Class and measurement data can
+still be saved through `roi-exchange`. [OMERO.iviewer endpoint](https://github.com/ome/omero-iviewer/blob/v0.21.0/plugin/omero_iviewer/views.py)
+
+`server-verified` requires the expected acknowledgement IDs and exact readback
+of the selected ROI collection. The endpoint offers separate read, write and
+readback requests. Concurrent changes or a lost response can leave the result
+uncertain. The client sends no automatic retry. Reread the current ROIs if the
+command cannot verify the update. [Verification](current-task.md#verified-locally---omeroiviewer-point-write-back)
 
 ## Open-source and public-reference evidence
 

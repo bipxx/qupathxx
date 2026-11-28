@@ -131,7 +131,19 @@ CoordinateFrame image_coordinate_frame(const Document& document,std::string id,O
         file_identity(digest,*source->primary,cancelled);digest.integer(source->companions.size());
         for(const auto& file:source->companions)file_identity(digest,file,cancelled);
         if(source->scope=="directory_store"){server->require_raw_current(cancelled);hash_text(digest,source->directory_sha256);}
-        const auto view=server->raw_view();digest.integer(bool(view));if(view)digest.integer(view->series);
+        const auto view=server->raw_view();digest.integer(bool(view));if(view) {
+            digest.integer(view->series);
+            if(view->quarter_turns_clockwise) {
+                hash_text(digest,"qpx.tiff-canvas-rotation/1");
+                digest.integer(view->quarter_turns_clockwise);
+            }
+            if(view->reflect_x)hash_text(digest,"qpx.tiff-canvas-reflect-x/1");
+            if(view->crop) {
+                hash_text(digest,"qpx.tiff-canvas-crop/1");
+                const auto& c=*view->crop;
+                for(auto value:{c.x,c.y,c.width,c.height,c.source_width,c.source_height})digest.integer(value);
+            }
+        }
     } else {
         // External mutable readers without stable file versions are deliberately
         // refused; memory-backed native RGB is immutable and can be hashed once.

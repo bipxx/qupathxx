@@ -25,16 +25,18 @@ double real(const std::string& s) {
         throw std::invalid_argument("Invalid finite label option: " + s);
     return n;
 }
-const char* method_name(LabelAnalysisMethod method) {
-    switch (method) {
+const char* method_name(const LabelAnalysisRun& run) {
+    switch (run.method()) {
     case LabelAnalysisMethod::Superpixels:
-        return "slic";
+        return std::get<SuperpixelOptions>(run.options()).dog ? "dog-superpixels" : "slic";
     case LabelAnalysisMethod::Subcellular:
         return "subcellular";
     case LabelAnalysisMethod::ExternalMask:
         return "external-mask";
     case LabelAnalysisMethod::NgffMask:
         return "ngff-mask";
+    case LabelAnalysisMethod::InstanSeg:
+        return "instanseg";
     }
     throw std::logic_error("Unknown label method");
 }
@@ -42,6 +44,8 @@ const char* method_name(LabelAnalysisMethod method) {
 std::string label_cli_help(const std::string& program) {
     return "Usage: " + program + " [--reader-plugins ABS_MANIFEST] [--format-plugins ABS_MANIFEST]... LABEL_COMMAND ...\n"
         "  --readers (native provider admission and diagnostics)\n"
+        "  --dog-superpixels PROJECT NEW_PROJECT --image ID --roi ID [--dog-sigma N --minimum-response N --minimum-mean N --maximum-mean N]\n"
+        "  --instanseg PROJECT NEW_PROJECT --image ID --roi ID --model PATH [--first-channel N --z N --time N]\n"
         "  --label-input PROJECT --image ID --roi ID [--first-channel N --channels N --z N --time N]\n"
         "  --import-label-mask PROJECT NEW_PROJECT --image ID --roi ID --mask LABELS --mask-format tiff|png|png-indexed\n"
         "    TIFF masks: [--mask-series ZERO_BASED_INDEX]\n"
@@ -63,11 +67,12 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
     if (args.size() < 2)
         return {};
     const auto& command = args[1];
-    const bool slic = command == "--slic", spots = command == "--subcellular",
+    const bool slic = command == "--slic", dog = command == "--dog-superpixels",
+               spots = command == "--subcellular",
                import = command == "--import-label-mask", ngff = command == "--import-ngff-label-mask",
-               input = command == "--label-input";
+               input = command == "--label-input", instanseg = command == "--instanseg";
     const bool list = command == "--list-labels", verify = command == "--verify-labels",
-               exporting = command == "--export-labels", creating = slic || spots || import || ngff;
+               exporting = command == "--export-labels", creating = slic || dog || spots || import || ngff || instanseg;
     if (!creating && !input && !list && !verify && !exporting)
         return {};
     const std::size_t positional = creating || exporting ? 4 : 3;
@@ -78,9 +83,12 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
     std::vector<std::uint64_t> cells;
     RawRegionRequest channels;
     SuperpixelOptions superpixels;
+    if (dog)
+        superpixels.dog.emplace();
     SubcellularOptions subcellular;
     ExternalLabelMaskOptions external;
     NgffLabelMaskOptions ngff_options;
+    InstanSegOptions instanseg_options;
     LabelAnalysisLimits limits;
     std::string record, format = "csv";
     bool record_only = false;
@@ -101,9 +109,13 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
         const bool raw =
             (spots || import || ngff || input) && (flag == "--first-channel" || flag == "--channels" ||
                                            flag == "--z" || flag == "--time");
+        const bool model = instanseg && flag == "--model";
+        const bool model_axis = instanseg && (flag == "--first-channel" || flag == "--z" || flag == "--time");
         const bool super =
             slic && (flag == "--region-size" || flag == "--iterations" || flag == "--compactness" ||
                      flag == "--color-space" || flag == "--max-assignment-tests");
+        const bool dog_option = dog && (flag == "--dog-sigma" || flag == "--minimum-response" ||
+                                       flag == "--minimum-mean" || flag == "--maximum-mean");
         const bool spot =
             spots && (flag == "--cell" || flag == "--channel" || flag == "--threshold" ||
                       flag == "--sigma-x" || flag == "--sigma-y" ||
@@ -121,11 +133,28 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
         const bool cap = creating && (flag == "--max-regions" || flag == "--save-snapshot-bytes" ||
                                       flag == "--project-bytes");
         const bool output = exporting && (flag == "--format" || flag == "--csv-bytes");
-        if (!common && !area && !raw && !super && !spot && !mask && !ngff_mask && !cap && !output)
+        if (!common && !area && !raw && !model && !model_axis && !super && !dog_option && !spot && !mask && !ngff_mask && !cap && !output)
             throw std::invalid_argument("Unknown option for label command: " + flag);
         if (++i == args.size())
             throw std::invalid_argument("Missing label option value: " + flag);
         const auto& v = args[i];
+        if (model) {
+            instanseg_options.model_path = export_path(v);
+            continue;
+        }
+        if (dog_option) {
+            const auto n = real(v);
+            auto& settings = *superpixels.dog;
+            if (flag == "--dog-sigma")
+                settings.sigma = n;
+            else if (flag == "--minimum-response")
+                settings.minimum_response = n;
+            else if (flag == "--minimum-mean")
+                settings.minimum_mean = n;
+            else
+                settings.maximum_mean = n;
+            continue;
+        }
         if (ngff_mask) {
             if (flag == "--mask-directory")
                 ngff_options.path = export_path(v);
@@ -259,6 +288,7 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
                 throw std::invalid_argument("Label region limit exceeds1000000");
             superpixels.max_regions = subcellular.max_spots = external.max_regions = std::size_t(n);
             ngff_options.max_regions = std::size_t(n);
+            instanseg_options.max_regions = std::size_t(n);
         } else {
             if (n > UINT32_MAX)
                 throw std::invalid_argument("Label axis/algorithm integer exceedsUInt32");
@@ -293,12 +323,14 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
         throw std::invalid_argument("Label export format must be csv, raster, counts or tiff");
     limits.validate();
     superpixels.work_bytes = subcellular.work_bytes = limits.work_bytes;
-    if (slic)
+    if (slic || dog)
         superpixels.validate();
     if (spots)
         subcellular.validate();
     if (import)
         external.validate();
+    if (instanseg && instanseg_options.model_path.empty())
+        throw std::invalid_argument("InstanSeg requires --model with the admitted weights file");
     if (ngff) {
         if (!seen.count("--origin") || !seen.count("--reference-group"))
             throw std::invalid_argument("NGFF labels require explicit --origin and --reference-group (. selects the store root)");
@@ -320,6 +352,8 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
             protected_paths.push_back(external.path);
         if (ngff)
             protected_paths.push_back(ngff_options.path);
+        if (instanseg)
+            protected_paths.push_back(instanseg_options.model_path);
         const auto output = creating || exporting ? export_path(args[3]) : std::string{};
         std::shared_ptr<const LabelAnalysisRun> run;
         const auto current = [&] {
@@ -386,12 +420,14 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
             }
         } else {
             const auto request =
-                slic ? LabelAnalysisRequest(*doc, roi, superpixels, limits)
+                (slic || dog) ? LabelAnalysisRequest(*doc, roi, superpixels, limits)
                 : spots
                     ? LabelAnalysisRequest::subcellular(*doc, roi, std::move(cells), channels,
                                                         subcellular, limits)
                 : ngff
                     ? LabelAnalysisRequest::ngff_mask(*doc, roi, channels, ngff_options, limits)
+                : instanseg
+                    ? LabelAnalysisRequest::instanseg(*doc, roi, channels, instanseg_options, limits)
                     : LabelAnalysisRequest::external_mask(*doc, roi, channels, external, limits);
             run = run_label_analysis(request, &cancelled);
             current();
@@ -407,7 +443,7 @@ std::optional<int> label_cli(const std::vector<std::string>& args,
                   << json_string(verify      ? "verified"
                                  : exporting ? "exported"
                                              : "saved")
-                  << ",\"method\":" << json_string(method_name(run->method()))
+                  << ",\"method\":" << json_string(method_name(*run))
                   << ",\"record\":" << json_string(record)
                   << ",\"regions\":" << run->raster().regions().size()
                   << ",\"published_objects\":" << published.size()

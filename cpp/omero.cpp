@@ -93,6 +93,40 @@ Json parse(const std::vector<std::uint8_t>& bytes) {
     Json::sax_parse(bytes.begin(), bytes.end(), &sax);
     return Json::parse(bytes.begin(), bytes.end());
 }
+void append_form_value(std::string& form, const std::string& value) {
+    constexpr char hex[] = "0123456789ABCDEF";
+    for (unsigned char c : value) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~') {
+            form += char(c);
+        } else {
+            form += '%';
+            form += hex[c >> 4];
+            form += hex[c & 15];
+        }
+    }
+}
+Json login_json(const OmeroHttpResponse& r, std::size_t cap) {
+    if (r.status != 200 || r.body.size() > cap || media(r.content_type) != "application/json")
+        throw std::runtime_error("OMERO authentication request failed (HTTP " + std::to_string(r.status) + ")");
+    try {
+        return parse(r.body);
+    } catch (const std::exception&) {
+        throw std::runtime_error("OMERO returned an invalid authentication response");
+    }
+}
+std::string csrf_token(OmeroSessionTransport& session, const std::string& server,
+                       OmeroLimits limits, const std::atomic<bool>* cancelled) {
+    const auto token = login_json(session.session_get(server + "api/v0/token/", limits.json_bytes,
+                                                      limits.timeout_ms, cancelled), limits.json_bytes);
+    if (!token.contains("data") || !token["data"].is_string())
+        throw std::runtime_error("OMERO returned an invalid CSRF token");
+    const auto& csrf = token["data"].get_ref<const std::string&>();
+    if (csrf.empty() || csrf.size() > 128 || csrf.find_first_not_of(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != std::string::npos)
+        throw std::runtime_error("OMERO returned an invalid CSRF token");
+    return csrf;
+}
 std::optional<OmeroQuantity> quantity(const Json& pixels, const char* key) {
     if (!pixels.contains(key))
         return {};
@@ -139,6 +173,10 @@ std::optional<std::string> ngff_link(const Json& row) {
     return base_url(url);
 }
 } // namespace
+OmeroHttpResponse OmeroSessionTransport::post_roi_update(const std::string&, const std::string&,
+    std::size_t, std::uint32_t, const std::atomic<bool>*) {
+    throw std::logic_error("OMERO transport does not support ROI write-back");
+}
 void OmeroLimits::validate() const {
     if (json_bytes < 1024 || json_bytes > 16u * 1024 * 1024 || preview_bytes < 1024 ||
         preview_bytes > 64u * 1024 * 1024 || !max_preview_pixels ||
@@ -149,6 +187,7 @@ struct OmeroClient::Impl {
     std::thread::id owner = std::this_thread::get_id();
     std::string server;
     std::shared_ptr<OmeroTransport> transport;
+    std::shared_ptr<OmeroSessionTransport> session;
     OmeroLimits limits;
     bool connected = false;
     Impl(std::string s, std::shared_ptr<OmeroTransport> t, OmeroLimits l)
@@ -157,6 +196,7 @@ struct OmeroClient::Impl {
         if (!transport)
             throw std::invalid_argument("OMERO needs a native transport");
     }
+    ~Impl() { if (session) session->end_session(); }
     void ready() const {
         workflow_require_owner(owner);
         if (!connected)
@@ -169,7 +209,8 @@ struct OmeroClient::Impl {
         const auto origin = server.substr(0, server.find('/', 8));
         for (unsigned redirects = 0;; ++redirects) {
             workflow_checkpoint(cancelled);
-            auto r = transport->get(url, cap, limits.timeout_ms, cancelled);
+            auto r = session ? session->session_get(url, cap, limits.timeout_ms, cancelled)
+                             : transport->get(url, cap, limits.timeout_ms, cancelled);
             workflow_checkpoint(cancelled);
             if (r.body.size() > cap)
                 throw std::length_error("OMERO response exceeds byte limit");
@@ -259,6 +300,67 @@ void OmeroClient::connect(const std::atomic<bool>* cancelled) {
     if (!found)
         throw std::invalid_argument("OMERO JSON API v0 is unavailable");
     d.connected = true;
+}
+void OmeroClient::connect_authenticated(const OmeroLogin& login, const std::atomic<bool>* cancelled) {
+    auto& d = *impl_;
+    workflow_require_owner(d.owner);
+    workflow_checkpoint(cancelled);
+    if (d.session)
+        throw std::logic_error("OMERO client already has an authenticated session");
+    detail::bounded_utf8(login.username, 1024);
+    detail::bounded_utf8(login.password, 4096);
+    if (!login.server_id || login.username.empty() || login.password.empty() ||
+        login.username.find('\0') != std::string::npos || login.password.find('\0') != std::string::npos)
+        throw std::invalid_argument("OMERO login requires a server ID, username and password");
+    const auto session = std::dynamic_pointer_cast<OmeroSessionTransport>(d.transport);
+    if (!session)
+        throw std::invalid_argument("OMERO transport does not support private sessions");
+    d.connected = false;
+    session->begin_session(d.server);
+    d.session = session;
+    try {
+        connect(cancelled);
+        d.connected = false;
+        const auto csrf = csrf_token(*session, d.server, d.limits, cancelled);
+        std::string form = "server=" + std::to_string(login.server_id) + "&username=";
+        append_form_value(form, login.username);
+        form += "&password=";
+        append_form_value(form, login.password);
+        form += "&csrfmiddlewaretoken=";
+        append_form_value(form, csrf);
+        workflow_checkpoint(cancelled);
+        const auto reply = login_json(session->post_login(form, d.limits.json_bytes, d.limits.timeout_ms,
+                                                       cancelled), d.limits.json_bytes);
+        workflow_checkpoint(cancelled);
+        if (!reply.contains("success") || reply["success"] != true)
+            throw std::runtime_error("OMERO login was refused");
+        d.connected = true;
+    } catch (...) {
+        d.connected = false;
+        session->end_session();
+        d.session.reset();
+        throw;
+    }
+}
+void OmeroClient::require_private_session() const {
+    impl_->ready();
+    if (!impl_->session)
+        throw std::logic_error("OMERO ROI write-back requires an authenticated session");
+}
+std::vector<std::uint8_t> OmeroClient::submit_roi_update(const std::string& json,
+                                                       const std::atomic<bool>* cancelled) {
+    require_private_session();
+    auto& d = *impl_;
+    if (json.size() > d.limits.json_bytes)
+        throw std::length_error("OMERO ROI update exceeds the JSON byte limit");
+    const auto csrf = csrf_token(*d.session, d.server, d.limits, cancelled);
+    workflow_checkpoint(cancelled);
+    auto response = d.session->post_roi_update(json, csrf, d.limits.json_bytes, d.limits.timeout_ms, cancelled);
+    if (response.status != 200 || response.body.size() > d.limits.json_bytes ||
+        media(response.content_type) != "application/json")
+        throw std::runtime_error("OMERO ROI update returned an unexpected response (HTTP " +
+                                 std::to_string(response.status) + ")");
+    return std::move(response.body);
 }
 OmeroPage OmeroClient::projects(std::uint64_t o, std::uint32_t l, const std::atomic<bool>* c) {
     return impl_->page("api/v0/m/projects/", "Project", o, l, c);

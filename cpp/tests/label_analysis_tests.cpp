@@ -95,6 +95,56 @@ void label_values(const fs::path& root) {
         [&] { save_label_raster(raster, (root / "cancelled.qpl").u8string(), {}, &cancel); });
     check(!fs::exists(root / "cancelled.qpl"), "Cancelled label export left a file");
 }
+void dog_superpixel_partitions() {
+    auto pixels = rgba(13, 1);
+    std::vector<std::uint8_t> mask(13);
+    for (std::size_t i = 0; i < 13; ++i) {
+        mask[i] = i < 3 || i > 9;
+        for (std::size_t c = 0; c < 3; ++c)
+            pixels.writable_bytes()[i * 4 + c] = i == 1 || i == 11 ? 255 : 0;
+    }
+    const auto original = pixels.bytes();
+    SuperpixelOptions p;
+    p.dog = DogSuperpixelOptions{.5, 1, 85, 85};
+    const auto result = dog_superpixels(pixels, mask, p);
+    const std::vector<std::uint32_t> two_impulses{1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2};
+    check(result.raster().labels() == two_impulses && pixels.bytes() == original,
+          "DoG impulse partition, mask or inclusive mean differs");
+    auto connected = rgba(15, 1);
+    for (std::size_t i = 0; i < 15; ++i)
+        for (std::size_t c = 0; c < 3; ++c)
+            connected.writable_bytes()[4 * i + c] = i == 2 ? 255 : i == 12 ? 160 : 0;
+    auto watershed = p;
+    watershed.dog = DogSuperpixelOptions{.5, 25, 0, 255};
+    // Each Gaussian has finite radius. The two isolated responses leave a
+    // zero saddle at positions 6..8. The higher left spill reaches it first.
+    const std::vector<std::uint32_t> saddle{1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2};
+    check(dog_superpixels(connected, {}, watershed).raster().labels() == saddle,
+          "DoG watershed assignment across the zero saddle differs");
+    auto changed = p;
+    changed.work_bytes *= 2;
+    check(dog_superpixels(pixels, mask, changed).sha256() == result.sha256(),
+          "DoG identity depends on admissible work budget");
+    changed.dog->maximum_mean = 84;
+    changed.dog->minimum_mean = 0;
+    check(dog_superpixels(pixels, mask, changed).raster().regions().empty(),
+          "DoG mean cutoff did not reject regions");
+    check(dog_superpixels(rgba(5, 3), {}, p).raster().regions().empty(),
+          "DoG uniform image created spurious maxima");
+    auto transparent = pixels;
+    transparent.writable_bytes()[11 * 4 + 3] = 127;
+    check(dog_superpixels(transparent, mask, p).raster().regions().size() == 1,
+          "DoG included a translucent peak");
+    std::atomic<bool> cancel{true};
+    refuses<WorkflowCancelled>([&] { dog_superpixels(pixels, mask, p, &cancel); });
+    refuses<std::invalid_argument>([&] { dog_superpixels(pixels, std::vector<std::uint8_t>(13, 2), p); });
+    changed = p;
+    changed.max_regions = 1;
+    refuses<WorkflowCaptureLimit>([&] { dog_superpixels(pixels, mask, changed); });
+    changed = p;
+    changed.work_bytes = 4096;
+    refuses<WorkflowCaptureLimit>([&] { dog_superpixels(pixels, mask, changed); });
+}
 void superpixels() {
     auto pixels = rgba(4, 4);
     const auto original = pixels.bytes();
@@ -274,6 +324,7 @@ int main() {
         fs::create_directory(root);
         label_values(root);
         superpixels();
+        dog_superpixel_partitions();
         spots();
         std::cout
             << "Native label raster: exact archives/refusals; analytical SLIC/connectivity/grid "

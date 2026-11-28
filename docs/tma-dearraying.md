@@ -173,6 +173,16 @@ proposal bytes. A mismatch stops import before a project is published.
 Reviewed commands accept source project files up to 4 GiB. Use ordinary QPTMA
 import for an intentionally edited grid.
 
+For a slide containing several arrays, use `--preview-window X,Y,W,H` to
+select one panel. Coordinates are zero-based in the resolved preview. For
+example, the verified slide uses `--preview-width 1360 --preview-height 1000
+--preview-window 0,88,495,373` on a resolved 1360 × 462 preview. The same
+whole-preview read budgets apply. The grid retains original slide coordinates.
+Allow room for full cores along the edge. In-slide pixels outside the window
+count as unavailable when checking minimum support. The skewed right panel
+uses `--max-fit-error 0.35`, measured in core diameters.
+[Multi-array verification](current-task.md#verified-locally---dearray-a-skewed-tma-panel-with-missing-edge-cores)
+
 `--help` lists polarity, density, component/fit, preview/source pixel, memory,
 candidate/pair-work and output-text bounds. `--core-units px|um` selects size units (default pixels).
 Micrometer requests require the selected document's calibration; it is never inferred. JSON output records input and

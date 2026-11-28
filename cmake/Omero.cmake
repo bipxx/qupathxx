@@ -42,6 +42,7 @@ if(QUPATHXX_BUILD_TESTS)
   target_include_directories(qupathxx_omero_cli_tests PRIVATE "${_qpx_omero_root}/cpp")
   target_link_libraries(qupathxx_omero_cli_tests PRIVATE qupathxx_omero_cli nlohmann_json::nlohmann_json)
   qupathxx_copy_runtime(qupathxx_omero_cli_tests)
-  add_test(NAME omero_cli COMMAND qupathxx_omero_cli_tests)
+  add_test(NAME omero_cli COMMAND qupathxx_omero_cli_tests --private-response-capture
+    "${_qpx_omero_root}/tests/fixtures/omero-private-v1/real-responses.json")
   set_tests_properties(omero_cli PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
 endif()

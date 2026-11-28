@@ -9,6 +9,7 @@
 #include "project_export_guard.hpp"
 #include "tma_proposal_review.hpp"
 #include "workflow_input.hpp"
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <iostream>
@@ -29,10 +30,23 @@ double real(const std::string& text) {
     if(!stream || stream.peek()!=EOF || !std::isfinite(value))throw std::invalid_argument("TMA option requires a finite decimal number");
     return value;
 }
+TmaPreviewWindow preview_window(const std::string& text) {
+    std::array<std::int32_t,4> values{};
+    const auto* start=text.data();
+    const auto* end=start+text.size();
+    for(std::size_t i=0;i<values.size();++i) {
+        const auto parsed=std::from_chars(start,end,values[i]);
+        if(parsed.ec!=std::errc{} || (i+1==values.size()?parsed.ptr!=end:
+                                     parsed.ptr==end || *parsed.ptr!=','))
+            throw std::invalid_argument("TMA preview window must be x,y,width,height");
+        if(parsed.ptr!=end)start=parsed.ptr+1;
+    }
+    return {values[0],values[1],values[2],values[3]};
+}
 }
 std::optional<int> tma_dearray_cli(const std::vector<std::string>& args,const std::atomic<bool>& cancelled) {
     if(args.size()<2 || args[1]!="--detect-tma")return {};
-    const char* usage="usage: --detect-tma PROJECT OUTPUT.qptma --image ID --rows N --columns N --core-width SIZE --core-height SIZE [--review --core-units px|um --polarity dark|light --missing-density N --preview-width N --preview-height N --source-pixels N --output-pixels N --work-bytes N --qptma-bytes N]";
+    const char* usage="usage: --detect-tma PROJECT OUTPUT.qptma --image ID --rows N --columns N --core-width SIZE --core-height SIZE [--review --core-units px|um --polarity dark|light --missing-density N --preview-width N --preview-height N --preview-window X,Y,W,H --source-pixels N --output-pixels N --work-bytes N --qptma-bytes N]";
     if(args.size()<4)throw std::invalid_argument(usage);
     TmaDearrayOptions options;std::uint64_t image_id=0;std::size_t text_limit=8*1024*1024;std::set<std::string> seen;
     for(std::size_t i=4;i<args.size();++i) {
@@ -42,6 +56,7 @@ std::optional<int> tma_dearray_cli(const std::vector<std::string>& args,const st
         if(++i==args.size())throw std::invalid_argument(usage);
         const auto& value=args[i];
         if(flag=="--name")options.name=value;
+        else if(flag=="--preview-window")options.preview_window=preview_window(value);
         else if(flag=="--core-units") {if(value!="px" && value!="um")throw std::invalid_argument("TMA core units must be px or um");options.core_units=value=="px"?TmaCoreUnits::Pixels:TmaCoreUnits::Micrometers;}
         else if(flag=="--polarity") {if(value!="dark" && value!="light")throw std::invalid_argument("TMA polarity must be dark or light");options.polarity=value=="dark"?TmaPolarity::DarkOnLight:TmaPolarity::LightOnDark;}
         else if(flag=="--core-width")options.core_width=real(value);
@@ -117,6 +132,8 @@ std::optional<int> tma_dearray_cli(const std::vector<std::string>& args,const st
             <<",\"candidates\":"<<result->candidates<<",\"input_sha256\":"<<json_string(result->input_sha256)<<",\"recipe_sha256\":"<<json_string(result->recipe_sha256)
             <<",\"core_size\":"<<dimensions.str()<<",\"output\":"<<json_string(output);
         if(review_project)std::cout<<",\"review_sha256\":"<<json_string(review_sha256);
+        if(const auto& window=options.preview_window)
+            std::cout<<",\"preview_window\":["<<window->x<<','<<window->y<<','<<window->width<<','<<window->height<<']';
         std::cout<<"}\n";return 0;
     }catch(const std::exception& error) {std::cerr<<"{\"schema\":\"qpx.batch-error/1\",\"error\":"<<json_string(error.what())<<"}\n";return cancelled.load()?130:1;}
 }

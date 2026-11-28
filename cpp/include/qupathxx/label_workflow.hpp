@@ -10,10 +10,14 @@
 #include <variant>
 
 namespace qpx {
-enum class LabelAnalysisMethod { Superpixels, Subcellular, ExternalMask, NgffMask };
+enum class LabelAnalysisMethod { Superpixels, Subcellular, ExternalMask, NgffMask, InstanSeg };
+struct InstanSegOptions {
+    std::string model_path;
+    std::size_t max_regions = 10000;
+};
 using LabelAnalysisOptions =
     std::variant<SuperpixelOptions, SubcellularOptions, ExternalLabelMaskOptions,
-                 std::shared_ptr<const NgffLabelMaskOptions>>;
+                 std::shared_ptr<const NgffLabelMaskOptions>, InstanSegOptions>;
 struct LabelAnalysisReport {
     std::uint64_t rejected_small = 0, rejected_large = 0, nonfinite_pixels = 0, invalid_pixels = 0;
 };
@@ -37,6 +41,9 @@ class LabelAnalysisRequest {
     static LabelAnalysisRequest ngff_mask(const Document&, std::uint64_t area,
                                           RawRegionRequest channel_block,
                                           NgffLabelMaskOptions, LabelAnalysisLimits = {});
+    static LabelAnalysisRequest instanseg(const Document&, std::uint64_t area,
+                                          RawRegionRequest channel, InstanSegOptions,
+                                          LabelAnalysisLimits = {});
     // Owner-thread metadata check; does not rescan source files or pixels.
     bool matches(const Document&) const;
     LabelAnalysisMethod method() const;

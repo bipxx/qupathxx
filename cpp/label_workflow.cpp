@@ -5,6 +5,8 @@
 #include "qupathxx/workflow.hpp"
 #include "qupathxx/label_mask_archive.hpp"
 #include "label_analysis_internal.hpp"
+#include "instanseg.hpp"
+#include "workflow_input.hpp"
 #include "label_project.hpp"
 #include "reader_file_guard.hpp"
 #include "reader_plugin_link.hpp"
@@ -491,6 +493,28 @@ LabelAnalysisRequest LabelAnalysisRequest::ngff_mask(const Document& doc, std::u
     d->options = std::make_shared<const NgffLabelMaskOptions>(std::move(captured));
     return LabelAnalysisRequest(std::move(d));
 }
+LabelAnalysisRequest LabelAnalysisRequest::instanseg(const Document& doc, std::uint64_t area,
+    RawRegionRequest channel, InstanSegOptions options, LabelAnalysisLimits limits) {
+    if (!detail::instanseg_available())
+        throw std::runtime_error("InstanSeg is disabled in this native build");
+    if (options.model_path.empty() || channel.channels != 1)
+        throw std::invalid_argument("InstanSeg requires a model path and one raw channel");
+    LabelRasterLimits{options.max_regions, limits.work_bytes}.validate();
+    auto d = std::make_shared<Data>(doc, area, limits);
+    const auto bounds = d->roi.bounds();
+    if (d->roi.kind() != RoiKind::Rectangle || bounds.x != d->region.x || bounds.y != d->region.y ||
+        bounds.width != d->region.width || bounds.height != d->region.height ||
+        d->region.width < 32 || d->region.width > 256 || d->region.height < 32 || d->region.height > 256)
+        throw std::invalid_argument("InstanSeg requires a pixel-aligned rectangle of 32–256 pixels per axis");
+    if (d->provenance->effective_pixel_width_um != 0.5 || d->provenance->effective_pixel_height_um != 0.5)
+        throw std::invalid_argument("InstanSeg requires 0.5 micrometer XY calibration");
+    d->document = doc.analysis_identity_.token;
+    d->capture_raw(doc, channel);
+    options.model_path = detail::export_path(options.model_path);
+    detail::label_charge(d->fixed, options.model_path.capacity(), 1, d->limits.work_bytes);
+    d->options = std::move(options);
+    return LabelAnalysisRequest(std::move(d));
+}
 bool LabelAnalysisRequest::matches(const Document& doc) const {
     workflow_require_owner(data_->owner);
     const auto& d = *data_;
@@ -532,6 +556,10 @@ const LabelAnalysisLimits& LabelAnalysisRequest::limits() const {
     return data_->limits;
 }
 
+struct InstanSegSource {
+    std::shared_ptr<const detail::WorkflowInput> model;
+    std::string runtime_sha256;
+};
 struct LabelAnalysisRun::Data {
     std::shared_ptr<const LabelAnalysisRequest::Data> request;
     LabelRaster raster;
@@ -542,7 +570,8 @@ struct LabelAnalysisRun::Data {
     std::vector<std::uint32_t> source_labels;
     // Same pointer footprint as the legacy ReaderSource owner. Alternative is
     // controlled by the immutable request: ReaderSource for TIFF/PNG, or an
-    // ImportedNgffLabelMask retaining its exact map/metadata/store snapshot.
+    // ImportedNgffLabelMask retaining its exact map/metadata/store snapshot,
+    // or InstanSegSource retaining the model file and execution identity.
     std::shared_ptr<const void> mask_source;
     LabelAnalysisReport report;
     std::string input, identity, kernel_input, kernel_result;
@@ -562,9 +591,18 @@ struct LabelAnalysisKernel {
     static const ImportedNgffLabelMask* ngff(const LabelAnalysisRun& r) {
         return ngff(*r.data_);
     }
+    static const InstanSegSource* instanseg(const LabelAnalysisRun::Data& d) {
+        return std::holds_alternative<InstanSegOptions>(d.request->options)
+            ? static_cast<const InstanSegSource*>(d.mask_source.get()) : nullptr;
+    }
+    static const InstanSegSource* instanseg(const LabelAnalysisRun& r) {
+        return instanseg(*r.data_);
+    }
     static std::shared_ptr<const ReaderSource> mask_source(const LabelAnalysisRun::Data& d) {
         if (const auto* source = ngff(d))
             return source->source;
+        if (instanseg(d))
+            return {};
         return std::static_pointer_cast<const ReaderSource>(d.mask_source);
     }
     static std::shared_ptr<const ReaderSource> mask_source(const LabelAnalysisRun& r) {
@@ -579,6 +617,8 @@ struct LabelAnalysisKernel {
     static void mask_current(const LabelAnalysisRun::Data& d, const std::atomic<bool>* cancelled) {
         if (const auto* source = ngff(d))
             source->store->require_current(cancelled);
+        else if (const auto* model = instanseg(d))
+            model->model->verify(false, cancelled);
         else if (const auto source = mask_source(d))
             observed_current(*source, cancelled);
     }
@@ -601,6 +641,9 @@ struct LabelAnalysisKernel {
                      d.identity.capacity() + d.kernel_input.capacity() + d.kernel_result.capacity();
         for (const auto& m : d.measurements)
             bytes += m.channels.capacity() * sizeof(RawChannelIntensity);
+        if (const auto* model = instanseg(d))
+            bytes += sizeof(*model) + sizeof(detail::WorkflowInput) + sizeof(FileVersion) +
+                     4 * model->model->path().capacity() + model->runtime_sha256.capacity() + 1024;
         return bytes;
     }
     static std::size_t encoding_work(const LabelAnalysisRun& run) {
@@ -626,6 +669,11 @@ struct LabelAnalysisKernel {
     static Json parameters(const LabelAnalysisRequest::Data& d) {
         if (d.options.index() == 0) {
             const auto& p = std::get<SuperpixelOptions>(d.options);
+            if (p.dog)
+                return {{"method", 0}, {"dog_sigma", p.dog->sigma},
+                        {"minimum_response", p.dog->minimum_response},
+                        {"minimum_mean", p.dog->minimum_mean}, {"maximum_mean", p.dog->maximum_mean},
+                        {"max_regions", p.max_regions}};
             return {{"method", 0},
                     {"region", p.region_size},
                     {"iterations", p.iterations},
@@ -667,6 +715,11 @@ struct LabelAnalysisKernel {
                 result["tiff_series"] = *p.tiff_series;
             return result;
         }
+        if (const auto* p = std::get_if<InstanSegOptions>(&d.options))
+            return {{"method", 4}, {"profile", detail::instanseg_profile},
+                    {"path", p->model_path}, {"model", detail::instanseg_weights_sha256},
+                    {"max_regions", p->max_regions}, {"first_channel", d.raw.first_channel},
+                    {"z", d.raw.z}, {"t", d.raw.t}};
         const auto& p = std::get<SubcellularOptions>(d.options);
         return {{"method", 1},
                 {"channel", p.channel},
@@ -762,7 +815,7 @@ struct LabelAnalysisKernel {
             auto pixels = d.source->read_region(d.region);
             source_current(*d.source, d.metadata, d.observed, cancelled);
             if (pixels.width() != d.region.width || pixels.height() != d.region.height)
-                throw WorkflowInputChanged("SLIC decoder returned another crop");
+                throw WorkflowInputChanged("Superpixel decoder returned another crop");
             std::vector<std::uint8_t> domain(n);
             for (std::size_t i = 0; i < n; ++i) {
                 if (!(i & 4095))
@@ -774,9 +827,10 @@ struct LabelAnalysisKernel {
             }
             auto options = std::get<SuperpixelOptions>(d.options);
             if (d.fixed >= options.work_bytes)
-                throw WorkflowCaptureLimit("SLIC capture exceeds budget");
+                throw WorkflowCaptureLimit("Superpixel capture exceeds budget");
             options.work_bytes -= d.fixed;
-            auto native = slic_superpixels(pixels, domain, options, cancelled);
+            const auto native = options.dog ? dog_superpixels(pixels, domain, options, cancelled)
+                                            : slic_superpixels(pixels, domain, options, cancelled);
             out = std::make_shared<LabelAnalysisRun::Data>(request.data_, native.raster(),
                                                            native.input_sha256(), native.sha256());
             std::size_t measurement_work = d.fixed + pixels.bytes().capacity() + domain.capacity() +
@@ -793,7 +847,7 @@ struct LabelAnalysisKernel {
             }
             const auto extra = d.fixed + pixels.bytes().capacity() + domain.capacity();
             if (extra >= d.limits.work_bytes)
-                throw WorkflowCaptureLimit("SLIC measurements exceed budget");
+                throw WorkflowCaptureLimit("Superpixel measurements exceed budget");
             out->measurements = measure_raw_label_regions(raw, raster(*out),
                                                           d.limits.work_bytes - extra, cancelled);
             out->parents.assign(raster(*out).regions().size(), d.area);
@@ -904,6 +958,31 @@ struct LabelAnalysisKernel {
                 d.limits.work_bytes - measurement_extra, cancelled);
             out->parents.assign(out->measurements.size(), d.area);
             mask_current(*out, cancelled);
+        } else if (const auto* instanseg_options = std::get_if<InstanSegOptions>(&d.options)) {
+            auto pixels = read_raw(d, cancelled);
+            const auto extra = d.fixed + pixels.payload_bytes();
+            if (extra >= d.limits.work_bytes)
+                throw WorkflowCaptureLimit("No work remains for InstanSeg inference");
+            auto labels = detail::run_instanseg(pixels, *instanseg_options, d.limits.work_bytes - extra, cancelled);
+            Sha256 identity;
+            detail::label_hash_text(identity, detail::instanseg_profile);
+            detail::label_hash_text(identity, detail::instanseg_weights_sha256);
+            detail::label_hash_text(identity, labels.runtime_sha256);
+            detail::label_hash_text(identity, labels.raster.sha256());
+            identity.integer(instanseg_options->max_regions);
+            for (auto source_label : labels.source_labels)
+                identity.integer(source_label);
+            out = std::make_shared<LabelAnalysisRun::Data>(request.data_, std::move(labels.raster),
+                detail::label_raw_input(pixels, cancelled), identity.finish());
+            out->source_labels = std::move(labels.source_labels);
+            out->mask_source = std::make_shared<const InstanSegSource>(
+                InstanSegSource{std::move(labels.model), std::move(labels.runtime_sha256)});
+            const auto measurement_extra = retained(*out) - out->raster.payload_bytes();
+            if (measurement_extra >= d.limits.work_bytes)
+                throw WorkflowCaptureLimit("No work remains for InstanSeg measurements");
+            out->measurements = measure_raw_label_regions(pixels, out->raster,
+                d.limits.work_bytes - measurement_extra, cancelled);
+            out->parents.assign(out->measurements.size(), d.area);
         } else {
             const auto& p = std::get<ExternalLabelMaskOptions>(d.options);
             auto pixels = read_raw(d, cancelled);
@@ -1173,24 +1252,42 @@ LabelAnalysisRequest replay_label_analysis(const Document& doc, const std::strin
     const auto p = parse(text_value(r.at("parameters")));
     if (!p.is_object() || !p.contains("method"))
         throw std::invalid_argument("Missing label analysis method");
-    const auto method = unsigned_value(p.at("method"), 3);
+    const auto method = unsigned_value(p.at("method"), 4);
     if (r.size() != (method == 3 ? 6 : 5) || (method == 3 && !r.count("ngff_source")))
         throw std::invalid_argument("Saved label method/source record differs");
     auto request = [&] {
         if (!method) {
-            keys(p, {"method", "region", "iterations", "compactness", "color", "max_regions",
-                     "max_tests"});
             if (!parents.empty())
-                throw std::invalid_argument("SLIC recipe contains parent cells");
+                throw std::invalid_argument("Superpixel recipe contains parent cells");
             SuperpixelOptions o;
-            o.region_size = std::uint32_t(unsigned_value(p.at("region"), 4096));
-            o.iterations = std::uint32_t(unsigned_value(p.at("iterations"), 100));
-            o.compactness = real_value(p.at("compactness"));
-            o.color_space = SuperpixelColorSpace(unsigned_value(p.at("color"), 1));
+            if (p.contains("dog_sigma")) {
+                keys(p, {"method", "dog_sigma", "minimum_response", "minimum_mean", "maximum_mean", "max_regions"});
+                o.dog = DogSuperpixelOptions{real_value(p.at("dog_sigma")), real_value(p.at("minimum_response")),
+                                             real_value(p.at("minimum_mean")), real_value(p.at("maximum_mean"))};
+            } else {
+                keys(p, {"method", "region", "iterations", "compactness", "color", "max_regions", "max_tests"});
+                o.region_size = std::uint32_t(unsigned_value(p.at("region"), 4096));
+                o.iterations = std::uint32_t(unsigned_value(p.at("iterations"), 100));
+                o.compactness = real_value(p.at("compactness"));
+                o.color_space = SuperpixelColorSpace(unsigned_value(p.at("color"), 1));
+                o.max_assignment_tests = unsigned_value(p.at("max_tests"), 1000000000000ULL);
+            }
             o.max_regions = std::size_t(unsigned_value(p.at("max_regions"), 1000000));
-            o.max_assignment_tests = unsigned_value(p.at("max_tests"), 1000000000000ULL);
             o.work_bytes = limits.work_bytes;
             return LabelAnalysisRequest(doc, area, o, limits);
+        }
+        if (method == 4) {
+            keys(p, {"method", "profile", "path", "model", "max_regions", "first_channel", "z", "t"});
+            if (!parents.empty() || p.at("profile") != detail::instanseg_profile ||
+                p.at("model") != detail::instanseg_weights_sha256)
+                throw std::invalid_argument("Unsupported saved InstanSeg recipe");
+            RawRegionRequest channel;
+            channel.first_channel = std::uint32_t(unsigned_value(p.at("first_channel"), UINT32_MAX));
+            channel.z = std::uint32_t(unsigned_value(p.at("z"), UINT32_MAX));
+            channel.t = std::uint32_t(unsigned_value(p.at("t"), UINT32_MAX));
+            InstanSegOptions options{p.at("path").get<std::string>(),
+                std::size_t(unsigned_value(p.at("max_regions"), 1000000))};
+            return LabelAnalysisRequest::instanseg(doc, area, channel, std::move(options), limits);
         }
         if (method == 3) {
             keys(p, {"method", "path", "label_group", "reference_group", "level", "label_z", "label_t",
@@ -1366,6 +1463,7 @@ std::vector<std::uint64_t> LabelAnalysisKernel::publish(Document& doc,
             }
     std::vector<ObjectEdit> edits;
     edits.reserve(run.contours()->components().size() + d.parents.size());
+    const auto* superpixels = std::get_if<SuperpixelOptions>(&d.options);
     for (const auto& c : run.contours()->components()) {
         workflow_checkpoint(cancelled);
         const auto index = std::size_t(c.label - 1);
@@ -1391,8 +1489,9 @@ std::vector<std::uint64_t> LabelAnalysisKernel::publish(Document& doc,
             {"qpx.label-analysis.label/1", decimal(c.label)},
             {"qpx.label-analysis.raster/1", run.raster().sha256()},
             {"qpx.label-analysis.method/1",
-             request.method() == LabelAnalysisMethod::Superpixels   ? "slic"
+             superpixels ? (superpixels->dog ? "dog-superpixels" : "slic")
              : request.method() == LabelAnalysisMethod::Subcellular ? "subcellular"
+             : request.method() == LabelAnalysisMethod::InstanSeg ? "instanseg"
                                                                     : "external-mask"},
             {"qpx.label-analysis.domain/1", run.measurement_domain()},
             {geometry_key, geometry_hash(geometry)}};
@@ -1424,6 +1523,11 @@ std::vector<std::uint64_t> LabelAnalysisKernel::publish(Document& doc,
             metadata["qpx.external-mask.producer/1"] = p.producer;
             metadata["qpx.external-mask.version/1"] = p.producer_version;
             metadata["qpx.external-mask.model/1"] = p.model_sha256;
+        }
+        if (const auto* model = instanseg(run)) {
+            metadata["qpx.instanseg.source-label/1"] = run.source_code(index).decimal();
+            metadata["qpx.instanseg.model/1"] = detail::instanseg_weights_sha256;
+            metadata["qpx.instanseg.runtime/1"] = model->runtime_sha256;
         }
         if (ngff_source) {
             const auto& p = *std::get<std::shared_ptr<const NgffLabelMaskOptions>>(d.options);
@@ -1483,8 +1587,8 @@ std::vector<std::uint64_t> LabelAnalysisKernel::publish(Document& doc,
     }
     current(doc, request, run, cancelled);
     return doc.execute(edits, request.method() == LabelAnalysisMethod::NgffMask ? "Import NGFF label regions" :
-                              request.method() == LabelAnalysisMethod::Superpixels
-                                  ? "Add SLIC regions"
+                              request.method() == LabelAnalysisMethod::InstanSeg ? "Add InstanSeg nuclei" :
+                              superpixels ? (superpixels->dog ? "Add DoG regions" : "Add SLIC regions")
                                   : "Add subcellular spots");
 }
 std::vector<std::uint64_t> publish_label_analysis(Document& doc,
@@ -1574,6 +1678,8 @@ std::vector<std::string> protected_outputs(const LabelAnalysisRun& run,
         for (const auto& c : mask->companions)
             files.push_back(c.path);
     }
+    if (const auto* model = LabelAnalysisKernel::instanseg(run))
+        files.push_back(model->model->path());
     return files;
 }
 void protect_output(const LabelAnalysisRun& run, const std::string& path,

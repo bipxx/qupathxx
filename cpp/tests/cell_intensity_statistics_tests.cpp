@@ -161,10 +161,19 @@ void check_cell_intensity_results() {
         std::cout<<"Intensity integration legacy "<<record->id<<std::endl;const auto rerun=detect_cells(replay);check(!rerun->intensity_statistics_format());
         check(legacy->verify_cells(record->id,replay,*rerun));check(CellArchiveCodec::encode(*result)==encoded);
     }
+    constexpr std::uint64_t tight_record_id=9;
+    constexpr std::size_t tight_budget=18212166;
+    std::cout<<"Open the exact-budget legacy grid project"<<std::endl;
     const auto tight=Project::open((std::filesystem::path(QPX_CELL_STATISTICS_FIXTURE)/"legacy-tight-grid.qpxproj").u8string());
-    const auto tight_doc=tight->document(1);const auto tight_record=tight_doc->cell_records().back();
-    const auto tight_request=CellRequest::replay(*tight_doc,tight_record->id);
-    check(tight_request.estimated_work_bytes()==tight_record->result->grid_parameters()->work_bytes);
-    std::cout<<"Intensity integration tight legacy budget "<<tight_request.estimated_work_bytes()<<std::endl;check(tight_doc->verify_cells(tight_record->id,tight_request,*detect_cells(tight_request)));
+    const auto tight_doc=tight->document(1);
+    const auto tight_record=tight_doc->cell_record(tight_record_id);
+    check(tight_record->result->grid_parameters()->work_bytes==tight_budget);
+    std::cout<<"Prepare exact-budget legacy grid replay"<<std::endl;
+    const auto tight_request=CellRequest::replay(*tight_doc,tight_record_id);
+    check(tight_request.estimated_work_bytes()==tight_budget);
+    const auto tight_result=detect_cells(tight_request);
+    check(!tight_result->intensity_statistics_format());
+    check(tight_result->nuclei()->input_sha256()=="0fa84e8700428c2a419ebe1d4c9e0fa96da27d0dfd6aa28d85b782813971554b");
+    check(tight_doc->verify_cells(tight_record_id,tight_request,*tight_result));
     std::cout<<"Retained intensity statistics: four natural/area/two nominal recipes agree with independent two-pass moments; QCL10/11 canonical replay and six old mean-only recipe replays passed\n";
 }

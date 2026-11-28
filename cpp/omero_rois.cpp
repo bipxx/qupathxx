@@ -535,4 +535,61 @@ void save_omero_roi_text(const std::string& text, const std::string& path,
         throw std::length_error("OMERO ROI text exceeds16MiB");
     detail::save_new_omero_file(path, text.data(), text.size(), c);
 }
+
+std::string OmeroClient::write_roi_edits(std::uint64_t id, const std::string& edited_geojson,
+                                        OmeroRoiOptions options, const std::atomic<bool>* cancelled) {
+    require_private_session();
+    const auto before = rois(id, options, cancelled);
+    const auto exchange = parse(omero_rois_exchange(edited_geojson, *before));
+    using ShapeKey = std::pair<std::uint64_t, std::uint64_t>;
+    const auto values = [](const OmeroRois& collection) {
+        std::map<ShapeKey, Json> result;
+        for (const auto& shape : collection.shapes()) {
+            auto value = parse(shape.source_json);
+            value.erase("omero:details");
+            result.emplace(ShapeKey{shape.roi_id, shape.shape_id}, std::move(value));
+        }
+        return result;
+    };
+    auto expected = values(*before);
+    Json changes = Json::array(), ids = Json::object();
+    for (const auto& roi : exchange.at("data")) {
+        for (auto shape : roi.at("shapes")) {
+            workflow_checkpoint(cancelled);
+            const ShapeKey key{integer(roi.at("@id")), integer(shape.at("@id"))};
+            auto& source = expected.at(key);
+            shape.erase("omero:details");
+            if (source == shape)
+                continue;
+            if (kind(source) == "Mask" || source.at("@type") != shape.at("@type"))
+                throw std::invalid_argument("OMERO write-back requires an existing vector shape of the same type");
+            source = shape;
+            const auto old_id = std::to_string(key.first) + ":" + std::to_string(key.second);
+            ids[old_id] = old_id;
+            shape["oldId"] = old_id;
+            changes.push_back(std::move(shape));
+        }
+    }
+    Json report = {{"image", id}, {"state", "unchanged"}, {"updated", changes.size()},
+                   {"before_rois_sha256", before->sha256()}, {"after_rois_sha256", before->sha256()},
+                   {"ids", ids}};
+    if (changes.empty())
+        return report.dump();
+    const Json request = {{"imageId", id}, {"rois", {{"modified", std::move(changes)}}}};
+    try {
+        const auto reply = submit_roi_update(request.dump(), cancelled);
+        const auto ack = parse(std::string(reply.begin(), reply.end()));
+        if ((ack.contains("errors") && ack.at("errors") != Json::array()) ||
+            !ack.contains("ids") || ack.at("ids") != ids)
+            throw std::runtime_error("Unexpected OMERO shape acknowledgement");
+        const auto after = rois(id, options, cancelled);
+        if (after->image().metadata_sha256 != before->image().metadata_sha256 || values(*after) != expected)
+            throw WorkflowInputChanged("OMERO ROI update readback differs from the prepared edits");
+        report["state"] = "server-verified";
+        report["after_rois_sha256"] = after->sha256();
+    } catch (const std::exception&) {
+        throw std::runtime_error("OMERO ROI update was not verified. Read the current server ROIs before retrying.");
+    }
+    return report.dump();
+}
 } // namespace qpx

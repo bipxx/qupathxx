@@ -31,6 +31,9 @@ void geometry(std::int64_t w,std::int64_t h,std::int64_t iw,std::int64_t ih,cons
         throw std::invalid_argument("TMA preview requires positive, non-upscaled level-zero geometry");
     if(o.core_width*double(w)/double(iw)<6 || o.core_height*double(h)/double(ih)<6)
         throw std::invalid_argument("TMA cores require at least six preview pixels on both axes");
+    if(const auto& r=o.preview_window)
+        if(r->width>w-r->x || r->height>h-r->y)
+            throw std::invalid_argument("TMA preview window lies outside the resolved thumbnail");
 }
 void real(Sha256& hash,double value) {std::uint64_t bits;static_assert(sizeof(bits)==sizeof(value));std::memcpy(&bits,&value,sizeof(bits));hash.integer(bits);}
 std::string recipe(const TmaDearrayResult& result,const TmaDearrayOptions& o) {
@@ -45,6 +48,11 @@ std::string recipe(const TmaDearrayResult& result,const TmaDearrayOptions& o) {
     if(result.thumbnail_plan) {
         const auto& p=*result.thumbnail_plan;hash.integer(p.level);hash.integer(p.source_width);hash.integer(p.source_height);
         real(hash,p.level_downsample);real(hash,p.downsample_x);real(hash,p.downsample_y);
+    }
+    if(const auto& r=o.preview_window) {
+        constexpr char window_domain[]="qpx.tma-preview-window/1";
+        hash.update(window_domain,sizeof(window_domain)-1);
+        for(const auto value:{r->x,r->y,r->width,r->height})hash.integer(value);
     }
     return hash.finish();
 }
@@ -254,6 +262,9 @@ void TmaDearrayOptions::validate() const {
     }
     if(!max_candidates || max_candidates>10000 || !work_bytes || work_bytes>512u*1024u*1024u || !pair_checks || pair_checks>50000000)
         throw std::invalid_argument("invalid TMA working/candidate/pair limit");
+    if(const auto& r=preview_window)
+        if(r->x<0 || r->y<0 || r->width<1 || r->height<1)
+            throw std::invalid_argument("TMA preview window requires nonnegative origins and positive dimensions");
     const auto n=std::min(max_candidates,rows*columns);
     if(std::uint64_t(n)*(n-1)/2>pair_checks) throw std::length_error("TMA candidate limit exceeds pair-work admission");
     detail::bounded_utf8(name,256);if(name.empty()) throw std::invalid_argument("TMA name must not be empty");thumbnail.validate();
@@ -277,24 +288,28 @@ std::size_t tma_dearray_work_bytes(std::int64_t w,std::int64_t h,const TmaDearra
 }
 // Mutable only until the public entry point returns the immutable proposal.
 static std::shared_ptr<TmaDearrayResult> detect_preview(const PixelBuffer& preview,std::int64_t iw,std::int64_t ih,const TmaDearrayOptions& o,const std::atomic<bool>* stop) {
-    checkpoint(stop);o.validate();const auto w=preview.width(),h=preview.height();geometry(w,h,iw,ih,o);
-    const auto required=tma_dearray_work_bytes(w,h,o);if(required>o.work_bytes) throw std::length_error("TMA detection exceeds working payload budget");
-    const auto n=pixels(w,h);if(preview.bytes().size()!=n*4) throw std::invalid_argument("TMA preview byte count differs");
-    const auto cw=o.core_width*double(w)/double(iw),ch=o.core_height*double(h)/double(ih);
+    checkpoint(stop);o.validate();const auto full_w=preview.width(),full_h=preview.height();geometry(full_w,full_h,iw,ih,o);
+    const auto required=tma_dearray_work_bytes(full_w,full_h,o);if(required>o.work_bytes) throw std::length_error("TMA detection exceeds working payload budget");
+    if(preview.bytes().size()!=pixels(full_w,full_h)*4) throw std::invalid_argument("TMA preview byte count differs");
+    const auto window=o.preview_window.value_or(TmaPreviewWindow{0,0,std::int32_t(full_w),std::int32_t(full_h)});
+    const std::int64_t w=window.width,h=window.height;
+    const auto n=pixels(w,h);
+    const auto cw=o.core_width*double(full_w)/double(iw),ch=o.core_height*double(full_h)/double(ih);
     std::vector<std::uint8_t> gray(n),mask(n),valid(n);std::array<std::uint64_t,256> histogram{};
     const auto& rgba=preview.bytes();
     for(std::size_t i=0;i<n;++i) {
         if((i&4095)==0) checkpoint(stop);
-        if(rgba[i*4+3]!=255) continue;
+        const auto src=o.preview_window?((i/std::size_t(w)+window.y)*std::size_t(full_w)+i%std::size_t(w)+window.x)*4:i*4;
+        if(rgba[src+3]!=255) continue;
         valid[i]=1;
-        auto value=(77u*rgba[i*4]+150u*rgba[i*4+1]+29u*rgba[i*4+2]+128u)>>8;
+        auto value=(77u*rgba[src]+150u*rgba[src+1]+29u*rgba[src+2]+128u)>>8;
         if(o.polarity==TmaPolarity::DarkOnLight) value=255-value;
         gray[i]=static_cast<std::uint8_t>(value);++histogram[value];
     }
     const auto threshold=otsu(histogram);
     for(std::size_t i=0;i<n;++i) {if((i&4095)==0) checkpoint(stop);mask[i]=valid[i] && gray[i]>threshold;}
     const auto candidates=components(mask,valid,w,h,cw,ch,o,stop);const auto fit=lattice(candidates,cw,ch,o,stop);
-    auto result=std::make_shared<TmaDearrayResult>();result->image_width=iw;result->image_height=ih;result->preview_width=w;result->preview_height=h;
+    auto result=std::make_shared<TmaDearrayResult>();result->image_width=iw;result->image_height=ih;result->preview_width=full_w;result->preview_height=full_h;
     result->candidates=candidates.size();result->estimated_work_bytes=required;result->lattice_rmse=fit.error;result->threshold=threshold;
     result->grid.rows=o.rows;result->grid.columns=o.columns;result->grid.image_name=o.name;
     result->grid.cores.reserve(o.rows*o.columns);result->cores.reserve(o.rows*o.columns);
@@ -302,19 +317,24 @@ static std::shared_ptr<TmaDearrayResult> detect_preview(const PixelBuffer& previ
     for(std::size_t row=0;row<o.rows;++row) for(std::size_t col=0;col<o.columns;++col) {
         checkpoint(stop);const auto index=fit.indices[row*o.columns+col];const auto predicted=predict(fit,row,col,o,cw,ch);
         const auto center=index==absent?predicted:Point{candidates[index].x,candidates[index].y};
-        TmaDearrayCore core;core.center={center.x*double(iw)/double(w),center.y*double(ih)/double(h)};core.observed=index!=absent;
+        TmaDearrayCore core;core.center={(center.x+window.x)*double(iw)/double(full_w),(center.y+window.y)*double(ih)/double(full_h)};core.observed=index!=absent;
         if(core.observed) core.fit_error=std::hypot((center.x-predicted.x)/cw,(center.y-predicted.y)/ch);
         const Rect bounds{core.center.x-o.core_width*o.bounds_scale/2,core.center.y-o.core_height*o.bounds_scale/2,o.core_width*o.bounds_scale,o.core_height*o.bounds_scale};
         if(bounds.x<0 || bounds.y<0 || bounds.x+bounds.width>double(iw) || bounds.y+bounds.height>double(ih))
             throw std::invalid_argument("TMA inferred core lies outside image; review dimensions or core size");
         std::uint64_t total=0,supported=0,foreground=0,visited=0;
-        const auto x0=std::max<std::int64_t>(0,static_cast<std::int64_t>(std::floor(center.x-cw/2))),x1=std::min(w,static_cast<std::int64_t>(std::ceil(center.x+cw/2)));
-        const auto y0=std::max<std::int64_t>(0,static_cast<std::int64_t>(std::floor(center.y-ch/2))),y1=std::min(h,static_cast<std::int64_t>(std::ceil(center.y+ch/2)));
+        // Count the whole in-slide ellipse, including pixels excluded by the window.
+        const auto x0=std::max<std::int64_t>(-window.x,static_cast<std::int64_t>(std::floor(center.x-cw/2)));
+        const auto x1=std::min(full_w-window.x,static_cast<std::int64_t>(std::ceil(center.x+cw/2)));
+        const auto y0=std::max<std::int64_t>(-window.y,static_cast<std::int64_t>(std::floor(center.y-ch/2)));
+        const auto y1=std::min(full_h-window.y,static_cast<std::int64_t>(std::ceil(center.y+ch/2)));
         for(auto y=y0;y<y1;++y) for(auto x=x0;x<x1;++x) {
             if((visited++&4095)==0) checkpoint(stop);
             const auto dx=(double(x)+.5-center.x)/(cw/2),dy=(double(y)+.5-center.y)/(ch/2);
             if(dx*dx+dy*dy>1) continue;
-            ++total;const auto i=static_cast<std::size_t>(y*w+x);supported+=valid[i]!=0;foreground+=mask[i]!=0;
+            ++total;
+            if(x<0 || y<0 || x>=w || y>=h) continue;
+            const auto i=static_cast<std::size_t>(y*w+x);supported+=valid[i]!=0;foreground+=mask[i]!=0;
         }
         if(!total || !supported) throw std::invalid_argument("TMA inferred core has no valid support");
         core.valid_fraction=double(supported)/double(total);core.tissue_density=double(foreground)/double(supported);
@@ -322,7 +342,7 @@ static std::shared_ptr<TmaDearrayResult> detect_preview(const PixelBuffer& previ
         result->grid.cores.push_back({layout->row_labels()[row]+"-"+layout->column_labels()[col],"",bounds,core.tissue_density<o.missing_density});result->cores.push_back(core);
     }
     result->grid.validate();Sha256 hash;const std::string domain="qpx.tma-preview-input/1";hash.update(domain.data(),domain.size());
-    hash.integer(iw);hash.integer(ih);hash.integer(w);hash.integer(h);
+    hash.integer(iw);hash.integer(ih);hash.integer(full_w);hash.integer(full_h);
     for(std::size_t at=0;at<rgba.size();at+=65536) {checkpoint(stop);hash.update(rgba.data()+at,std::min<std::size_t>(65536,rgba.size()-at));}
     result->input_sha256=hash.finish();
     result->recipe_sha256=recipe(*result,o);checkpoint(stop);return result;
