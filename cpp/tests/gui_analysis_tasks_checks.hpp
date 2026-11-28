@@ -89,7 +89,8 @@ inline void presenter_contracts(const std::filesystem::path& out) {
         ImGui::NewFrame();ImGui::Begin("Presenter contract fixture");ImGui::LogToBuffer();draw();
         const std::string text=host.context->LogBuffer.c_str();ImGui::LogFinish();ImGui::End();ImGui::Render();return text;
     };
-    ui::ResultModel model;ui::ResultActions actions;
+    const rmlui_visual::ActionRegistry registry;
+    ui::ResultModel model;ui::ResultActions actions{registry};
     for(const auto& raw:{"running","cancelling","idle","ready","failed","future %s token"}) {
         model.raw_run=raw;model.busy=true;
         const auto expected=std::string(raw)=="cancelling"?"Cancelling":std::string(raw)=="future %s token"?"Unknown status (future %s token)":"Running";
@@ -99,8 +100,9 @@ inline void presenter_contracts(const std::filesystem::path& out) {
     const auto zero=rendered([&]{ui::draw_run_status(model,actions);});
     check(zero.find("literal %s%n step")!=std::string::npos && zero.find("Tiles:")==std::string::npos,"Step was formatted or zero-total tiles were shown");
     model.total=2;check(rendered([&]{ui::draw_run_status(model,actions);}).find("Tiles: 0 / 2")!=std::string::npos,"Nonzero total lost tile progress");
-    model.kept=ui::KeptView{1,"literal %s%n label",ui::RecordState::Unknown,false,"future record"};
-    ui::ResultIds ids{"Keep result (Ctrl+K)","Go to tables###ROI tables","Recheck saved (Ctrl+Shift+K)",nullptr,"remove"};
+    model.kept=ui::KeptView{1,"literal %s%n label",ui::RecordState::Unknown,"future record"};
+    ui::ResultIds ids{ui::CommandId::Action_Keep_result_Ctrl_K,ui::CommandId::Action_Recheck_saved_Ctrl_Shift_K,
+        "Go to tables###ROI tables","remove"};
     check(rendered([&]{ui::draw_kept_block(model,ids,actions,{});}).find("literal %s%n label")!=std::string::npos,"Display label became a printf format");
     const std::pair<const char*,const char*> tissue[]={{"smoothing","Smoothing tissue feature..."},{"contours","Tracing tissue contours..."},{"cleanup","Cleaning tissue mask..."},{"components","Finding components..."},{"thresholding","Reading and thresholding..."}};
     for(const auto& pair:tissue)check(ui::tissue_step_sentence(pair.first)==pair.second,"Tissue phase sentence changed");
@@ -136,9 +138,11 @@ inline void run(const std::filesystem::path& out,const std::string& mode) {
         model.preview_is_kept=false;model.preview_is_recheck=true;check(ui::primary_action(model)==ui::ResultPrimary::View,"Recheck primary rule");
         model.busy=true;check(ui::primary_action(model)==ui::ResultPrimary::None,"Running primary rule");
         simplification_checks::NativeControls host;ImGui::NewFrame();ImGui::Begin("Unknown presenter fixture");ImGui::LogToBuffer();
-        model=ui::ResultModel{};model.raw_run="future %s token";model.run=ui::parse_run_state(model.raw_run);ui::ResultActions actions;
-        ui::draw_run_status(model,actions);model.kept=ui::KeptView{1,"",ui::RecordState::Unknown,false,"future record"};
-        ui::ResultIds ids{"Keep result (Ctrl+K)","Go to tables###ROI tables","Recheck saved (Ctrl+Shift+K)",nullptr,"remove"};ui::draw_kept_block(model,ids,actions,{});
+        const rmlui_visual::ActionRegistry registry;
+        model=ui::ResultModel{};model.raw_run="future %s token";model.run=ui::parse_run_state(model.raw_run);ui::ResultActions actions{registry};
+        ui::draw_run_status(model,actions);model.kept=ui::KeptView{1,"",ui::RecordState::Unknown,"future record"};
+        ui::ResultIds ids{ui::CommandId::Action_Keep_result_Ctrl_K,ui::CommandId::Action_Recheck_saved_Ctrl_Shift_K,
+            "Go to tables###ROI tables","remove"};ui::draw_kept_block(model,ids,actions,{});
         const std::string text=host.context->LogBuffer.c_str();ImGui::LogFinish();ImGui::End();ImGui::Render();
         check(text.find("Unknown status (future %s token)")!=std::string::npos && text.find("Unknown status (future record)")!=std::string::npos && text.find("Recheck failed")==std::string::npos,"Presenter lost safe unknown captions");
     }

@@ -2,12 +2,7 @@
 <head><title>qupathxx workspace</title></head>
 <body id="workspace" schema="3">
   <div id="activity" class="activity">
-    <div class="activity-views">
-      <button id="project"><span class="active-indicator" /><span class="focus-ring" /><qpx-icon name="project" /></button>
-      <button id="image"><span class="active-indicator" /><span class="focus-ring" /><qpx-icon name="image" /></button>
-      <button id="annotations"><span class="active-indicator" /><span class="focus-ring" /><qpx-icon name="annotations" /></button>
-      <button id="workflow"><span class="active-indicator" /><span class="focus-ring" /><qpx-icon name="workflow" /></button>
-    </div>
+    <div id="activity-views" class="activity-views" />
     <div class="activity-utilities">
       <button id="settings"><span class="focus-ring" /><qpx-icon name="settings" /></button>
     </div>

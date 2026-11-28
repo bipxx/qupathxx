@@ -48,6 +48,28 @@ def test_workbench_styles_share_tokens_and_command_components():
         (ROOT/'tests/fixtures/gui-raw-imgui-allowlist.json').read_text(encoding='utf8')))
 
 
+def test_presentation_layers_do_not_include_scientific_domain_headers():
+    presentation = (
+        'gui_shell.hpp',
+        'gui_shell.cpp',
+        'gui_components.hpp',
+        'gui_layout.hpp',
+        'gui_design_system.hpp',
+        'gui_design_tokens.hpp',
+        'gui_stylesheet.hpp',
+        'gui_icons.hpp',
+        'gui_accessibility.hpp',
+    )
+    forbidden = re.compile(
+        r'^\s*#\s*include\s+[<"](?:qupathxx/|document|project|server|analysis|cells|tissue|classifier|instanseg|omero)',
+        re.I,
+    )
+    for name in presentation:
+        text = (ROOT / 'cpp' / name).read_text(encoding='utf8')
+        for lineno, line in enumerate(text.splitlines(), 1):
+            assert not forbidden.search(line), f'{name}:{lineno}: presentation layer includes domain header: {line}'
+
+
 # ComboScope's noncopyable lifetime now enforces adapter pairing in the compiler;
 # native combo_scope_contracts checks both open/closed stack restoration.
 def test_raw_call_parser_handles_real_bypasses():
@@ -265,7 +287,7 @@ def test_shared_analysis_input_consumers_and_edit_routes():
     assert 'input_feedback.record(consumer,generation)' in gui
     assert 'inputs.use_stains(loaded->stains(),loaded->white())' in gui
     assert 'inputs.use_stains(settings->basis(),settings->white())' in gui
-    assert 'inputs.use_stains(estimate->stains,estimate->white)' in tasks
+    assert 'inputs.use_stains(estimate->stains,estimate->white)' in (cpp / "gui_analysis_actions.hpp").read_text(encoding="utf8")
     assert 'if(analysis_changed)' not in tasks
     assert 'draw_analysis_inputs_editor(inputs,' in tasks and 'detail::draw_analysis_inputs_editor(inputs,' in gui
     assert 'open=!open;' in gui
@@ -297,7 +319,7 @@ def test_analysis_presenter_keeps_native_owners_and_safe_statuses():
     assert "caption(ui::parse_export_state(raw),raw)" in model and "caption(ui::parse_run_state(raw),raw)" in model
     assert "operation_==Operation::Save?" in model
     assert panel.index('SeparatorText("Kept result")') < panel.index("model.provenance()")
-    assert 'AvailableButton(ids.remove,result_availability(model,ids.remove,' in panel
+    assert 'AvailableButton(ids.remove,result_availability(model,true)' in panel
     assert 'design::Action::Secondary,"Remove kept result"' in panel
     assert tasks.count("record_removal.request_record(document,workspace_epoch,") == 3
     assert "std::filesystem::" not in panel and "record_ids(" not in panel and "objects()" not in panel
@@ -375,7 +397,9 @@ def test_fix1_path_ownership_cost_and_saved_spelling():
     assert "return bool(jobs_.report().link);" not in raw
     assert raw.count('return jobs_.report().state=="saved";') == 3
     forms = (cpp / "gui_project_forms.hpp").read_text(encoding="utf8")
-    assert 'if(shortcut && *open_path.text() && !busy)request.open=true;' in forms
+    gui = (cpp / "gui.cpp").read_text(encoding="utf8")
+    assert 'action_shortcut(actions,Id::Header_OpenProject,*forms.open_path.text()?Id::Project_SubmitOpen:Id::Header_OpenProject)' in gui
+    assert 'submit(actions,ui::CommandId::Project_SubmitOpen' in forms
     assert 'if(!has_project)' in forms and 'Open a project to add images.' in forms
 
 
@@ -450,8 +474,9 @@ def test_record_lists_keep_native_actions_and_clipping():
     object_classifier = (cpp / 'gui_object_classifier.hpp').read_text(encoding='utf8')
     assert '&Document::remove_classifier_record' in object_classifier and 'removal->request_record' in object_classifier
     gui = (cpp / 'gui.cpp').read_text(encoding='utf8')
-    assert 'if(const auto saved=document.latest_cells(selected))begin_export(ExportOp::SavedCells,{saved->id},false,source);' in gui
-    assert 'else if(table_scope==2)begin_export(ExportOp::ImageCells,{},true)' in gui
+    assert 'else if(const auto saved=document.latest_cells(selection->primary()))' in gui
+    assert 'begin_export(ExportOp::SavedCells,{saved->id},false,table->kept_cell_run()?ui::workflow_task_labels[3]:ui::workflow_task_labels[4]);' in gui
+    assert 'else if(table->scope==2)begin_export(ExportOp::ImageCells,{},true)' in gui
     assert 'if(table_kind==0 && table_scope!=2)' not in gui
     assert 'ui::caption(ui::parse_export_state(table_status.state),table_status.state)' in gui
     assert 'ui::caption(ui::parse_export_state(measurement_export_status.state),measurement_export_status.state)' in gui
@@ -527,7 +552,7 @@ def test_fix1_list_native_state_and_cached_presentation_contract():
     tma=(cpp/'gui_tma.hpp').read_text(encoding='utf8')
     assert 'exchange_exporting_?ui::caption(ui::parse_export_state(exchange_state_),exchange_state_)' in tma
     panel=(cpp/'gui_result_panel.hpp').read_text(encoding='utf8')
-    assert 'Add saved cells' not in panel and 'AvailableButton(ids.add,result_availability(model,ids.add,' in panel
+    assert 'Add saved cells' not in panel and 'action_workflow_button(actions.registry,*ids.add)' in panel
     raw=(cpp/'gui_raw.hpp').read_text(encoding='utf8')
     assert 'std::string(text)' not in raw
     assert 'row.detail="Z "' in raw and 'selected_axes(*r->result)' in raw
@@ -618,7 +643,7 @@ def test_milestone3_review_d_removed_raw_selection():
 def test_milestone3_review_e_read_only_table_scope():
     text = (ROOT / "cpp/gui.cpp").read_text(encoding="utf8")
     assert 'cell_table_options.published_objects=false;' not in text
-    assert 'if(all_kept_runs)intent.cell_options.published_objects=false;' in text
+    assert 'if(archived_cells || linked)intent.cell_options.published_objects=false;' in text
 
 
 def test_milestone3_review_f_additive_capture_sweep():

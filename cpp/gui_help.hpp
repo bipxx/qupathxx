@@ -1,4 +1,5 @@
 #pragma once
+#include "gui_components.hpp"
 #include "gui_layout.hpp"
 #include "gui_commands.hpp"
 #include "qupathxx/provenance.hpp"
@@ -14,7 +15,7 @@ inline constexpr std::array shortcut_headings={
     "Anywhere, also while typing",
     "Anywhere except while typing",
     "On the image and its panels, outside tool windows"};
-struct ShortcutLine {ui::CommandId command;std::string text;};
+struct ShortcutLine {ui::CommandId command;std::string chord,caption,text;};
 // Help has no surrounding task panel to qualify a short button caption.
 inline std::string shortcut_caption(const ui::CommandInfo& row) {
     using Id=ui::CommandId;
@@ -41,13 +42,16 @@ inline std::string shortcut_caption(const ui::CommandInfo& row) {
 }
 inline const std::array<std::vector<ShortcutLine>,3>& shortcut_lines() {
     static thread_local int language=-1;
+    static thread_local std::uint64_t revision=0;
     static thread_local std::array<std::vector<ShortcutLine>,3> groups;
-    if(language!=ui::i18n::state.effective) {
+    if(language!=ui::i18n::state.effective || revision!=ui::shortcut_revision) {
         language=ui::i18n::state.effective;
+        revision=ui::shortcut_revision;
         for(auto& group:groups)group.clear();
-        for(const auto& row:ui::command_table)if(row.chord && row.chord_owner==ui::CommandId::Count)
+        for(const auto& row:ui::command_table)if(row.chord_owner==ui::CommandId::Count && ui::effective_chord(row.id))
             groups.at(static_cast<std::size_t>(row.scope)).push_back({row.id,
-                ui::chord_text(row.chord)+": "+shortcut_caption(row)});
+                std::string(ui::command_chord(row.id)),shortcut_caption(row),
+                std::string(ui::command_chord(row.id))+": "+shortcut_caption(row)});
     }
     return groups;
 }
@@ -58,7 +62,7 @@ inline void link(const char* label,const char* url,std::string& error) {
     // TextLinkOpenURL discards the platform callback's success value. Keep its
     // native link behavior while reporting failure through the owned dialog.
     const bool pressed=ImGui::CalcTextSize(translated.c_str(),end).x<=ui::available()
-        ?ImGui::TextLink(translated.c_str()):ui::GhostButton(label);
+        ?ui::TextLink(translated.c_str()):ui::GhostButton(label);
     ui::observe(label);ImGui::SetItemTooltip("%s",url);
     if(ui::BeginContextMenu(nullptr)) {
         if(ui::MenuItem("Copy link"))ImGui::SetClipboardText(url);
@@ -74,12 +78,6 @@ inline void link(const char* label,const char* url,std::string& error) {
         else {error=ui::i18n::text("Could not open the link. Copy the URL and open it in your browser.");error+='\n';error+=url;}
     }
 }
-inline void value(const char* caption,const std::string& text) {
-    ui::TextDisabled("%s",ui::i18n::text(caption));
-    ImGui::PushTextWrapPos(0);
-    ui::DataText(text.empty()?ui::i18n::text("Not available"):text.c_str());
-    ImGui::PopTextWrapPos();ui::observe(caption);
-}
 }
 
 // Body only: the caller owns registered-modal lifetime, close, page and error.
@@ -92,7 +90,24 @@ inline void render_help_page(HelpPage page,const BuildEnvironment& environment,s
             ImGui::Spacing();
             ui::SeparatorText(help_detail::shortcut_headings[i]);
             for(const auto& line:help_detail::shortcut_lines()[i]) {
-                ui::DataTextWrapped("%s",line.text.c_str());ui::observe("Shortcut");
+                const auto log_at=ImGui::GetCursorScreenPos();
+                if(ImGui::GetCurrentContext()->LogEnabled)
+                    ImGui::LogRenderedText(&log_at,line.text.c_str(),line.text.c_str()+line.text.size());
+                const float start_x=ImGui::GetCursorPosX();
+                ImGui::BeginGroup();
+                ui::Keycap(line.chord);
+                const float remaining=ImGui::GetCurrentWindow()->WorkRect.Max.x-ImGui::GetItemRectMax().x;
+                if(remaining>=110.f*ui::design::scale()) {
+                    ImGui::SameLine();
+                    const float indent=std::max(0.f,ImGui::GetCursorPosX()-start_x);
+                    if(indent>0.f)ImGui::Indent(indent);
+                    ImGui::AlignTextToFramePadding();
+                    ui::DataTextWrapped("%s",line.caption.c_str());ui::observe("Shortcut");
+                    if(indent>0.f)ImGui::Unindent(indent);
+                } else {
+                    ui::DataTextWrapped("%s",line.caption.c_str());ui::observe("Shortcut");
+                }
+                ImGui::EndGroup();
             }
         }
         ui::SeparatorText("Mouse gestures");
@@ -110,11 +125,13 @@ inline void render_help_page(HelpPage page,const BuildEnvironment& environment,s
         help_detail::link("GitHub repository###HelpRepository",help_detail::repository_url,link_error);
         break;
     case HelpPage::About:
-        ui::DataText("qupathxx");
-        ImGui::Spacing();
-        help_detail::value("Version",environment.app_version);
-        ImGui::Spacing();
-        help_detail::value("Engine source SHA-256",environment.source_tree_sha256);
+        if(ui::BeginSectionCard("help-about-card","qupathxx")) {
+            const std::string ver=environment.app_version.empty()?std::string(ui::i18n::text("Not available")):environment.app_version;
+            const std::string sha=environment.source_tree_sha256.empty()?std::string(ui::i18n::text("Not available")):environment.source_tree_sha256;
+            ui::PropertyRow("help-version",ui::i18n::text("Version"),ver,!environment.app_version.empty(),true);
+            ui::PropertyRow("help-sha256",ui::i18n::text("Engine source SHA-256"),sha,!environment.source_tree_sha256.empty(),true);
+            ui::EndSectionCard();
+        }
         ImGui::Spacing();
         ui::TextWrapped("Licensed under AGPL-3.0-only.");
         help_detail::link("Source and license###HelpLicense",help_detail::license_url,link_error);

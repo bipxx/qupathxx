@@ -1,6 +1,7 @@
 #pragma once
 #include "gui_design_tokens.hpp"
 #include <imgui.h>
+#include <rmlui_visual/contrast.hpp>
 #include <chrono>
 #include <cstdlib>
 #include <optional>
@@ -33,24 +34,53 @@ inline bool system_light() {
     const std::string_view theme(value);return theme.find("light")!=std::string_view::npos || theme.find("Light")!=std::string_view::npos;
 #endif
 }
-struct State {Theme choice=Theme::Dark;bool forced=false;};
+inline Palette contrast_palette(const rmlui_visual::ContrastColors& colors) {
+    const auto surface=colors.window,text=colors.text;
+    const auto tint=[&](unsigned amount) {
+        std::uint32_t rgb=0;
+        for(unsigned shift:{0u,8u,16u}) {
+            const auto bg=(surface>>shift)&255,fg=(text>>shift)&255;
+            rgb|=((bg*(100-amount)+fg*amount)/100)<<shift;
+        }
+        return rgb;
+    };
+    return {surface,surface,surface,surface,tint(12),surface,tint(20),
+        text,text,colors.disabled_text,text,text,text,text,text,text,text,text,text};
+}
+struct Appearance {
+    Theme theme;
+    std::optional<rmlui_visual::ContrastColors> contrast;
+    bool operator!=(const Appearance& other) const {return theme!=other.theme || contrast!=other.contrast;}
+};
+struct State {
+    Theme choice=Theme::Dark;
+    bool forced=false;
+    std::chrono::steady_clock::time_point sampled{};
+    bool prefers_light=false;
+    std::optional<rmlui_visual::ContrastColors> contrast;
+    Palette contrast_chrome{};
+};
 inline thread_local State state;
+inline thread_local auto read_contrast_colors=rmlui_visual::system_contrast_colors;
 struct Session {
     State previous=state;
     Session(){state={};if(const auto* value=std::getenv("QUPATHXX_UI_THEME"))if(auto theme=parse(value)) {state.choice=*theme;state.forced=true;}}
     ~Session(){state=previous;}
     Session(const Session&)=delete;Session& operator=(const Session&)=delete;
 };
-inline Theme current() {
-    if(state.choice!=Theme::System) return state.choice;
-    // Follow OS changes without querying the registry on every rendered item.
-    static thread_local auto sampled=std::chrono::steady_clock::time_point{};
-    static thread_local bool prefers_light=false;
+inline Appearance read_appearance() {
+    // Each frame uses one snapshot for both renderers. A Windows contrast
+    // theme takes precedence over the stored appearance for its duration.
     const auto now=std::chrono::steady_clock::now();
-    if(now-sampled>std::chrono::seconds(1)) {prefers_light=system_light();sampled=now;}
-    return resolve(state.choice,prefers_light);
+    if(state.sampled.time_since_epoch().count()==0 || now-state.sampled>=std::chrono::seconds(1)) {
+        state.sampled=now;
+        state.prefers_light=system_light();
+        state.contrast=read_contrast_colors();
+        if(state.contrast)state.contrast_chrome=contrast_palette(*state.contrast);
+    }
+    return {resolve(state.choice,state.prefers_light),state.contrast};
 }
-inline const Palette& colors(){return palette(current());}
+inline const Palette& colors(){return state.contrast?state.contrast_chrome:palette(resolve(state.choice,state.prefers_light));}
 inline void load_preference(std::string_view text) {
     if(state.forced) return;
     while(!text.empty() && text.front()==';') {
@@ -63,37 +93,52 @@ inline void load_preference(std::string_view text) {
 // Text roles may change inside a row; geometry follows the workspace scale.
 inline thread_local std::optional<float> text_role_scale;
 inline float scale(){return text_role_scale.value_or(ImGui::GetStyle().FontSizeBase/metrics.font_size);}
-inline void apply(ImGuiStyle& s,Theme theme) {
-    s=ImGuiStyle{};ImGui::StyleColorsDark(&s);const auto& p=palette(theme);auto* c=s.Colors;
+inline void apply(ImGuiStyle& s,Theme theme,const std::optional<rmlui_visual::ContrastColors>& contrast={}) {
+    s=ImGuiStyle{};ImGui::StyleColorsDark(&s);const auto p=contrast?contrast_palette(*contrast):palette(theme);auto* c=s.Colors;
     s.FontSizeBase=metrics.font_size;s.WindowPadding={metrics.panel_inset_x,metrics.panel_inset_y};s.FramePadding={spacing.md,(metrics.control_height-metrics.font_size)/2};
     s.ItemSpacing={spacing.md,spacing.sm};s.ItemInnerSpacing={spacing.sm,spacing.sm};
-    s.WindowRounding=s.ChildRounding=metrics.panel_radius;s.PopupRounding=metrics.button_radius;s.FrameRounding=s.GrabRounding=metrics.control_radius;
-    s.TabRounding=metrics.control_radius;s.ScrollbarRounding=metrics.control_radius;s.ScrollbarSize=12;
-    s.WindowBorderSize=s.ChildBorderSize=s.FrameBorderSize=s.PopupBorderSize=metrics.border;
-    s.DockingSeparatorSize=spacing.sm;s.TabBorderSize=0;s.SeparatorTextBorderSize=0;s.SeparatorTextPadding={0,(metrics.section_height-metrics.font_size)/2};
+    s.WindowRounding=s.ChildRounding=metrics.panel_radius;s.PopupRounding=6;
+    s.FrameRounding=metrics.button_radius;s.GrabRounding=metrics.control_radius;
+    s.TabRounding=0;s.TabBorderSize=0;s.TabBarBorderSize=1;s.TabBarOverlineSize=2;
+    s.ScrollbarSize=8;s.ScrollbarRounding=4;
+    s.WindowBorderSize=s.PopupBorderSize=metrics.border;
+    s.ChildBorderSize=0;s.FrameBorderSize=0;s.DockingSeparatorSize=2;
+    s.SeparatorTextBorderSize=0;s.SeparatorTextPadding={0,(metrics.section_height-metrics.font_size)/2};
     s.WindowMenuButtonPosition=ImGuiDir_None;
-    s.DisabledAlpha=metrics.disabled_opacity;
+    s.DisabledAlpha=contrast?.8f:metrics.disabled_opacity;
     c[ImGuiCol_Text]=color(p.text_primary);c[ImGuiCol_TextDisabled]=color(p.text_muted);
-    c[ImGuiCol_WindowBg]=color(p.bg_secondary);c[ImGuiCol_ChildBg]=color(p.bg_primary);c[ImGuiCol_PopupBg]=color(p.bg_secondary);
-    c[ImGuiCol_Border]=color(p.border);c[ImGuiCol_BorderShadow]={0,0,0,0};
+    c[ImGuiCol_WindowBg]=color(p.bg_secondary);c[ImGuiCol_ChildBg]=color(p.bg_secondary);c[ImGuiCol_PopupBg]=color(contrast?p.bg_secondary:p.bg_elevated);
+    c[ImGuiCol_Border]=color(contrast?p.border:p.border_light);c[ImGuiCol_BorderShadow]={0,0,0,0};
     c[ImGuiCol_FrameBg]=color(p.bg_input);c[ImGuiCol_FrameBgHovered]=color(p.bg_hover);c[ImGuiCol_FrameBgActive]=color(p.bg_elevated);
     c[ImGuiCol_TitleBg]=c[ImGuiCol_TitleBgActive]=c[ImGuiCol_TitleBgCollapsed]=color(p.bg_secondary);
     c[ImGuiCol_MenuBarBg]=color(p.bg_primary);
-    c[ImGuiCol_Button]=color(p.bg_input);c[ImGuiCol_ButtonHovered]=color(p.bg_hover);c[ImGuiCol_ButtonActive]=color(p.bg_elevated);
-    c[ImGuiCol_Header]=color(p.bg_tertiary);c[ImGuiCol_HeaderHovered]=color(p.bg_hover);c[ImGuiCol_HeaderActive]=color(p.bg_elevated);
+    c[ImGuiCol_Button]=color(p.bg_tertiary);c[ImGuiCol_ButtonHovered]=color(p.bg_hover);c[ImGuiCol_ButtonActive]=color(p.bg_elevated);
+    c[ImGuiCol_Header]=color(contrast?p.bg_tertiary:p.accent,contrast?1.f:.14f);c[ImGuiCol_HeaderHovered]=color(p.bg_hover);c[ImGuiCol_HeaderActive]=color(p.bg_elevated);
     c[ImGuiCol_Tab]=c[ImGuiCol_TabDimmed]=color(p.bg_secondary);c[ImGuiCol_TabHovered]=color(p.bg_hover);
     c[ImGuiCol_TabSelected]=c[ImGuiCol_TabDimmedSelected]=color(p.bg_tertiary);
-    c[ImGuiCol_TabSelectedOverline]=c[ImGuiCol_TabDimmedSelectedOverline]=color(p.accent);
+    c[ImGuiCol_TabSelectedOverline]=color(p.accent);c[ImGuiCol_TabDimmedSelectedOverline]={0,0,0,0};
     c[ImGuiCol_CheckMark]=c[ImGuiCol_SliderGrab]=color(p.accent);c[ImGuiCol_SliderGrabActive]=color(p.accent_hover);
-    c[ImGuiCol_Separator]=color(p.border_subtle);c[ImGuiCol_SeparatorHovered]=c[ImGuiCol_SeparatorActive]=color(p.border_light);
-    c[ImGuiCol_ScrollbarBg]=color(p.bg_primary);c[ImGuiCol_ScrollbarGrab]=color(p.border_light);
-    c[ImGuiCol_ScrollbarGrabHovered]=c[ImGuiCol_ScrollbarGrabActive]=color(p.text_muted);
+    c[ImGuiCol_Separator]=color(p.border_subtle);c[ImGuiCol_SeparatorHovered]=c[ImGuiCol_SeparatorActive]=color(p.accent);
+    c[ImGuiCol_ScrollbarBg]={0,0,0,0};c[ImGuiCol_ScrollbarGrab]=color(p.border_light,0.55f);
+    c[ImGuiCol_ScrollbarGrabHovered]=color(p.text_muted,0.8f);
+    c[ImGuiCol_ScrollbarGrabActive]=color(p.text_secondary,0.95f);
     c[ImGuiCol_ResizeGrip]=color(p.border_light,.4f);c[ImGuiCol_ResizeGripHovered]=c[ImGuiCol_ResizeGripActive]=color(p.accent);
     c[ImGuiCol_DockingEmptyBg]=color(p.bg_primary);c[ImGuiCol_DockingPreview]=color(p.accent,.25f);
     c[ImGuiCol_TextSelectedBg]=color(p.accent,.25f);c[ImGuiCol_NavCursor]=color(p.accent_hover);
     c[ImGuiCol_TableHeaderBg]=color(p.bg_tertiary);c[ImGuiCol_TableBorderStrong]=color(p.border);c[ImGuiCol_TableBorderLight]=color(p.border_subtle);
     c[ImGuiCol_TableRowBg]={0,0,0,0};c[ImGuiCol_TableRowBgAlt]=color(p.text_primary,.025f);
     c[ImGuiCol_ModalWindowDimBg]=color(p.bg_void,.5f);
+    if(contrast) {
+        // Contrast themes share one surface color for controls and panels.
+        s.ChildBorderSize=s.FrameBorderSize=metrics.border;
+        c[ImGuiCol_TabDimmedSelected]=color(p.bg_elevated);
+        c[ImGuiCol_HeaderHovered]=color(p.bg_hover);
+        c[ImGuiCol_ScrollbarGrab]=color(p.border_light);
+        c[ImGuiCol_ScrollbarGrabHovered]=c[ImGuiCol_ScrollbarGrabActive]=color(p.text_muted);
+        c[ImGuiCol_InputTextCursor]=color(p.text_primary);
+        c[ImGuiCol_PlotHistogram]=color(p.text_primary,.30f);
+        c[ImGuiCol_PlotHistogramHovered]=color(p.text_primary,.35f);
+    }
 }
 inline thread_local bool compact_actions=false;
 struct CompactActions {
@@ -117,11 +162,14 @@ struct Caption:FontRole {Caption():FontRole(metrics.caption_size,false){}};
 struct ActionStyle {
     explicit ActionStyle(Action action) {
         const auto& p=colors();const auto primary=action==Action::Primary,danger=action==Action::Danger,ghost=action==Action::Ghost;
-        const auto base=primary?p.accent:danger?p.error:p.bg_tertiary;
+        const auto* contrast=state.contrast?&*state.contrast:nullptr;
+        const auto emphasized=primary || danger;
+        const auto base=contrast && emphasized?contrast->highlight:primary?p.accent:danger?p.error:p.bg_tertiary;
         ImGui::PushStyleColor(ImGuiCol_Button,color(base,ghost?0:1));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered,color(primary?p.accent_hover:danger?p.error:p.bg_hover));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive,color(primary?p.accent:danger?p.error:p.bg_elevated));
-        ImGui::PushStyleColor(ImGuiCol_Text,color(primary?p.bg_void:danger?0xffffff:ghost?p.text_secondary:p.text_primary));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered,color(contrast && emphasized?base:primary?p.accent_hover:danger?p.error:p.bg_hover));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive,color(emphasized?base:p.bg_elevated));
+        ImGui::PushStyleColor(ImGuiCol_Text,color(contrast && emphasized?contrast->highlight_text:
+            primary?p.bg_void:danger?0xffffff:ghost?p.text_secondary:p.text_primary));
         ImGui::PushStyleColor(ImGuiCol_Border,color(p.border_light));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize,action==Action::Secondary?metrics.border*scale():0);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,metrics.button_radius*scale());

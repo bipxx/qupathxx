@@ -96,34 +96,50 @@ inline void guidance(const std::filesystem::path& out) {
         auto project=refusal_checks::live_project(out,"t62-guidance-"+std::to_string(locale));
         auto initial=::options(out,"t62-guidance-"+std::to_string(locale),"workflow","cells");initial.width=1800;initial.height=1400;initial.cell_table_published_objects=true;initial.inputs={key(2,GuiInputKind::SelectAllKey)};
         if(locale==2){auto ini=read(initial.layout_path);ini.replace(ini.find("language=en"),11,"language=fr");write(initial.layout_path,ini);}
+        write(initial.layout_path,read(initial.layout_path)+"; qupathxx panel-open=1\n; qupathxx panel-view=results\n");
         dispatch_checks::TraceScope observed;int stage=0,source_value=-1,reported_stage=-1;ImGuiID source_id=0;bool done=false;
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(20);
-        struct Restore {decltype(ui::combo_observer) old=ui::combo_observer;~Restore(){ui::combo_observer=old;}} restore;
+        struct Restore {
+            ui::LayoutTrace layout;
+            ui::LayoutTrace* prior=std::exchange(ui::layout_trace,&layout);
+            decltype(ui::combo_observer) old=ui::combo_observer;
+            ~Restore(){ui::combo_observer=old;ui::layout_trace=prior;}
+        } restore;
+        std::optional<ImVec2> click;
+        bool down=false;
+        observed.workflow.trace.before_frame=[&](int frame){
+            auto& io=ImGui::GetIO();
+            if(!frame)io.ConfigInputTrickleEventQueue=false;
+            if(!click)return;
+            io.AddMousePosEvent(click->x,click->y);io.AddMouseButtonEvent(0,!down);
+            down=!down;if(!down)click.reset();
+        };
         ui::combo_observer=[&](const char* label,int current,int){if(std::string_view(label)=="Cell source"){source_value=current;source_id=ui::field_input_id(label);}};
         observed.trace.after_frame=[&](const auto&,const auto&) {
             if(reported_stage!=stage){std::cout<<"Guidance stage "<<stage<<" task "<<observed.trace.task<<" source "<<source_value<<'\n';reported_stage=stage;}
             check(std::chrono::steady_clock::now()<deadline,"Cross-task guidance did not complete at stage "+std::to_string(stage));
-            auto* body=dispatch_checks::task_body();if(!body)return;
-            auto open_task=[&]{auto* parent=body->ParentWindow;check(parent,"Task body has no navigation owner");ImGui::ActivateItemByID(ImHashStr("##value",0,ImHashStr("##Task",0,parent->ID)));};
+            if(click)return;
             auto* popup=ImGui::FindWindowByName("##Combo_00");
             if(stage==0) {
                 const auto* action=simplification_checks::action(observed.workflow.trace,"Export cell table (Ctrl+Alt+X)");
-                if(!action || !action->disabled || action->reason!=ui::i18n::text("In Tables, choose kept runs in Cell source."))return;
-                open_task();stage=1;return;
+                if(!action || !action->disabled || action->reason!=ui::i18n::text("In Export tables, choose kept runs in Cell source."))return;
+                const auto target=std::find_if(restore.layout.items.begin(),restore.layout.items.end(),[](const auto& item){
+                    return item.caption==ui::i18n::label("Export tables");
+                });
+                if(target!=restore.layout.items.end()){click=target->rect.GetCenter();stage=1;}
+                return;
             }
-            if(stage==1 && popup && popup->Active){ImGui::ActivateItemByID(popup->GetID(ui::i18n::label("Tables").c_str()));stage=2;return;}
-            if(stage==2 && observed.trace.task==int(ui::WorkflowTask::Tables) && source_id){check(source_value==1,"Tables did not show the refused live source");ImGui::ActivateItemByID(source_id);stage=3;return;}
-            if(stage==3 && popup && popup->Active){const int index=0;const auto seed=ImHashData(&index,sizeof(index),popup->ID);ImGui::ActivateItemByID(ImHashStr(ui::i18n::text("Kept project runs"),0,seed));stage=4;return;}
-            if(stage==4 && source_value==0){open_task();stage=5;return;}
-            if(stage==5 && popup && popup->Active){ImGui::ActivateItemByID(popup->GetID(ui::i18n::label("Watershed cells").c_str()));stage=6;return;}
-            if(stage==6 && observed.trace.task==int(ui::WorkflowTask::Cells)) {
+            if(stage==1 && source_id){check(source_value==1,"Export tables did not show the refused live source");ImGui::ActivateItemByID(source_id);stage=2;return;}
+            if(stage==2 && popup && popup->Active){const int index=0;const auto seed=ImHashData(&index,sizeof(index),popup->ID);ImGui::ActivateItemByID(ImHashStr(ui::i18n::text("Kept project runs"),0,seed));stage=3;return;}
+            if(stage==3 && source_value==0) {
                 const auto* action=simplification_checks::action(observed.workflow.trace,"Export cell table (Ctrl+Alt+X)");
-                check(action && action->enabled && action->reason.empty(),"Following the Tables guidance did not enable Cells export");done=true;observed.trace.end_session=true;
+                check(observed.trace.task==int(ui::WorkflowTask::Cells),"Export tables changed the Cells task");
+                if(action && action->enabled && action->reason.empty()){done=true;observed.trace.end_session=true;}
             }
         };
         const auto report=run_project_gui(project,100000,"",initial);check(done && report.replay_complete,"Cross-task guidance replay incomplete");
     }
-    std::cout<<"Cells refusal -> Tables navigation -> actual Cell source choice -> Cells export enabled, English/French passed\n";
+    std::cout<<"Cells refusal -> Export tables -> kept Cell source -> Cells export enabled, English/French passed\n";
     simplification_tools_checks::NativeUi host;
     for(int locale=0;locale<ui::i18n::language_count;++locale) {
         ui::i18n::choose(locale);ProjectBatchOptions batch;batch.kind=ProjectBatchKind::Tissue;batch.tissue.level=-1;batch.tissue.max_pixels=0;batch.tissue.threshold=.3;

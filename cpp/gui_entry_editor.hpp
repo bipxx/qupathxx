@@ -14,6 +14,7 @@ namespace qpx::detail {
 class EntryEditor {
     std::shared_ptr<Project> owner_;
     std::uint64_t image_{};
+    std::uint64_t draft_accessibility_=0,metadata_accessibility_=0,tag_accessibility_=0;
     std::map<std::string,std::string> baseline_metadata_;
     std::optional<std::string> baseline_description_;
     std::vector<std::string> baseline_tags_;
@@ -31,16 +32,16 @@ class EntryEditor {
     }
     void select_metadata(int row) {
         // InputText caches active contents independently of our rebound buffer.
-        ImGui::ClearActiveID();metadata_row_=row;
+        ImGui::ClearActiveID();metadata_row_=row;++metadata_accessibility_;
         if(row>=0) {copy(key_,metadata_[row].first);copy(value_,metadata_[row].second);}
     }
-    void select_tag(int row) {ImGui::ClearActiveID();tag_row_=row;if(row>=0)copy(tag_,tags_[row]);}
+    void select_tag(int row) {ImGui::ClearActiveID();tag_row_=row;++tag_accessibility_;if(row>=0)copy(tag_,tags_[row]);}
     void load(const std::shared_ptr<Project>& project,std::uint64_t image) {
         // Read before replacing a previous draft, so a removed image cannot clear it.
         auto metadata=project_mode_?project->metadata():project->image_metadata(image);
         auto description=project_mode_?std::optional<std::string>{}:project->image_description(image);
         auto tags=project_mode_?std::vector<std::string>{}:project->image_tags(image);
-        owner_=project;image_=image;
+        owner_=project;image_=image;++draft_accessibility_;
         if(project_mode_)context_=project->path().empty()?ui::i18n::text("Untitled project"):std::filesystem::u8path(project->path()).filename().u8string();
         else {const auto images=project->images();const auto item=std::find_if(images.begin(),images.end(),[&](const auto& entry){return entry.id==image;});context_=item==images.end()?std::string{}:item->name;}
         baseline_metadata_=std::move(metadata);baseline_description_=description;baseline_tags_=tags;
@@ -71,6 +72,7 @@ class EntryEditor {
             }
         }ImGui::EndChild();
         ImGui::BeginDisabled(metadata_row_<0);
+        ui::GuiAccessibility::FieldOwnerScope field_owner(metadata_accessibility_);
         if(ui::DialogInput("Key",key_.data(),key_.size(),{0,48}) && metadata_row_>=0)metadata_[metadata_row_].first=key_.data();
         if(ui::DialogInput("Value",value_.data(),value_.size(),{0,112}) && metadata_row_>=0)metadata_[metadata_row_].second=value_.data();
         ImGui::EndDisabled();
@@ -96,6 +98,7 @@ class EntryEditor {
                 ImGui::PopID();
             }
         }ImGui::EndChild();
+        ui::GuiAccessibility::FieldOwnerScope field_owner(tag_accessibility_);
         if(tag_row_>=0)ui::DialogInput("Tag",tag_.data(),tag_.size(),{0,48});
         if(tag_row_>=0)tags_[tag_row_]=tag_.data();
     }
@@ -125,13 +128,16 @@ public:
         bool same=project && project==owner_ && (project_mode_ || image==image_);
         if(same && !project_mode_)try {project->document(image_);}catch(const std::exception&){same=false;}
         ui::DialogState state(same,busy,details_tab_ && !project_mode_?ui::DialogVariant::Details:ui::DialogVariant::Metadata);
+        state.accessibility_owner=draft_accessibility_;
         bool applied=false;
         ui::RenderDialog(kind,state,context_,{&error_},[&](ui::DialogControls& controls) {
             if(project_mode_) {
                 details_tab_=false;controls.variant(ui::DialogVariant::Metadata);ImGui::PushID("Entry fields");ImGui::PushID("Metadata");metadata_fields();ImGui::PopID();ImGui::PopID();
             } else if(ImGui::BeginTabBar("Entry fields")) {
-                if(ImGui::BeginTabItem(ui::i18n::label("Metadata").c_str())) {details_tab_=false;controls.variant(ui::DialogVariant::Metadata);metadata_fields();ImGui::EndTabItem();}
-                if(ImGui::BeginTabItem(ui::i18n::label("Description and tags").c_str())) {details_tab_=true;controls.variant(ui::DialogVariant::Details);detail_fields();ImGui::EndTabItem();}
+                auto* form=ui::GuiAccessibility::form();
+                const auto tabs=form?form->tab_list("Edit image metadata"):std::string{};
+                if(ui::BeginDialogTab("Metadata",tabs)) {details_tab_=false;controls.variant(ui::DialogVariant::Metadata);metadata_fields();ImGui::EndTabItem();}
+                if(ui::BeginDialogTab("Description and tags",tabs)) {details_tab_=true;controls.variant(ui::DialogVariant::Details);detail_fields();ImGui::EndTabItem();}
                 ImGui::EndTabBar();
             }
             ImGui::Spacing();ui::TextDisabled("Save the project to keep applied changes.");

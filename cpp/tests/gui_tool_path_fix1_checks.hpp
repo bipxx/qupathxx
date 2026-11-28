@@ -55,7 +55,16 @@ inline void controls(const std::filesystem::path& directory) {
     std::filesystem::remove(file);ImGui::GetIO().AddMouseButtonEvent(0,true);host.frame(draw);ImGui::GetIO().AddMouseButtonEvent(0,false);host.frame(draw);
     check(!refresh->state().valid && A::refreshes(*refresh)>stable,"Activation left stale existing-file state");
     forms->select(detail::ProjectForm::Open);forms->open_path.set_option("shortcut.qpxproj");bool requested=false;
-    auto collapsed=[&]{ImGui::SetNextWindowCollapsed(true,ImGuiCond_Always);ImGui::Begin("Collapsed Open form");bool losses=false;requested=forms->draw_open(context,false,true,false,nullptr,losses).open;ImGui::End();};
+    rmlui_visual::ActionRegistry actions;
+    ui::add_command_action(actions,ui::CommandId::Project_SubmitOpen,"Project","",{},[&]{requested=true;},[]{return rmlui_visual::ActionStatus{};});
+    auto collapsed=[&]{
+        ImGui::SetNextWindowCollapsed(true,ImGuiCond_Always);ImGui::Begin("Collapsed Open form");
+        ui::CommandFrame input;input.request(ui::CommandId::Header_OpenProject);
+        const ui::CommandFrameScope scope(input);
+        ui::action_shortcut(actions,ui::CommandId::Header_OpenProject,ui::CommandId::Project_SubmitOpen);
+        bool losses=false;forms->draw_open(context,actions,false,false,nullptr,losses);
+        ImGui::End();
+    };
     host.settle(collapsed);check(requested,"Collapsed path row swallowed Ctrl+O/scripted switch request");
     auto pixel=std::make_unique<detail::GuiPixelClassifier>(options);pixel->open();Document doc(Image(8,8,std::vector<std::uint8_t>(192,80)));ObjectSelection selected(doc);
     auto pixel_draw=[&]{pixel->draw(doc,selected,false,true,[](GuiInputTarget){},[](bool){return StainTransform({{1,0,0},{0,1,0}});},{0,0,8,8});for(auto* field:pixel->paths())check(A::draws(*field)<=1,"Actual Pixel window drew a path twice in one frame");};

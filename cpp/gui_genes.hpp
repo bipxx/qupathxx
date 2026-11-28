@@ -279,7 +279,7 @@ public:
                 bool display_legend=true;
                 const bool other_work=plane_state_->aggregation.busy() || plane_state_->analysis_source.busy() || plane_state_->reduction.busy() || plane_state_->differential.busy();
                 if(ImGui::BeginTabBar("Expression views")){
-                auto tab=[&](const char* label,Action action){const bool shown=ImGui::BeginTabItem(ui::i18n::label(label).c_str());const auto a=ImGui::GetItemRectMin(),b=ImGui::GetItemRectMax();molecular_bounds_[std::size_t(action)]={a.x,a.y,b.x-a.x,b.y-a.y};molecular_enabled_[std::size_t(action)]=ImGui::IsItemVisible();return shown;};
+                auto tab=[&](const char* label,Action action){const bool shown=ui::BeginTabItem(ui::i18n::label(label).c_str());const auto a=ImGui::GetItemRectMin(),b=ImGui::GetItemRectMax();molecular_bounds_[std::size_t(action)]={a.x,a.y,b.x-a.x,b.y-a.y};molecular_enabled_[std::size_t(action)]=ImGui::IsItemVisible();return shown;};
                 if(tab("Genes",Action::GenesTab)){
                 auto options=plane_state_->session.options();bool changed=ui::Checkbox("Show expression overlay",&options.enabled);
                 if(plane_state_->session.dataset() || plane_state_->backed.ready()) {

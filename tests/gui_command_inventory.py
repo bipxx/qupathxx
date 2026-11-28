@@ -3,9 +3,11 @@
 This intentionally fails closed on a new computed original: add its data-flow
 rule rather than silently omitting it from the bidirectional table contract.
 """
+import functools
 import re
 
 
+@functools.lru_cache(maxsize=256)
 def code_mask(source):
     """Keep offsets, hiding comments and quoted contents from call discovery."""
     return re.sub(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|//[^\n]*|/\*.*?\*/',
@@ -59,12 +61,70 @@ def original_domain(expr):
 
 def inventory(sources, originals_only=False):
     result={}
+    command_source=next((source for path,source in sources.items() if path.endswith('gui_commands.hpp')),'')
+    typed_actions={id:(caption,original) for id,caption,original in re.findall(
+        r'CommandInfo\{CommandId::(Action_\w+),"([^"]*)",[^\n]+,"([^"]*)"(?:,CommandId::\w+)?\}',command_source)}
     def add(original,caption,shortcut=''):
         if originals_only:caption,shortcut=original,''
         if original in result:assert result[original]==(caption,shortcut),(original,result[original],caption,shortcut)
         result[original]=(caption,shortcut)
+    def add_typed(id):
+        caption,original=typed_actions[id]
+        add(original,caption)
+    def result_ids(field):
+        if field=='*model.stop':
+            for owner in sources.values():
+                for id in re.findall(r'\w+\.stop=Id::(Action_\w+)',owner):
+                    add_typed(id)
+            return
+        index={'ids.keep':0,'ids.recheck':1,'ids.view':2,'*ids.add':5}[field]
+        for owner in sources.values():
+            for init in re.findall(r'const ui::ResultIds \w+\{([^}]+)\}',owner):
+                args=next(calls('ids('+init+')','ids'))
+                if field=='ids.view':
+                    add(literals(args[index])[0],'View kept results')
+                elif field!='*ids.add' or index<len(args):
+                    typed=re.fullmatch(r'Id::(Action_\w+)',args[index])
+                    assert typed,(field,args)
+                    add_typed(typed[1])
     for path,source in sources.items():
         if path.endswith('gui_workflow_ui.hpp'):continue
+        for args in calls(source,'add_command_action'):
+            reference=re.fullmatch(r'(?:ui::)?CommandId::(Action_\w+)',args[1])
+            if reference:
+                caption,original=typed_actions[reference[1]]
+                add(original,caption)
+        for kind in ('action_workflow_button','action_workflow_icon'):
+            for args in calls(source,kind):
+                if path.endswith('gui_actions.hpp'):continue
+                if args[0]=='actions.registry':
+                    assert path.endswith('gui_result_panel.hpp'),path
+                    assert args[1] in ('ids.keep','ids.recheck','*ids.add','*model.stop'),args
+                    result_ids(args[1])
+                    continue
+                assert args[0] in ('actions','context.actions'), (path,args)
+                if args[1]=='ui::results_export_command(table_kind,table_scope)':
+                    assert path.endswith('gui.cpp'),path
+                    bindings=next(src for name,src in sources.items() if name.endswith('gui_workbench_actions.hpp'))
+                    ids=re.findall(r'TableExportAction\{CommandId::(Action_\w+),',bindings)
+                    assert ids and len(ids)==len(set(ids)),ids
+                elif args[1]=='binding.commands.keep':
+                    assert path.endswith('gui.cpp'),path
+                    bindings=next(src for name,src in sources.items() if name.endswith('gui_workbench_actions.hpp'))
+                    definitions=re.findall(r'constexpr AnalysisTaskCommands \w+\{([^}]+)\}',bindings)
+                    ids=[]
+                    for definition in definitions:
+                        fields=next(calls('task('+definition+')','task'))
+                        keep=re.fullmatch(r'CommandId::(Action_\w+)',fields[5]) if len(fields)==7 else None
+                        assert keep,fields
+                        ids.append(keep[1])
+                    assert ids and len(ids)==len(set(ids)),ids
+                else:
+                    match=re.fullmatch(r'(?:ui::CommandId|Id)::(Action_\w+)',args[1])
+                    assert match,(path,args)
+                    ids=[match[1]]
+                for id in ids:
+                    add_typed(id)
         for kind in ['WorkflowAction','WorkflowIcon']:
             for args in calls(source,kind):
                 original=args[0]
@@ -82,23 +142,9 @@ def inventory(sources, originals_only=False):
                             if target=='ApplyTmaGeometry':caption='Apply geometry' if name=='Apply core geometry' else 'Add core'
                             if target=='TogglePixelOverlay':caption=name
                             add(name,caption)
-                elif original=='caption':
-                    assert path.endswith('gui.cpp'),path
-                    expr=re.search(r'const char\* caption=(table_kind==0\?.*?);',source,re.S).group(1)
-                    for name in original_domain(expr):
-                        shortcut=re.search(r'\(([^)]+)\)',name)
-                        add(name,'Export CSV',shortcut.group(1) if shortcut else '')
-                elif original=='model.cancel_original' or original.startswith('ids.'):
+                elif original=='ids.view':
                     assert path.endswith('gui_result_panel.hpp'),path
-                    for owner in sources.values():
-                        if original=='model.cancel_original':
-                            for name in re.findall(r'\w+\.cancel_original="([^"]+)"',owner):
-                                add(name,'Cancel', 'Ctrl+Alt+G' if name=='Cancel cells (Ctrl+Alt+G)' else '')
-                        else:
-                            index={'ids.keep':0,'ids.view':1,'ids.recheck':2}[original]
-                            for init in re.findall(r'const ui::ResultIds \w+\{([^}]+)\}',owner):
-                                args=next(calls('ids('+init+')','ids'));name=literals(args[index])[0]
-                                add(name,{'ids.keep':'Keep result','ids.view':'View kept results','ids.recheck':'Recheck result'}[original])
+                    result_ids(original)
                 else:
                     names=original_domain(original)
                     # Presentation arguments no longer exist. Only literal

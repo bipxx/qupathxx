@@ -71,5 +71,19 @@ The native-only L01 build uses ImGui at
 embedded notices; their selection manifests record every exact member. They omit
 unused sample images/models, extra font files and legacy prebuilt libraries.
 The OpenCV builder consumes that code-only artifact, with no full-carrier fallback.
-`freetype-NOTICE.txt` supplies the selected FTL acknowledgement; the installed
-FTL/GPL texts preserve the upstream alternative without changing that selection.
+The `rmlui_visual` source companion installs its AGPL-3.0-only license and its
+GLFW, RmlUi, FreeType and utf8proc notices in the desktop package. Its FreeType
+acknowledgement selects the FTL. The installed FTL and GPL texts record the
+upstream licensing options.
+The shared search model compiles utf8proc v2.11.3 under the MIT license with
+Unicode 17.0 data. The companion records the upstream tarball and member
+hashes in `third_party/utf8proc/UPSTREAM.md`. Both the desktop and SDK
+install the combined code and data notice. [utf8proc release](https://github.com/JuliaStrings/utf8proc/releases/tag/v2.11.3)
+`rmlui_visual-source.zip` contains the matching companion sources and license.
+The adjacent `rmlui_visual-source.sha256` pins that archive for native GUI and
+CI builds. [Source build and refresh procedure](../docs/rmlui.md#build-and-verify)
+
+The SDK's Notes Draft Index module is AGPL-3.0-only and uses the provider ABI
+and the platform C runtime. The pinned archive includes the matching module
+source and workbench license.
+[Draft Index source](../../rmlui_visual/examples/notes/draft_index.c)

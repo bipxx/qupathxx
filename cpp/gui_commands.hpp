@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 #include <map>
+#include <optional>
 #include <unordered_map>
 #include <string_view>
 #include <bitset>
@@ -89,9 +90,11 @@ enum class CommandId : std::uint16_t {
     Action_Clear_properties_and_unlock_Undo,
     Action_Import_GeoJSON_F7,
     Action_Export_GeoJSON_F6,
+    Action_Export_object_measurements_csv,
     Action_Edit_analysis_inputs,
     Action_Use_saved_stains_for_analysis,
     Action_Export_all_kept_image_cells,
+    Action_Export_linked_result,
     Action_Export_image_cells_Ctrl_Alt_X,
     Action_Export_project_cells_Ctrl_Shift_X,
     Action_Export_image_Ctrl_Alt_Q,
@@ -109,6 +112,7 @@ enum class CommandId : std::uint16_t {
     Action_Add_annotations_Ctrl_Shift_J,
     Action_Detect_cells_Ctrl_G,
     Action_Add_cells_Ctrl_Shift_G,
+    Action_Add_kept_cells,
     Action_Export_cell_table_Ctrl_Alt_X,
     Action_Cancel_estimate_Ctrl_F3,
     Action_Open_folder_Batch_output_folder,
@@ -225,6 +229,34 @@ enum class CommandId : std::uint16_t {
     Key_FinishDraft,
     Key_InsertVertex,
     Key_CancelBatch,
+    Header_PrimarySideBar,
+    Header_SecondarySideBar,
+    Header_CommandPalette,
+    Header_TogglePanel,
+    Header_ShowResults,
+    Header_ShowJobs,
+    Header_MaximizePanel,
+    Header_FocusNextRegion,
+    Header_FocusPreviousRegion,
+    Header_MoveView,
+    Header_ResetViewLocation,
+    Project_SubmitOpen,
+    Project_SubmitSaveAs,
+    Project_SubmitAdd,
+    Project_SubmitRelink,
+    Project_RefreshReview,
+    Project_RefreshCatalog,
+    Project_Settings,
+    Viewer_ResetDisplay,
+    Viewer_ShowAnnotations,
+    Viewer_ShowAllObjects,
+    Header_QuickOpen,
+    Header_CloseSlideTab,
+    Header_ReopenSlideTab,
+    Header_OpenSettings,
+    Header_KeyboardShortcuts,
+    Header_OpenSeveralSlides,
+    Header_ManageUiExtensions,
     Count
 };
 struct CommandInfo {CommandId id;const char* caption;ImGuiKeyChord chord;KeyScope scope;bool repeat;const char* legacy_id;CommandId chord_owner=CommandId::Count;bool claim_navigation=false;};
@@ -302,9 +334,11 @@ inline constexpr std::array command_table={
     CommandInfo{CommandId::Action_Clear_properties_and_unlock_Undo,"Clear properties and unlock",0,KeyScope::NotInText,false,"Clear properties and unlock (Undo)"},
     CommandInfo{CommandId::Action_Import_GeoJSON_F7,"Import GeoJSON",ImGuiKey_F7,KeyScope::NotInText,false,"Import GeoJSON (F7)"},
     CommandInfo{CommandId::Action_Export_GeoJSON_F6,"Export GeoJSON",ImGuiKey_F6,KeyScope::NotInText,false,"Export GeoJSON (F6)"},
+    CommandInfo{CommandId::Action_Export_object_measurements_csv,"Export measurements CSV",0,KeyScope::NotInText,false,"Export measurements CSV"},
     CommandInfo{CommandId::Action_Edit_analysis_inputs,"Edit inputs",0,KeyScope::NotInText,false,"Edit analysis inputs"},
     CommandInfo{CommandId::Action_Use_saved_stains_for_analysis,"Use profile",0,KeyScope::NotInText,false,"Use saved stains for analysis"},
     CommandInfo{CommandId::Action_Export_all_kept_image_cells,"Export CSV",0,KeyScope::NotInText,false,"Export all kept image cells"},
+    CommandInfo{CommandId::Action_Export_linked_result,"Export CSV",0,KeyScope::NotInText,false,"Export linked kept result"},
     CommandInfo{CommandId::Action_Export_image_cells_Ctrl_Alt_X,"Export CSV",ImGuiMod_Ctrl|ImGuiMod_Alt|ImGuiKey_X,KeyScope::NotInText,false,"Export image cells (Ctrl+Alt+X)"},
     CommandInfo{CommandId::Action_Export_project_cells_Ctrl_Shift_X,"Export CSV",ImGuiMod_Ctrl|ImGuiMod_Shift|ImGuiKey_X,KeyScope::NotInText,false,"Export project cells (Ctrl+Shift+X)"},
     CommandInfo{CommandId::Action_Export_image_Ctrl_Alt_Q,"Export CSV",ImGuiMod_Ctrl|ImGuiMod_Alt|ImGuiKey_Q,KeyScope::NotInText,false,"Export image (Ctrl+Alt+Q)"},
@@ -322,6 +356,7 @@ inline constexpr std::array command_table={
     CommandInfo{CommandId::Action_Add_annotations_Ctrl_Shift_J,"Add annotations",ImGuiMod_Ctrl|ImGuiMod_Shift|ImGuiKey_J,KeyScope::NotInText,false,"Add annotations (Ctrl+Shift+J)"},
     CommandInfo{CommandId::Action_Detect_cells_Ctrl_G,"Detect cells",ImGuiMod_Ctrl|ImGuiKey_G,KeyScope::NotInText,false,"Detect cells (Ctrl+G)"},
     CommandInfo{CommandId::Action_Add_cells_Ctrl_Shift_G,"Add cells",ImGuiMod_Ctrl|ImGuiMod_Shift|ImGuiKey_G,KeyScope::NotInText,false,"Add cells (Ctrl+Shift+G)"},
+    CommandInfo{CommandId::Action_Add_kept_cells,"Add kept cells",0,KeyScope::NotInText,false,"Add kept cells###Add saved cells"},
     CommandInfo{CommandId::Action_Export_cell_table_Ctrl_Alt_X,"Export CSV",0,KeyScope::NotInText,false,"Export cell table (Ctrl+Alt+X)",CommandId::Action_Export_image_cells_Ctrl_Alt_X},
     CommandInfo{CommandId::Action_Cancel_estimate_Ctrl_F3,"Cancel",0,KeyScope::NotInText,false,"Cancel estimate (Ctrl+F3)"},
     CommandInfo{CommandId::Action_Open_folder_Batch_output_folder,"Open folder",0,KeyScope::NotInText,false,"Open folder###Batch output folder"},
@@ -438,6 +473,34 @@ inline constexpr std::array command_table={
     CommandInfo{CommandId::Key_FinishDraft,"Finish shape",ImGuiKey_Enter,KeyScope::Canvas,false,"FinishDraft"},
     CommandInfo{CommandId::Key_InsertVertex,"Insert vertex",ImGuiKey_I,KeyScope::Canvas,false,"InsertVertex"},
     CommandInfo{CommandId::Key_CancelBatch,"Cancel batch",0,KeyScope::NotInText,false,"CancelBatch"},
+    CommandInfo{CommandId::Header_PrimarySideBar,"Primary Side Bar",ImGuiMod_Ctrl|ImGuiKey_B,KeyScope::NotInText,false,"PrimarySideBar"},
+    CommandInfo{CommandId::Header_SecondarySideBar,"Secondary Side Bar",ImGuiMod_Ctrl|ImGuiMod_Shift|ImGuiKey_B,KeyScope::NotInText,false,"SecondarySideBar"},
+    CommandInfo{CommandId::Header_CommandPalette,"Command Palette",ImGuiMod_Ctrl|ImGuiMod_Shift|ImGuiKey_P,KeyScope::Global,false,"CommandPalette"},
+    CommandInfo{CommandId::Header_TogglePanel,"Bottom Panel",ImGuiMod_Ctrl|ImGuiMod_Alt|ImGuiKey_J,KeyScope::NotInText,false,"TogglePanel"},
+    CommandInfo{CommandId::Header_ShowResults,"Results",0,KeyScope::NotInText,false,"ShowResults"},
+    CommandInfo{CommandId::Header_ShowJobs,"Jobs",0,KeyScope::NotInText,false,"ShowJobs"},
+    CommandInfo{CommandId::Header_MaximizePanel,"Maximize Panel",0,KeyScope::NotInText,false,"MaximizePanel"},
+    CommandInfo{CommandId::Header_FocusNextRegion,"Focus Next Region",ImGuiMod_Ctrl|ImGuiKey_F6,KeyScope::NotInText,false,"FocusNextRegion"},
+    CommandInfo{CommandId::Header_FocusPreviousRegion,"Focus Previous Region",ImGuiMod_Ctrl|ImGuiMod_Shift|ImGuiKey_F6,KeyScope::NotInText,false,"FocusPreviousRegion"},
+    CommandInfo{CommandId::Header_MoveView,"Move View",0,KeyScope::NotInText,false,"MoveView"},
+    CommandInfo{CommandId::Header_ResetViewLocation,"Reset View Location",0,KeyScope::NotInText,false,"ResetViewLocation"},
+    CommandInfo{CommandId::Project_SubmitOpen,"Open project...",0,KeyScope::NotInText,false,"project.submitOpen"},
+    CommandInfo{CommandId::Project_SubmitSaveAs,"Save project as...",0,KeyScope::NotInText,false,"project.submitSaveAs"},
+    CommandInfo{CommandId::Project_SubmitAdd,"Add images...",0,KeyScope::NotInText,false,"project.submitAdd"},
+    CommandInfo{CommandId::Project_SubmitRelink,"Relink image",0,KeyScope::NotInText,false,"project.submitRelink"},
+    CommandInfo{CommandId::Project_RefreshReview,"Refresh QuPath review",0,KeyScope::NotInText,false,"project.refreshReview"},
+    CommandInfo{CommandId::Project_RefreshCatalog,"Refresh project images",0,KeyScope::NotInText,false,"project.refreshCatalog"},
+    CommandInfo{CommandId::Project_Settings,"Project settings",0,KeyScope::NotInText,false,"project.settings"},
+    CommandInfo{CommandId::Viewer_ResetDisplay,"Reset display",0,KeyScope::NotInText,false,"viewer.resetDisplay"},
+    CommandInfo{CommandId::Viewer_ShowAnnotations,"Show annotations only",0,KeyScope::NotInText,false,"viewer.showAnnotations"},
+    CommandInfo{CommandId::Viewer_ShowAllObjects,"Show all objects",0,KeyScope::NotInText,false,"viewer.showAllObjects"},
+    CommandInfo{CommandId::Header_QuickOpen,"Quick Open",ImGuiMod_Ctrl|ImGuiKey_P,KeyScope::NotInText,false,"QuickOpen"},
+    CommandInfo{CommandId::Header_CloseSlideTab,"Close Slide Tab",ImGuiMod_Ctrl|ImGuiKey_W,KeyScope::NotInText,false,"CloseSlideTab"},
+    CommandInfo{CommandId::Header_ReopenSlideTab,"Reopen Closed Slide Tab",ImGuiMod_Ctrl|ImGuiMod_Shift|ImGuiKey_T,KeyScope::NotInText,false,"ReopenSlideTab"},
+    CommandInfo{CommandId::Header_OpenSettings,"Settings",ImGuiMod_Ctrl|ImGuiKey_Comma,KeyScope::NotInText,false,"OpenSettings"},
+    CommandInfo{CommandId::Header_KeyboardShortcuts,"Keyboard Shortcuts",0,KeyScope::NotInText,false,"KeyboardShortcuts"},
+    CommandInfo{CommandId::Header_OpenSeveralSlides,"Open Several Slides",0,KeyScope::NotInText,false,"OpenSeveralSlides"},
+    CommandInfo{CommandId::Header_ManageUiExtensions,"Manage UI extensions",0,KeyScope::NotInText,false,"ManageUiExtensions"},
 };
 static_assert(command_table.size()==static_cast<std::size_t>(CommandId::Count));
 static_assert([] {
@@ -455,11 +518,47 @@ inline std::string chord_text(ImGuiKeyChord chord) {
     if(key!=ImGuiKey_None)result+=ImGui::GetKeyName(key);
     return result;
 }
-// Construct once; readers never build a chord string during a frame.
-inline const char* command_chord(CommandId id) {
+inline constexpr CommandId shortcut_owner(CommandId id) {
+    return command(id).chord_owner==CommandId::Count?id:command(id).chord_owner;
+}
+inline const char* default_chord_text(CommandId id) {
     static const auto texts=[] {std::array<std::string,command_table.size()> values{};
         for(std::size_t i=0;i<values.size();++i)values[i]=chord_text(command(command_table[i].chord_owner==CommandId::Count?command_table[i].id:command_table[i].chord_owner).chord);return values;}();
     return texts.at(static_cast<std::size_t>(id)).c_str();
+}
+struct CommandShortcuts {
+    std::array<ImGuiKeyChord,command_table.size()> chords{};
+    std::array<std::string,command_table.size()> labels{};
+};
+inline thread_local const CommandShortcuts* active_shortcuts=nullptr;
+inline thread_local std::uint64_t shortcut_revision=0;
+struct CommandShortcutScope {
+    const CommandShortcuts* previous=active_shortcuts;
+    explicit CommandShortcutScope(const CommandShortcuts& value) {active_shortcuts=&value;++shortcut_revision;}
+    ~CommandShortcutScope() {active_shortcuts=previous;++shortcut_revision;}
+};
+inline ImGuiKeyChord effective_chord(CommandId id) {
+    const auto owner=shortcut_owner(id);
+    return active_shortcuts?active_shortcuts->chords[static_cast<std::size_t>(owner)]:command(owner).chord;
+}
+inline const char* command_chord(CommandId id) {
+    return active_shortcuts?active_shortcuts->labels[static_cast<std::size_t>(shortcut_owner(id))].c_str():default_chord_text(id);
+}
+inline bool shortcut_key(ImGuiKey key) {
+    return (key>=ImGuiKey_LeftArrow && key<=ImGuiKey_Backspace) ||
+        (key>=ImGuiKey_0 && key<=ImGuiKey_GraveAccent) ||
+        (key>=ImGuiKey_Keypad0 && key<=ImGuiKey_KeypadEqual && key!=ImGuiKey_KeypadEnter) ||
+        key==ImGuiKey_Oem102;
+}
+// The settings modal records a physical key without dispatching a command.
+inline std::optional<ImGuiKeyChord> recorded_shortcut() {
+    if(ImGui::GetIO().WantTextInput)return {};
+    for(int i=ImGuiKey_LeftArrow;i<=ImGuiKey_Oem102;++i) {
+        const auto key=static_cast<ImGuiKey>(i);
+        if(shortcut_key(key) && ImGui::IsKeyPressed(key,false))
+            return ImGui::GetIO().KeyMods|key;
+    }
+    return {};
 }
 inline const char* command_label(CommandId id) {
     static const auto labels=[] {std::array<std::string,command_table.size()> values{};
@@ -496,7 +595,8 @@ inline bool drawn_popup_owns_keys(bool before_new_frame) {
 }
 // Built once before command sites. Workspace panels edit the image's objects;
 // a floating tool or settings window must not borrow that keyboard ownership.
-inline ChordContext chord_context(bool popup_owned_before,ImGuiID canvas_window,const std::array<ImGuiID,5>& workspace_windows,bool external_control=false) {
+template<std::size_t N=0>
+inline ChordContext chord_context(bool popup_owned_before,ImGuiID canvas_window,const std::array<ImGuiID,N>& workspace_windows,bool external_control=false) {
     const auto& g=*ImGui::GetCurrentContext();const auto& io=g.IO;
     const auto belongs=[&](const ImGuiWindow* window) {
         if(!window)return false;
@@ -531,11 +631,13 @@ struct CommandTrace {
     std::function<void(int)> before_context;
     std::function<void(const ChordContext&,const std::bitset<command_table.size()>&)> after_frame;
     bool probe_all=false,end_session=false;
+    CommandId retained_focus=CommandId::Count;
+    std::string retained_control;
     int tool=-1,task=-1;bool objects_visible=true,project_browser_enter=false;std::size_t draft_points=0;
     struct Recovery {bool busy=false,published=false,cancel_requested=false,cancelled=false;std::uint64_t completed=0;std::string phase;} recovery;
     struct TaskJob {std::string state;std::uint64_t generation=0;bool busy=false;};
     bool observe_task_jobs=false;
-    std::array<TaskJob,3> task_jobs;
+    std::array<TaskJob,4> task_jobs;
     std::string batch_state;bool batch_busy=false,fingerprint_busy=false;
 };
 inline thread_local CommandTrace* command_trace=nullptr;
@@ -551,7 +653,8 @@ struct CommandFrame {
 // chord_pressed remains the only application command reader.
 inline void claim_command_navigation() {
     for(const auto& row:command_table)if(row.claim_navigation)
-        ImGui::SetShortcutRouting(row.chord,ImGuiInputFlags_RouteGlobal,ImHashStr(row.legacy_id));
+        if(const auto chord=effective_chord(row.id))
+            ImGui::SetShortcutRouting(chord,ImGuiInputFlags_RouteGlobal,ImHashStr(row.legacy_id));
 }
 // Escape/Enter also reach focused controls so scripted dialogs and menus react
 // as they do to the keyboard. Resolve a
@@ -580,9 +683,10 @@ inline bool chord_pressed(CommandId id,const CommandFrame& frame) {
     const auto index=static_cast<std::size_t>(id);auto& cached=frame.evaluated[index];
     if(cached)return cached==2;
     const auto& row=command_table[index];const bool scripted=frame.requested[index];
+    const auto chord=effective_chord(id);
     const bool pressed=chord_allowed(id,frame.context,scripted) &&
-        (scripted || (row.chord && (ImGui::GetIO().KeyMods&ImGuiMod_Mask_)==(row.chord&ImGuiMod_Mask_) &&
-            ImGui::IsKeyPressed(static_cast<ImGuiKey>(row.chord&~ImGuiMod_Mask_),row.repeat)));
+        (scripted || (chord && (ImGui::GetIO().KeyMods&ImGuiMod_Mask_)==(chord&ImGuiMod_Mask_) &&
+            ImGui::IsKeyPressed(static_cast<ImGuiKey>(chord&~ImGuiMod_Mask_),row.repeat)));
     cached=pressed?2:1;frame.fired[index]=pressed;return pressed;
 }
 inline bool chord_pressed(CommandId id,const ChordContext& context) {return chord_pressed(id,CommandFrame{context});}

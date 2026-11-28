@@ -1,7 +1,7 @@
 #pragma once
 #include "qupathxx/project.hpp"
-#include "ascii_case.hpp"
 #include "gui_layout.hpp"
+#include <rmlui_visual/search_text.hpp>
 #include <algorithm>
 #include <limits>
 #include <map>
@@ -23,7 +23,6 @@ struct ProjectBrowser {
     std::vector<Row> rows;
     std::vector<std::string> keys;
     std::size_t matched=0,missing=0;
-    static std::string folded(std::string text) {detail::ascii_lower_in_place(text);return text;}
     void rebuild(const std::vector<ProjectImage>& catalog,const std::string& query) {
         missing=std::count_if(catalog.begin(),catalog.end(),[](const auto& image){return !image.available;});
         if(!missing)missing_only=false;
@@ -33,14 +32,15 @@ struct ProjectBrowser {
         if(!group_key.empty() && !unique_keys.count(group_key))group_key.clear();
         if(previous_group!=group_key) {collapsed.clear();previous_group=group_key;}
         if(std::none_of(catalog.begin(),catalog.end(),[&](const auto& image){return image.id==selected;}))selected=catalog.empty()?0:catalog.front().id;
-        const auto needle=folded(query);std::vector<std::size_t> matches;
+        const auto needle=rmlui_visual::fold_search_text(query);std::vector<std::size_t> matches;
         for(std::size_t i=0;i<catalog.size();++i) {
             const auto& image=catalog[i];if(missing_only && image.available)continue;
+            if(needle.empty()) {matches.push_back(i);continue;}
             std::string text=image.name+"\n"+image.source_path;
             for(const auto& entry:image.metadata)text+="\n"+entry.first+"\n"+entry.second;
             for(const auto& tag:image.tags)text+="\n"+tag;
             if(image.description)text+="\n"+*image.description;
-            if(needle.empty() || folded(std::move(text)).find(needle)!=std::string::npos)matches.push_back(i);
+            if(rmlui_visual::fold_search_text(text).find(needle)!=std::string::npos)matches.push_back(i);
         }
         matched=matches.size();rows.clear();
         if(group_key.empty()) {for(auto i:matches)rows.push_back({i,{}});return;}

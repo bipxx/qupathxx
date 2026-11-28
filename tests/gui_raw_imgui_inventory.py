@@ -5,12 +5,13 @@ from gui_command_inventory import calls, code_mask
 # These implement shared presentation adapters rather than application panels.
 ADAPTERS = {
     'gui_layout.hpp': 'Widget, field, text, menu and layout adapters own native ImGui calls.',
+    'gui_components.hpp': 'Predesigned native UI building blocks over shared tokens.',
     'gui_design_system.hpp': 'Shared token/style application and diagnostic chrome.',
     'gui_icons.hpp': 'Shared icon rendering and button primitives.',
     'gui_dialogs.hpp': 'Registered modal renderer owns its shared frame and actions.',
     'gui_path_field.hpp': 'Shared path-input adapter owns native editing and picker integration.',
 }
-FUNCTION = re.compile(r'^(?:Button|SmallButton|Checkbox|CollapsingHeader|Combo|BeginCombo|Input\w*|TreeNode\w*|Selectable|BeginTabItem|TableSetupColumn|Text\w*|SetTooltip|MenuItem|BeginMenu)$')
+FUNCTION = re.compile(r'^(?:Button|SmallButton|Checkbox|RadioButton|CollapsingHeader|Combo|BeginCombo|Input\w*|Slider\w*|Drag\w*|ColorEdit\w*|TreeNode\w*|Selectable|BeginTabItem|TableSetupColumn|SeparatorText|ProgressBar|Text\w*|SetTooltip|MenuItem|BeginMenu)$')
 
 def counts(source):
     names=set(re.findall(r'\bImGui\s*::\s*(\w+)\s*\(', code_mask(source)))

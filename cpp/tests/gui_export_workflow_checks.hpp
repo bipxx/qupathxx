@@ -3,6 +3,83 @@
 #include "qupathxx/interchange.hpp"
 #include "qupathxx/analysis.hpp"
 #include "qupathxx/cells.hpp"
+
+static void results_jobs_workflow(const std::filesystem::path& directory) {
+    const auto project_path=directory/"results-jobs.qpxproj";
+    const auto project=fixture(project_path);
+    const auto doc=project->document(1);
+    const auto roi=doc->add_rectangle({340,250,250,180},"Results panel ROI");
+    project->save(project->path());
+    const auto saved=read(project_path);
+    auto o=options(directory,"results-jobs","project");
+    o.analysis_white={201,212,223};
+    o.measurement_table_path=(directory/"kept-roi.csv").u8string();
+    o.inputs={key(3,GuiInputKind::SelectAllKey),key(5,GuiInputKind::AnalyzeKey)};
+    const auto layout_path=std::filesystem::u8path(o.layout_path);
+    auto layout=read(layout_path);
+    layout.replace(layout.find("language=en"),11,"language=fr");
+    write(layout_path,layout);
+
+    ui::CommandTrace commands;
+    ui::i18n::SurfaceTraces surfaces;
+    struct Restore {
+        ui::CommandTrace* commands=ui::command_trace;
+        ui::i18n::SurfaceTraces* surfaces=ui::i18n::surface_traces;
+        ~Restore(){ui::command_trace=commands;ui::i18n::surface_traces=surfaces;}
+    } restore;
+    ui::command_trace=&commands;
+    ui::i18n::surface_traces=&surfaces;
+    commands.observe_task_jobs=true;
+    int frame=0;
+    bool kept=false,exported=false;
+    commands.before_context=[&](int index) {
+        frame=index;
+        auto& io=ImGui::GetIO();
+        auto chord=[&](ImGuiKey id,bool pressed,bool shift) {
+            io.AddKeyEvent(ImGuiMod_Ctrl,pressed);
+            if(shift)io.AddKeyEvent(ImGuiMod_Shift,pressed);
+            io.AddKeyEvent(id,pressed);
+        };
+        switch(frame) {
+        case 9:case 33:chord(ImGuiKey_P,true,true);break;
+        case 10:case 34:chord(ImGuiKey_P,false,true);break;
+        case 13:io.AddInputCharactersUTF8("ShowJobs");break;
+        case 37:io.AddInputCharactersUTF8("ShowResults");break;
+        case 16:case 40:io.AddKeyEvent(ImGuiKey_Enter,true);break;
+        case 17:case 41:io.AddKeyEvent(ImGuiKey_Enter,false);break;
+        case 21:chord(ImGuiKey_2,true,false);break;
+        case 22:chord(ImGuiKey_2,false,false);break;
+        }
+    };
+    commands.replay_input=[&](const auto& emit) {
+        if(!kept && frame>=24 && surfaces.count("panel/Jobs") && commands.task_jobs[0].state=="ready" && !commands.task_jobs[0].busy) {
+            check(doc->analysis_record_count()==0,"ready analysis is still a preview in Jobs");
+            emit(key(0,GuiInputKind::KeepAnalysisKey));
+            kept=true;
+        }
+        if(!exported && kept && frame>=45 && surfaces.count("panel/Results") && doc->analysis_record_count()==1) {
+            emit(key(0,GuiInputKind::ExportMeasurementTableKey));
+            exported=true;
+        }
+    };
+    commands.after_frame=[&](const auto&,const auto&) {
+        if(exported && std::filesystem::is_regular_file(std::filesystem::u8path(o.measurement_table_path)))
+            commands.end_session=true;
+    };
+    const auto report=run_project_gui(project,150,(directory/"results-jobs.ppm").u8string(),o);
+    check(kept && exported && report.replay_complete && report.measurement_table_state=="succeeded",
+        "Jobs and Results share the native run, keep and CSV export route: "+report.measurement_table_error);
+    const auto record=doc->latest_analysis(roi);
+    check(record && record->result.white==std::array<double,3>{201,212,223} && report.analysis_samples>0,
+        "kept ROI preserves the chosen input and detection identity");
+    check(read(std::filesystem::u8path(o.measurement_table_path))==measurements_csv(MeasurementTableRequest(*doc,MeasurementTableKind::Roi)),
+        "Results export matches the exact bytes of the native kept-record export");
+    const auto preferences=read(layout_path);
+    check(preferences.find("; qupathxx panel-view=results\n")!=std::string::npos && read(project_path)==saved,
+        "Results stays selected and Keep/Export leave saved project bytes unchanged until Save");
+    std::cout<<"Jobs preview, sidebar navigation, native Keep and exact Results CSV export passed\n";
+}
+
 static void export_sampling_workflows(const std::filesystem::path& directory) {
     auto click=[](std::vector<GuiInput>& events,int frame,GuiInputTarget target) {
         GuiInput down;down.frame=frame;down.kind=GuiInputKind::LeftDown;down.target=target;down.wait_for=GuiInputWait::TargetReady;

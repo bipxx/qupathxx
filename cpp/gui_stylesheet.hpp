@@ -37,7 +37,10 @@ inline std::string resolve_stylesheet(std::string source) {
             {"toolbar-separator",p.border_light},
             {"foreground",p.text_primary},{"secondary-foreground",p.text_secondary},
             {"inactive-foreground",p.text_muted},{"border",p.border},
-            {"focus-border",p.accent_hover}};
+            {"focus-border",p.accent_hover},{"error",p.error},
+            {"surface-background",p.bg_tertiary},{"input-background",p.bg_input},
+            {"subtle-border",p.border_subtle},{"accent",p.accent},{"accent-hover",p.accent_hover},
+            {"warning",p.warning},{"success",p.success},{"info",p.info},{"text-on-accent",p.bg_void}};
         for(const auto& value:colors) {std::ostringstream hex;hex<<'#'<<std::hex<<std::setw(6)<<std::setfill('0')<<value.second;
             replace(std::string(theme.first)+"."+value.first,hex.str());}
     }

@@ -426,8 +426,11 @@ static void close_dialogs(const std::filesystem::path& directory) {
 #include "gui_milestone3_review2_checks.hpp"
 #include "gui_command_checks.hpp"
 #include "gui_dispatch_checks.hpp"
+#include "gui_job_origin_checks.hpp"
 #include "gui_reasons_help_checks.hpp"
 #include "gui_milestone4_review_checks.hpp"
+#include "gui_workbench_job_checks.hpp"
+#include "gui_results_browser_checks.hpp"
 #include "gui_analysis_inputs_checks.hpp"
 #include "gui_batch_recipe_checks.hpp"
 #include "gui_draft_checks.hpp"
@@ -494,7 +497,11 @@ int main(int argc,char** argv) {std::cout<<std::unitbuf;std::cerr<<std::unitbuf;
         if(argc>2 && std::string(argv[2])=="--simplification-tools") {simplification_tools_checks::headless(dir);return 0;}
         if(!std::getenv("QUPATHXX_TEST_GUI")) {std::cout<<"Native organization replay skipped: opt-in QUPATHXX_TEST_GUI\n";return 0;}
         if(argc>2 && std::string(argv[2])=="--core-paths") {core_path_checks::workflows(dir,argc>3?argv[3]:"all",argc>4?std::stoi(argv[4]):-1);return 0;}
-        if(argc>2 && std::string(argv[2])=="--workflow-safety") {workflow_safety_checks::workflows(dir);return 0;}
+        if(argc>2 && std::string(argv[2])=="--workflow-safety") {refusal_checks::analysis_action_context();workflow_safety_checks::workflows(dir);return 0;}
+        if(argc>2 && std::string(argv[2])=="--project-actions") {
+            catalog_navigation(dir);shortcuts(dir);relink_missing(dir);project_switcher(dir);close_dialogs(dir);
+            return 0;
+        }
         if(argc>2 && std::string(argv[2])=="--simplification") {simplification_checks::workflows(dir);return 0;}
         if(argc>3 && std::string(argv[2])=="--simplification-complex") {simplification_checks::complex_review(dir,std::filesystem::u8path(argv[3]));return 0;}
         if(argc>2 && std::string(argv[2])=="--tool-catalog") {tool_catalog_workflows(dir);return 0;}
@@ -502,6 +509,11 @@ int main(int argc,char** argv) {std::cout<<std::unitbuf;std::cerr<<std::unitbuf;
         if(argc>2 && std::string(argv[2])=="--panel-refinement") {panel_refinement_workflows(dir);return 0;}
         if(argc>2 && std::string(argv[2])=="--image-inspector") {image_inspector_workflows(dir);return 0;}
         if(argc>2 && std::string(argv[2])=="--review-ux") {review_ux_workflows(dir);return 0;}
+        if(argc>2 && std::string(argv[2])=="--results-jobs") {results_jobs_workflow(dir);return 0;}
+        if(argc>2 && std::string(argv[2])=="--job-origins") {job_origin_checks::run(dir);return 0;}
+        if(argc>2 && std::string(argv[2])=="--jobs-progress") {workbench_job_checks::run(dir,argc>3?argv[3]:"all");return 0;}
+        if(argc>2 && std::string(argv[2])=="--results-browser") {results_browser_checks::run(dir);return 0;}
+        if(argc>2 && std::string(argv[2])=="--movable-results") {results_browser_checks::run(dir,true);return 0;}
         if(argc>2 && std::string(argv[2])=="--export-sampling") {export_sampling_workflows(dir);return 0;}
         if(argc>2 && std::string(argv[2])=="--format-clipboard") {format_clipboard_checks::run(dir);return 0;}
         if(argc>2 && std::string(argv[2])=="--header-grouping") {header_grouping_checks::workflows(dir);return 0;}

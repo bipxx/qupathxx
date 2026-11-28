@@ -16,6 +16,7 @@
 #include "gui_icons.hpp"
 #include "gui_layout_trace.hpp"
 #include "gui_commands.hpp"
+#include "gui_accessibility.hpp"
 
 namespace qpx::ui {
 // Formatting visible units separately keeps translations and stable widget IDs
@@ -149,10 +150,28 @@ template<class Draw> bool legacy_field(const char* caption,const char* original,
     ImGui::EndGroup();observe(caption);return changed;
 }
 #define QPX_UI_FIELD(Name) template<class... Args> bool Name(const char* label,Args&&... args) {return field(label,[&](const char* id){return ImGui::Name(id,std::forward<Args>(args)...);});}
-QPX_UI_FIELD(InputText)
 QPX_UI_FIELD(Combo)
 QPX_UI_FIELD(SliderFloat)
 #undef QPX_UI_FIELD
+inline bool accessible_text_edit(const char* caption,char* buffer,std::size_t size,bool multiline,
+        ImGuiInputTextFlags flags,bool native_result,const char* accessible_name=nullptr) {
+    auto* form=GuiAccessibility::form();
+    if(!form || (flags&ImGuiInputTextFlags_Password))return native_result;
+    const bool changed=form->edit(caption,buffer,size,multiline,flags,accessible_name);
+    return native_result || (changed && !(flags&ImGuiInputTextFlags_EnterReturnsTrue));
+}
+template<class... Args> bool InputText(const char* label,char* buffer,std::size_t size,ImGuiInputTextFlags flags=0,Args&&... args) {
+    return field(label,[&](const char* id) {
+        const bool changed=ImGui::InputText(id,buffer,size,flags,std::forward<Args>(args)...);
+        return accessible_text_edit(label,buffer,size,false,flags,changed);
+    });
+}
+inline bool InputTextLiteral(const char* label,const char* accessible_name,char* buffer,std::size_t size) {
+    return field(label,[&](const char* id) {
+        const bool changed=ImGui::InputText(id,buffer,size);
+        return accessible_text_edit(label,buffer,size,false,0,changed,accessible_name);
+    },FieldPlacement::Column,true);
+}
 template<class... Args> bool scalar_value(const char* id,Args&&... args) {return ImGui::InputScalar(id,std::forward<Args>(args)...);}
 inline thread_local float number_width=design::metrics.number_width;
 // Rare longer formats opt in locally; a generic full-width field setting does
@@ -180,8 +199,13 @@ template<class... Args> bool number_value(const char* id,Args&&... args) {
 template<class... Args> bool InputScalar(const char* label,Args&&... args) {
     return field(label,[&](const char* id){return number_value(id,std::forward<Args>(args)...);},FieldPlacement::Column,false,number_width*design::scale());
 }
+template<class... Args> bool input_value_with_hint(const char* id,const char* hint,char* buffer,std::size_t size,
+        ImGuiInputTextFlags flags=0,Args&&... args) {
+    const bool changed=ImGui::InputTextWithHint(id,i18n::text(hint),buffer,size,flags,std::forward<Args>(args)...);
+    return accessible_text_edit(hint,buffer,size,false,flags,changed);
+}
 template<class... Args> bool InputTextWithHint(const char* label,const char* hint,Args&&... args) {
-    return field(label,[&](const char* id){return ImGui::InputTextWithHint(id,i18n::text(hint),std::forward<Args>(args)...);});
+    return field(label,[&](const char* id){return input_value_with_hint(id,hint,std::forward<Args>(args)...);});
 }
 // Optional observer of the index actually handed to the native combo.
 inline thread_local std::function<void(const char*,int,int)> combo_observer;
@@ -265,20 +289,24 @@ public:
     LegacyComboScope& operator=(const LegacyComboScope&)=delete;
 };
 
+inline bool accessible_button(const char* caption,bool native_result) {
+    if(auto* form=GuiAccessibility::form())return form->button(caption) || native_result;
+    return native_result;
+}
 inline bool Button(const char* label,ImVec2 size={0,0},design::Action action=design::Action::Secondary) {
     if(ImGui::GetCurrentWindow()->SkipItems) return false;
     design::ActionStyle recipe(action);
     const float height=design::compact_actions?design::metrics.compact_height:
         (ImGui::GetCurrentWindow()->Flags&ImGuiWindowFlags_Modal)?design::metrics.dialog_action_height:design::metrics.action_height;
     size.y=std::max(size.y,height*design::scale());
-    const auto localized=i18n::label(label);label=localized.c_str();
+    const auto* original=label;const auto localized=i18n::label(label);label=localized.c_str();
     const auto* end=label_end(label);const auto padding=ImGui::GetStyle().FramePadding;
     const float minimum=action==design::Action::Ghost || design::compact_actions?0:design::metrics.button_min_width*design::scale();
     const float caption_width=ImGui::CalcTextSize(label,end).x+2*padding.x;
     const float natural=std::max(minimum,caption_width);
     if(ImGui::GetCurrentWindow()->DC.IsSameLine && (size.x>0?size.x:natural)>available()) ImGui::NewLine();
     const float width=std::min(size.x>0?size.x:natural,available());
-    if(caption_width<=width+.1f) {const bool pressed=ImGui::Button(label,{width,size.y});observe(label);trace_layout(LayoutKind::TextButton,label);return pressed;}
+    if(caption_width<=width+.1f) {const bool pressed=ImGui::Button(label,{width,size.y});observe(label);trace_layout(LayoutKind::TextButton,label);return accessible_button(original,pressed);}
     ++layout_stats.wrapped_buttons;
     const float text_width=std::max(1.f,width-2*padding.x);
     const auto text_size=ImGui::CalcTextSize(label,end,false,text_width);
@@ -290,7 +318,7 @@ inline bool Button(const char* label,ImVec2 size={0,0},design::Action action=des
     // for every wrapped label. This is the same path as RenderTextClipped.
     const ImVec4 clip{lo.x,lo.y,hi.x,hi.y};
     ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(),ImGui::GetFontSize(),{lo.x+padding.x,lo.y+(hi.y-lo.y-text_size.y)/2},ImGui::GetColorU32(ImGuiCol_Text),label,end,text_width,&clip);
-    observe(label);trace_layout(LayoutKind::TextButton,label);return pressed;
+    observe(label);trace_layout(LayoutKind::TextButton,label);return accessible_button(original,pressed);
 }
 inline bool SmallButton(const char* label) {
     design::CompactActions compact;
@@ -318,7 +346,7 @@ inline bool icon_button(const char* label,Icon icon,design::Action action,const 
     // SameLine inherits the catalog's row height; center the square target in
     // that line without creating a tall, separately shaded action strip.
     if(row_height>side)ImGui::SetCursorPosY(ImGui::GetCursorPosY()+(row_height-side)*.5f);
-    const bool pressed=ImGui::Button(id.c_str(),{std::min(side,available()),side});
+    const bool pressed=accessible_button(label,ImGui::Button(id.c_str(),{std::min(side,available()),side}));
     if(selected) {ImGui::PopStyleVar();ImGui::PopStyleColor();}
     const auto lo=ImGui::GetItemRectMin(),hi=ImGui::GetItemRectMax();
     const bool emphasized=selected || ImGui::IsItemHovered() || ImGui::IsItemFocused() || ImGui::IsItemActive();
@@ -387,12 +415,15 @@ inline bool Checkbox(const char* label,bool* value) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,padding);
     ImGui::BeginGroup();ImGui::PushID(original);const auto id=ImGui::GetID("##value");
     bool changed=ImGui::Checkbox("##value",value);
+    auto* form=GuiAccessibility::form();
+    auto* control=form?form->checkbox(original,*value,changed):nullptr;
     if(end!=label) {
         ImGui::SameLine(0,ImGui::GetStyle().ItemInnerSpacing.x);
         if(ImGui::CalcTextSize(label,end).x>available()) ++layout_stats.stacked_fields;
         label_text(label,end);
         if(!changed && ImGui::IsItemClicked()) {*value=!*value;changed=true;ImGui::MarkItemEdited(id);}
     }
+    if(control)control->checked=*value;
     ImGui::PopID();ImGui::EndGroup();ImGui::PopStyleVar();observe(label);trace_layout(LayoutKind::Input,original);return changed;
 }
 inline float CollectionHeight(std::size_t rows) {
@@ -401,10 +432,10 @@ inline float CollectionHeight(std::size_t rows) {
     const float desired=visible*row+2*ImGui::GetStyle().FramePadding.y;
     return std::min(desired,std::max(std::min(visible,3.f)*row,ImGui::GetContentRegionAvail().y*.35f));
 }
-inline bool BeginCollection(const char* id,std::size_t rows) {
+inline bool BeginCollection(const char* id,std::size_t rows,ImGuiWindowFlags flags=0) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(0,0));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,0);
-    const bool visible=ImGui::BeginChild(id,{0,CollectionHeight(rows)},ImGuiChildFlags_None,ImGuiWindowFlags_NoBackground);
+    const bool visible=ImGui::BeginChild(id,{0,CollectionHeight(rows)},ImGuiChildFlags_None,ImGuiWindowFlags_NoBackground|flags);
     ImGui::PopStyleVar(2);return visible;
 }
 inline bool CatalogEntry(const char* label,bool selected,const char* status_caption=nullptr,ImGuiSelectableFlags flags=0,float actions_width=0,float leading_width=0,float row_height=0) {
@@ -525,7 +556,14 @@ inline void PreparePopupMenu() {
     const auto* vp=ImGui::GetMainViewport();const float s=design::scale();
     ImGui::SetNextWindowSizeConstraints({std::min(180*s,std::max(1.f,vp->WorkSize.x-32*s)),0},{std::max(1.f,vp->WorkSize.x-32*s),std::max(1.f,vp->WorkSize.y-32*s)});
 }
-inline bool BeginPopupMenu(const char* id) {PreparePopupMenu();return ImGui::BeginPopup(id);}
+inline bool BeginPopupMenu(const char* id,ImGuiWindowFlags flags=0) {
+    PreparePopupMenu();
+    return ImGui::BeginPopup(id,flags);
+}
+inline void ClosePopupMenu() {
+    const auto flags=ImGui::GetCurrentWindow()->Flags;
+    if((flags&ImGuiWindowFlags_Popup) && !(flags&ImGuiWindowFlags_Modal))ImGui::CloseCurrentPopup();
+}
 inline bool BeginContextMenu(const char* id) {PreparePopupMenu();return ImGui::BeginPopupContextItem(id);}
 inline bool CollapsingHeader(const char* label,ImGuiTreeNodeFlags flags=0) {
     design::Heading title;auto padding=ImGui::GetStyle().FramePadding;
@@ -535,6 +573,33 @@ inline bool CollapsingHeader(const char* label,ImGuiTreeNodeFlags flags=0) {
     const bool open=ImGui::CollapsingHeader(i18n::label(label).c_str(),flags);
     ImGui::PopStyleColor();ImGui::PopStyleVar(3);trace_layout(LayoutKind::Separator,label);return open;
 }
+inline void SetTooltip(const char* format,...) {
+    va_list args;va_start(args,format);
+    ImGui::BeginTooltip();
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX()+std::min(50.f*ImGui::GetFontSize(),std::max(1.f,ImGui::GetMainViewport()->WorkSize.x*.8f)));
+    ImGui::TextV(format,args);
+    ImGui::PopTextWrapPos();ImGui::EndTooltip();
+    va_end(args);
+}
+inline bool BeginTabItem(const char* label,bool* open=nullptr,ImGuiTabItemFlags flags=0) {
+    return ImGui::BeginTabItem(label,open,flags);
+}
+inline bool TreeNode(const char* label) {return ImGui::TreeNode(label);}
+inline bool TreeNodeEx(const char* id,ImGuiTreeNodeFlags flags,const char* format,...) {
+    va_list args;va_start(args,format);
+    const bool open=ImGui::TreeNodeExV(id,flags,format,args);
+    va_end(args);
+    return open;
+}
+inline void TableSetupColumn(const char* label,ImGuiTableColumnFlags flags=0,float init_width_or_weight=0.f,ImGuiID user_id=0) {
+    ImGui::TableSetupColumn(label,flags,init_width_or_weight,user_id);
+}
+inline bool input_text_multiline(const char* id,const char* accessible_name,char* buffer,std::size_t size,
+        const ImVec2& box={0,0},ImGuiInputTextFlags flags=0) {
+    const bool changed=ImGui::InputTextMultiline(id,buffer,size,box,flags);
+    return accessible_text_edit(accessible_name,buffer,size,true,flags,changed);
+}
+inline bool TextLink(const char* label) {return accessible_button(label,ImGui::TextLink(label));}
 // Use these only for application-owned captions/formats. User-supplied strings
 // continue to use TextUnformatted and never pass through the catalogue.
 inline void Text(const char* format,...) {va_list args;va_start(args,format);ImGui::TextV(i18n::text(format),args);va_end(args);trace_layout(LayoutKind::Caption,format);}

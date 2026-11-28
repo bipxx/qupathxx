@@ -72,9 +72,9 @@ public:
     void open() {open_=true;}
     void shell_button(Rect bounds,bool enabled) {bounds_[index(GuiInputTarget::SpatialOpen)]=bounds;enabled_[index(GuiInputTarget::SpatialOpen)]=enabled;}
     template<class Mark>void open_button(Mark& mark_target) {button(ui::command(ui::CommandId::Tool_Spatial).caption,GuiInputTarget::SpatialOpen,true,mark_target,[&]{open_=true;});}
-    template<class Mark>void open_icon(Mark& mark_target) {
-        if(ui::icon_action("##Spatial",ui::ActionIcon::Spatial,ui::CommandId::Shell_Spatial)) open_=true;
-        mark(GuiInputTarget::SpatialOpen,true,mark_target);
+    template<class Mark,class Activate>void open_icon(Mark& mark_target,ui::Availability availability,Activate activate) {
+        if(ui::icon_action("##Spatial",ui::ActionIcon::Spatial,ui::CommandId::Shell_Spatial,availability))activate();
+        mark(GuiInputTarget::SpatialOpen,availability.enabled,mark_target);
     }
     GuiSpatialReport report() const {auto report=frontend_.report();if(!error_.empty())report.error=error_;return report;}
     void finish(Document& doc,bool wait) {frontend_.finish(doc,wait);}
@@ -103,7 +103,7 @@ public:
             ui::DataTextf("Tissue ROIs: %zu    Exclusions: %zu",tissue_.size(),excluded_.size());
         }
         ImGui::BeginDisabled(!idle);int operation=int(options_.operation);
-        if(ImGui::Combo("Operation",&operation,"Nearest distance\0Radius count\0Tissue cell density\0")) {options_.operation=SpatialOperation(operation);if(density())ImGui::SetWindowSize(ImVec2(650,std::min(850.f,ImGui::GetMainViewport()->WorkSize.y-60)));record_=0;revision_=UINT64_MAX;}
+        if(ui::Combo("Operation",&operation,"Nearest distance\0Radius count\0Tissue cell density\0")) {options_.operation=SpatialOperation(operation);if(density())ImGui::SetWindowSize(ImVec2(650,std::min(850.f,ImGui::GetMainViewport()->WorkSize.y-60)));record_=0;revision_=UINT64_MAX;}
         mark(GuiInputTarget::SpatialOperation,idle,mark_target);
         if(neighborhood()) {ui::double_value("Radius",&options_.radius,0,0,"%.7g");mark(GuiInputTarget::SpatialRadius,idle,mark_target);ui::DataTextWrapped("Count selected target centroids at distance <= radius. Distinct coincident objects count.");}
         if(density()) {
@@ -113,7 +113,7 @@ public:
         }else {
             if(!neighborhood()) {
                 int metric=int(options_.analysis.metric);
-                if(ImGui::Combo("Distance metric",&metric,"Centroid to centroid\0Signed Cell to annotation boundary\0")) {
+                if(ui::Combo("Distance metric",&metric,"Centroid to centroid\0Signed Cell to annotation boundary\0")) {
                     options_.analysis.metric=SpatialDistanceMetric(metric);options_.analysis.polygonize_curves=false;
                 }
                 if(options_.analysis.metric==SpatialDistanceMetric::SignedBoundary) {
@@ -122,7 +122,7 @@ public:
                 }
             }else {options_.analysis.metric=SpatialDistanceMetric::Centroid;options_.analysis.polygonize_curves=false;}
             int units=options_.analysis.units==SpatialDistanceUnits::Pixels?0:1;
-            if(ImGui::Combo("Distance units",&units,"Pixels\0Micrometres\0"))options_.analysis.units=units?SpatialDistanceUnits::Micrometres:SpatialDistanceUnits::Pixels;
+            if(ui::Combo("Distance units",&units,"Pixels\0Micrometres\0"))options_.analysis.units=units?SpatialDistanceUnits::Micrometres:SpatialDistanceUnits::Pixels;
             ui::Checkbox("Prefer cell nuclei",&options_.analysis.prefer_nucleus);ImGui::SameLine();ui::Checkbox("Exclude the same object",&options_.analysis.exclude_self);
         }
         if(ui::CollapsingHeader("Resource limits")) {
@@ -175,12 +175,12 @@ public:
             const auto& result=*state.density_result;
             ui::Text("Tissue density: %zu ROI rows; cells/%s",result.rows().size(),ui::unit::mm2);
             if(ImGui::BeginTable("Tissue density",5,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY,ImVec2(0,180))) {
-                ImGui::TableSetupColumn("ROI");ImGui::TableSetupColumn("Cells");ImGui::TableSetupColumn(ui::unit_text("Tissue %s",ui::unit::mm2).c_str());ImGui::TableSetupColumn(ui::unit_text("Cells/%s",ui::unit::mm2).c_str());ImGui::TableSetupColumn("Status");ImGui::TableHeadersRow();
+                ui::TableSetupColumn("ROI");ui::TableSetupColumn("Cells");ui::TableSetupColumn(ui::unit_text("Tissue %s",ui::unit::mm2).c_str());ui::TableSetupColumn(ui::unit_text("Cells/%s",ui::unit::mm2).c_str());ui::TableSetupColumn("Status");ImGui::TableHeadersRow();
                 ImGuiListClipper clip;clip.Begin(int(result.rows().size()));while(clip.Step())for(int i=clip.DisplayStart;i<clip.DisplayEnd;++i) {
                     const auto& row=result.rows()[std::size_t(i)];ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ui::DataTextf("%llu",static_cast<unsigned long long>(row.window_id));
                     ImGui::TableSetColumnIndex(1);ui::DataTextf("%llu",static_cast<unsigned long long>(row.count));
-                    ImGui::TableSetColumnIndex(2);ui::DataTextf("%.7g",row.area_mm2);if(ImGui::IsItemHovered())ImGui::SetTooltip("%.17g",row.area_mm2);
-                    ImGui::TableSetColumnIndex(3);if(row.density_per_mm2) {ui::DataTextf("%.7g",*row.density_per_mm2);if(ImGui::IsItemHovered())ImGui::SetTooltip("%.17g",*row.density_per_mm2);}else ui::DataText("Undefined");
+                    ImGui::TableSetColumnIndex(2);ui::DataTextf("%.7g",row.area_mm2);if(ImGui::IsItemHovered())ui::SetTooltip("%.17g",row.area_mm2);
+                    ImGui::TableSetColumnIndex(3);if(row.density_per_mm2) {ui::DataTextf("%.7g",*row.density_per_mm2);if(ImGui::IsItemHovered())ui::SetTooltip("%.17g",*row.density_per_mm2);}else ui::DataText("Undefined");
                     ImGui::TableSetColumnIndex(4);ui::DataText(row.density_per_mm2?"Valid":"Empty area");
                 }ImGui::EndTable();
             }
@@ -189,11 +189,11 @@ public:
             const auto& result=*state.neighborhood_result;const auto p=result.options();
             ui::DataTextf("Radius counts: %zu rows; radius %.7g %s",result.rows().size(),p.radius,p.units==SpatialDistanceUnits::Pixels?"px":ui::unit::um);
             if(ImGui::BeginTable("Neighborhood counts",4,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY,ImVec2(0,180))) {
-                ImGui::TableSetupColumn("Source");ImGui::TableSetupColumn("Target count");ImGui::TableSetupColumn("Radius");ImGui::TableSetupColumn("Units");ImGui::TableHeadersRow();
+                ui::TableSetupColumn("Source");ui::TableSetupColumn("Target count");ui::TableSetupColumn("Radius");ui::TableSetupColumn("Units");ImGui::TableHeadersRow();
                 ImGuiListClipper clip;clip.Begin(int(result.rows().size()));while(clip.Step())for(int i=clip.DisplayStart;i<clip.DisplayEnd;++i) {
                     const auto& row=result.rows()[std::size_t(i)];ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ui::DataTextf("%llu",static_cast<unsigned long long>(row.source_id));
                     ImGui::TableSetColumnIndex(1);ui::DataTextf("%llu",static_cast<unsigned long long>(row.count));
-                    ImGui::TableSetColumnIndex(2);ui::DataTextf("%.7g",p.radius);if(ImGui::IsItemHovered())ImGui::SetTooltip("%.17g",p.radius);
+                    ImGui::TableSetColumnIndex(2);ui::DataTextf("%.7g",p.radius);if(ImGui::IsItemHovered())ui::SetTooltip("%.17g",p.radius);
                     ImGui::TableSetColumnIndex(3);ui::DataText(p.units==SpatialDistanceUnits::Pixels?"px":ui::unit::um);
                 }ImGui::EndTable();
             }
@@ -203,12 +203,12 @@ public:
             ui::DataText(result.algorithm());
             if(result.options().metric==SpatialDistanceMetric::SignedBoundary) ui::DataTextWrapped("Signed boundary result: negative inside selected target; positive outside; zero on boundary.");
             if(ImGui::BeginTable("Distances",4,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY,ImVec2(0,180))) {
-                ImGui::TableSetupColumn("Source");ImGui::TableSetupColumn("Nearest target");ImGui::TableSetupColumn("Distance");ImGui::TableSetupColumn("Status");ImGui::TableHeadersRow();
+                ui::TableSetupColumn("Source");ui::TableSetupColumn("Nearest target");ui::TableSetupColumn("Distance");ui::TableSetupColumn("Status");ImGui::TableHeadersRow();
                 ImGuiListClipper clip;clip.Begin(int(result.rows().size()));while(clip.Step())for(int i=clip.DisplayStart;i<clip.DisplayEnd;++i) {
                     const auto& row=result.rows()[std::size_t(i)];ImGui::TableNextRow();ImGui::TableSetColumnIndex(0);ui::DataTextf("%llu",static_cast<unsigned long long>(row.source_id));
                     ImGui::TableSetColumnIndex(1);if(row.target_id)ui::DataTextf("%llu",static_cast<unsigned long long>(*row.target_id));else ui::DataText("Absent");
                     ImGui::TableSetColumnIndex(2);if(row.distance)ui::DataTextf("%.7g",*row.distance);else ui::DataText("--");
-                    if(row.distance && ImGui::IsItemHovered())ImGui::SetTooltip("%.17g",*row.distance);
+                    if(row.distance && ImGui::IsItemHovered())ui::SetTooltip("%.17g",*row.distance);
                     ImGui::TableSetColumnIndex(3);ui::DataText(row.distance?"Matched":"No target");
                 }ImGui::EndTable();
             }

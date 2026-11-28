@@ -13,12 +13,12 @@ def test_recovery_field_order_and_pathfield_owned_widths():
         'ui::InputDouble("Interval (seconds)"',
         'ui::FieldHelp("0 disables periodic recovery.")',
         'paths.autosave.draw(',
-        'ui::icon_action("Save recovery now (F10)"',
+        'command_icon("Save recovery now (F10)"',
         'ui::Checkbox("Remove old inactive checkpoints"',
         'ui::CaptionedStrip checkpoints("Recovery checkpoints",3,0,true)',
-        'ui::icon_action("Find recovery files (Ctrl+Shift+F5)"',
-        'ui::icon_action("Open recovery (F11)"',
-        'ui::icon_action("Delete selected checkpoint..."',
+        'command_icon("Find recovery files (Ctrl+Shift+F5)"',
+        'command_icon("Open recovery (F11)"',
+        'command_icon("Delete selected checkpoint..."',
         'for(const auto& item:recovery_candidates)',
         'paths.recovery.draw(path_context,false,{},{},"Checkpoint file")',
         'paths.recovery_primary.draw(path_context,false,{},{},"Primary location (optional)")',
@@ -27,7 +27,9 @@ def test_recovery_field_order_and_pathfield_owned_widths():
     ]
     positions=[recovery.index(item) for item in ordered]
     assert positions==sorted(positions)
-    assert 'Select a checkpoint or choose a checkpoint file.' in recovery
+    project_status=gui[gui.index('const auto project_status='):gui.index('const auto show_project_form=')]
+    assert 'case Id::Key_Recover:' in project_status and 'case Id::Key_ReviewCheckpoint:' in project_status
+    assert 'if(!*recovery_path)return disabled_action("Select a checkpoint or choose a checkpoint file.");' in project_status
     assert 'checkpoints.destructive()' in recovery
     assert 'ui::SetNextItemWidth(240); paths.recovery_primary.draw' not in gui
     assert 'ui::SetNextItemWidth(240);paths.fingerprint_input.draw' not in gui
@@ -62,9 +64,12 @@ def test_image_panel_is_flat_and_edits_are_explicit():
     assert "CollapsingHeader" not in image
     assert 'Display mode###Channels' in image
     assert 'calibration_editor.open(document,active_image,workspace_epoch)' in image
+    assert 'accessibility.host_button(id,"Edit calibration")' in image
     editor=(ROOT/"cpp/gui_calibration_editor.hpp").read_text(encoding="utf8")
     assert 'document->calibration_revision()==revision_' in editor
-    assert 'document->set_calibration(width_,height_)' in editor
+    assert 'ui::InputTextLiteral(' in editor
+    assert 'width=parse(width_),height=parse(height_)' in editor
+    assert editor.index('if(!width || !height)') < editor.index('document->set_calibration(*width,*height)')
     assert 'document->clear_calibration()' in editor
     assert 'DialogAction::Cancel' in editor
     assert 'if(overview.state()=="failed")' in image

@@ -1,0 +1,53 @@
+name: Installed rmlui_visual desktop
+
+on:
+  push:
+    paths: ['third_party/rmlui_visual-source.zip', 'third_party/rmlui_visual-source.sha256', '.github/workflows/rmlui-visual-sdk.yml']
+  pull_request:
+    paths: ['third_party/rmlui_visual-source.zip', 'third_party/rmlui_visual-source.sha256', '.github/workflows/rmlui-visual-sdk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rmlui-visual-sdk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Install the X11 and OpenGL development packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y xorg-dev libgl1-mesa-dev libgl1-mesa-dri xvfb xauth
+      - name: Build and relocate the SDK
+        run: |
+          work="$RUNNER_TEMP/rmlui-visual-sdk"
+          archive="$GITHUB_WORKSPACE/third_party/rmlui_visual-source.zip"
+          pin="$GITHUB_WORKSPACE/third_party/rmlui_visual-source.sha256"
+          printf '%s  %s\n' "$(cat "$pin")" "$archive" | sha256sum --check -
+          mkdir -p "$work/source"
+          cmake -E chdir "$work/source" cmake -E tar xf "$archive"
+          cmake -S "$work/source" -B "$work/build" -DCMAKE_BUILD_TYPE=Release \
+            -DRMLUI_VISUAL_BUILD_EXAMPLE=OFF -DGLFW_BUILD_WAYLAND=OFF
+          cmake --build "$work/build" --parallel 2
+          cmake --install "$work/build" --prefix "$work/stage"
+          mv "$work/stage" "$work/relocated SDK"
+      - name: Run Notes against the installed package
+        run: |
+          work="$RUNNER_TEMP/rmlui-visual-sdk"
+          sdk="$work/relocated SDK"
+          cp -r "$sdk/share/rmlui_visual/examples/notes" "$work/notes"
+          cmake -S "$work/notes" -B "$work/notes-build" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$sdk" -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF \
+            -DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF
+          cmake --build "$work/notes-build" --parallel 2
+          xvfb-run -a ctest --test-dir "$work/notes-build" -V --output-on-failure --no-tests=error

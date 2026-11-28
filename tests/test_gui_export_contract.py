@@ -10,12 +10,15 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_path_fields_preserve_labelled_actions_and_group_order():
     gui = (ROOT / "cpp/gui.cpp").read_text(encoding="utf8")
     group = gui[gui.index('ui::SeparatorText("Import GeoJSON")'):gui.index('if(!interchange_status.empty())', gui.index('ui::SeparatorText("Import GeoJSON")'))]
-    assert group.index('paths.import_source.draw(path_context,false,{},{},"Import source");') < group.index('ui::Checkbox("Allow lossy conversion"') < group.index('ui::WorkflowAction("Import GeoJSON (F7)")')
-    assert group.index('paths.geojson.draw(path_context,false,{},{},"Export destination");') < group.index('ui::Checkbox("Selected objects only"') < group.index('ui::WorkflowAction("Export GeoJSON (F6)")')
-    assert group.index('paths.object_csv.draw(path_context,false,{},{},"Export destination");') < group.index('ui::Checkbox("Include mean RGB"') < group.index('ui::Button("Export measurements CSV")')
-    assert 'ui::WorkflowAction(caption,ui::design::Action::Primary,available)' in gui
-    table = gui[gui.index('paths.output(table_kind==0?'):gui.index('// Independent jobs remain visible')]
-    assert table.index('.draw(path_context,false,{},{},"CSV file");') < table.index('ui::WorkflowAction(caption') < table.index('ui::WorkflowReason(caption,available)')
+    assert group.index('paths.import_source.draw(path_context,false,{},{},"Import source");') < group.index('ui::Checkbox("Allow lossy conversion"') < group.index('ui::action_workflow_button(actions,Id::Action_Import_GeoJSON_F7)')
+    assert group.index('paths.geojson.draw(path_context,false,{},{},"Export destination");') < group.index('ui::Checkbox("Selected objects only"') < group.index('ui::action_workflow_button(actions,Id::Action_Export_GeoJSON_F6)')
+    assert group.index('paths.object_csv.draw(path_context,false,{},{},"Export destination");') < group.index('ui::Checkbox("Include mean RGB"') < group.index('ui::action_workflow_button(actions,Id::Action_Export_object_measurements_csv)')
+    kept = gui[gui.index('auto draw_kept_results='):gui.index('auto draw_table_exports=')]
+    assert kept.index('ui::action_workflow_button(actions,Id::Action_Export_linked_result') < kept.index('.draw(path_context,false,{},{},"CSV file");')
+    table = gui[gui.index('auto draw_table_exports='):gui.index('const auto table_status=cell_table_job.poll();')]
+    assert table.index('.draw(path_context,false,{},{},"CSV file");') < table.index('ui::action_workflow_button(actions,ui::results_export_command(table_kind,table_scope),ui::design::Action::Primary,true)')
+    buttons = (ROOT / "cpp/gui_actions.hpp").read_text(encoding="utf8")
+    assert 'if(inline_reason)WorkflowReason(info.legacy_id,availability);' in buttons
     hash_block = gui[gui.index('paths.fingerprint_output.draw('):gui.index('if(ui::Button(ui::presentation_label(ui::CommandId::Key_CancelFingerprint,"Cancel file hash")')]
     assert hash_block.index('paths.fingerprint_output.draw(path_context,false,{},{},"Optional JSON destination");') < hash_block.index('ui::TextWrapped("Existing JSON destinations ask before replacement.') < hash_block.index('ui::WorkflowAction("Hash file (Ctrl+Shift+F)",ui::design::Action::Primary,hash_available)')
     paths = (ROOT / "cpp/gui_core_paths.hpp").read_text(encoding="utf8")
@@ -30,7 +33,11 @@ def test_gui_exports_share_guarded_dispatch():
     assert "cell_table_job.request(" not in gui
     assert "measurement_job.request(" not in gui
     assert "ExportWritePolicy::CreateNew" in gui
-    assert 'ui::chord_pressed(ui::CommandId::Action_Export_GeoJSON_F6,ui::frame_commands()))begin_export' in gui
+    dispatch = gui[gui.index('const auto exchange_dispatch='):gui.index('const auto files_availability=')]
+    assert 'begin_export(id==Id::Action_Export_GeoJSON_F6?ExportOp::GeoJson:ExportOp::ObjectCsv);' in dispatch
+    assert list(calls(gui, 'begin_export')) == list(calls(dispatch, 'begin_export'))
+    assert 'if(has_image && *pending_path_import==capture_export_owner(false,false))import_objects();' in gui
+    assert 'pending_path_import=capture_export_owner(false,false);' in dispatch
     assert "GuiInputTarget::ConfirmReplaceExport" in gui
     gate = (ROOT / "cpp/gui_output_gate.hpp").read_text(encoding="utf8")
     assert "same_export_destination(*destination_,*workflow_file_version(pending_->path))" in gate
@@ -44,24 +51,36 @@ def test_gui_exports_share_guarded_dispatch():
 
 def test_sampling_caption_and_run_share_native_builders():
     gui = (ROOT / "cpp/gui.cpp").read_text(encoding="utf8")
-    gui += (ROOT / "cpp/gui_analysis_tasks.hpp").read_text(encoding="utf8")
-    for native_type in ['TissueJob','CellJob']:
+    tasks = (ROOT / "cpp/gui_analysis_tasks.hpp").read_text(encoding="utf8")
+    commands = (ROOT / "cpp/gui_analysis_actions.hpp").read_text(encoding="utf8").split("struct StainEstimateActions")[0]
+    assert list(calls(commands, r'job\.request')) == [['Request::replay(document,record->id)'], ['make_request(target)']]
+    assert 'const auto target=selection.primary();' in commands
+    for native_type, request, family in [('AnalysisJob','AnalysisRequest','region'),
+                                         ('TissueJob','TissueRequest','tissue'),('CellJob','CellRequest','cell')]:
         jobs=re.findall(r'\b'+native_type+r'\s+(\w+)\s*;',code_mask(gui))
         assert len(jobs)==1, native_type
-        requests=list(calls(gui,re.escape(jobs[0])+r'\.request'))
-        assert any(args and has_call(gui,'sampling_summary',args[0]) for args in requests), native_type
-    assert "tissue_sampling_cache.update" in gui and "cell_sampling_cache.update" in gui
-    assert "key.parameters(tissue_parameters)" in gui
-    assert "key.parameters(cell_parameters)" in gui
+        builder=f'build_{family}_request'
+        assert re.search(rf'AnalysisTaskActions<{native_type},{request}>\s+{family}_actions\{{\s*'
+                         rf'ui::{family}_commands,{jobs[0]},document,\*selection,{builder},', gui)
+        assert not re.search(rf'\b{jobs[0]}\.request\(', code_mask(tasks))
+        if family != 'region':
+            assert has_call(tasks,'sampling_summary',f'{builder}(selected)')
+            assert f'{family}_sampling_cache.update' in tasks
+            assert f'key.parameters({family}_parameters)' in tasks
     assert "analysis_intensity_statistics" in gui
 
 def test_visibility_is_presentation_only_and_filter_does_not_change_export():
     gui = (ROOT / "cpp/gui.cpp").read_text(encoding="utf8")
-    assert "if(objects_visible)for (auto id:visible_ids)" in gui
+    assert "if(objects_visible)for(const auto id:visible)" in gui
+    assert "draw_slide_annotations(draw,document,*selection,visible_ids,selected,viewport,offset,objects_visible)" in gui
     assert "next_overlay_key.objects_visible=objects_visible" in gui
     assert "else if (!tool && objects_visible)" in gui
     assert "if(!objects_visible) {objects_visible=true;return;}" in gui
-    assert "select_ordered_range(*selection,list_ids" in gui
+    tree = (ROOT / "cpp/gui_annotation_tree.hpp").read_text(encoding="utf8")
+    assert "select_object_row(*selection,list_ids,list_anchor,a.id" in gui
+    assert "select_object_row(selection,order_,anchor,id,action->shift,action->ctrl)" in tree
+    assert "detail::select_ordered_range(selection,order,anchor,id,ctrl)" in tree
+    assert "selection.select_range(" not in tree
     assert "selection->select_range(" not in gui
     assert "###Object/" in gui
     assert "detail::draw_shape_measurements(document,selected" in gui
@@ -69,9 +88,13 @@ def test_visibility_is_presentation_only_and_filter_does_not_change_export():
 
 def test_export_jobs_are_polled_before_rendering_collapsible_panels():
     gui = (ROOT / "cpp/gui.cpp").read_text(encoding="utf8")
-    assert gui.index("const auto measurement_export_status=measurement_job.poll();") < gui.index("auto begin_export=")
+    assert gui.index("cell_table_job.poll();measurement_job.poll();fingerprint_job.poll();") < gui.index("auto begin_export=")
     assert 'ui::Combo("Table",&table_kind' in gui
-    assert gui.index("const auto table_status=cell_table_job.poll();") > gui.index("// Independent jobs remain visible")
+    results = gui.index("auto draw_table_exports=")
+    current = gui.index("const auto table_status=cell_table_job.poll();")
+    jobs = gui.index("auto draw_export_jobs=")
+    assert results < gui.index("\n        };", results) < current < jobs
+    assert has_call(gui[jobs:], "draw_export_jobs")
     assert "if(!measurement_export_status.error.empty())ui::TextWrapped" in gui
 
 def test_hidden_delete_requires_a_fresh_key_press():

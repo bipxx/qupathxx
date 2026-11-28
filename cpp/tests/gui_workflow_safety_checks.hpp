@@ -182,7 +182,9 @@ inline void cells_empty_export(const std::filesystem::path& dir) {
     simplification_checks::window_click(o.inputs,5,bounds,o.width,o.height);bool focused=false;
     observed.trace.before_frame=[&](int frame){if(frame>=10 && ImGui::GetTopMostPopupModal() && ImGui::GetTopMostPopupModal()->ID==ImHashStr("Choose import file"))focused=true;};
     const auto report=run_project_gui(project,20,(dir/"pass-c-cells-empty-export.ppm").u8string(),o);observed.trace.before_frame={};
-    check(report.replay_complete && focused && report.cell_table_state=="idle" && report.cell_table_error.empty(),"Empty Cells export did not open the new-file picker without writing");
+    check(report.replay_complete && focused && report.cell_table_state=="idle" && report.cell_table_error.empty(),
+        "Empty Cells export did not open the new-file picker without writing: "+report.cell_table_state+" / "+report.cell_table_error+
+        (focused?" / picker observed":" / picker not observed"));
     std::cout<<"Cells Export CSV with empty path opens the new-file picker and writes nothing passed\n";
 }
 inline void polygon_resize(const std::filesystem::path& dir) {

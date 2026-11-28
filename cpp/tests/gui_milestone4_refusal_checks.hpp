@@ -27,7 +27,7 @@ inline void exports(const std::filesystem::path& dir,bool selected_only=false) {
         observed.trace.after_frame=[&](const auto& context,const auto& fired){
             const auto text=log_end();selected=selected || fired[std::size_t(Id::Key_SelectAll)];
             if(!sent){if(ImGui::GetFrameCount()>2 && selected && !context.dialog_open && !context.text_input)request=true;return;}
-            check(observed.trace.task==int(ui::WorkflowTask::Tables),"Refused export did not reveal Tables: "+stem);
+            check(observed.trace.task==int(ui::WorkflowTask::Region),"Refused export replaced the active Workflow task: "+stem);
             const auto* a=simplification_checks::action(observed.workflow.trace,ui::command(id).legacy_id);if(!a || !a->disabled || a->reason.empty())return;
             expected=ui::i18n::text(selected_only?"Keep a cell run for the selected annotation before exporting kept cells.":project_scope?"Open a project first.":"Open an image first.");
             check(a->reason==expected && a->inline_reason==expected && model_safety_checks::occurrences(text,expected)==1,"Refused export must show its translated availability sentence exactly once: "+stem+"\n"+text);
@@ -50,7 +50,7 @@ inline void cells(const std::filesystem::path& dir) {
         const auto stem="rf2-cells-refused-"+std::to_string(locale);auto project=live_project(dir,stem);auto o=settings(dir,stem,"cells",locale);o.cell_table_published_objects=true;o.inputs={key(2,GuiInputKind::SelectAllKey)};const auto path=dir/(stem+".csv");o.cell_table_path=path.u8string();
         dispatch_checks::TraceScope observed;bool selected=false,sent=false,done=false,release=false;std::string expected;const auto start=std::chrono::steady_clock::now();
         observed.workflow.trace.before_frame=[&](int){limit(start,stem);dispatch_checks::point_at_canvas();if(release){dispatch_checks::physical(ui::command(Id::Action_Export_image_cells_Ctrl_Alt_X).chord,false);release=false;}if(selected && !sent){dispatch_checks::physical(ui::command(Id::Action_Export_image_cells_Ctrl_Alt_X).chord,true);sent=true;release=true;}};
-        observed.trace.before_context=[&](int){log_begin();};observed.trace.after_frame=[&](const auto&,const auto& fired){const auto text=log_end();selected=selected || fired[std::size_t(Id::Key_SelectAll)];if(!sent)return;const auto* a=simplification_checks::action(observed.workflow.trace,"Export cell table (Ctrl+Alt+X)");if(!a || !a->disabled)return;expected=ui::i18n::text("In Tables, choose kept runs in Cell source.");check(observed.trace.task==int(ui::WorkflowTask::Cells) && a->reason==expected && a->inline_reason.empty() && model_safety_checks::occurrences(text,expected)==0 && observed.notices && observed.notices->current() && observed.notices->current()->notice.severity==ui::Severity::Warning && observed.notices->current()->notice.source==ui::workflow_task_labels[3],"Refusal moved from panel line to Activity/status notice");done=true;observed.trace.end_session=true;};
+        observed.trace.before_context=[&](int){log_begin();};observed.trace.after_frame=[&](const auto&,const auto& fired){const auto text=log_end();selected=selected || fired[std::size_t(Id::Key_SelectAll)];if(!sent)return;const auto* a=simplification_checks::action(observed.workflow.trace,"Export cell table (Ctrl+Alt+X)");if(!a || !a->disabled)return;expected=ui::i18n::text("In Export tables, choose kept runs in Cell source.");check(observed.trace.task==int(ui::WorkflowTask::Cells) && a->reason==expected && a->inline_reason.empty() && model_safety_checks::occurrences(text,expected)==0 && observed.notices && observed.notices->current() && observed.notices->current()->notice.severity==ui::Severity::Warning && observed.notices->current()->notice.source==ui::workflow_task_labels[3],"Refusal moved from panel line to Activity/status notice");done=true;observed.trace.end_session=true;};
         const auto r=run_project_gui(project,100000,"",o);check(done && r.cell_table_error==expected && r.cell_table_state=="idle" && !std::filesystem::exists(path),"Docked Cells refusal changed export or report");
     }
     std::cout<<"Docked Cells live-source key: one translated message/report, task unchanged, no export passed\n";
@@ -59,9 +59,16 @@ inline void files(const std::filesystem::path& dir) {
     for(int locale:{0,2})for(bool hashing:{false,true}) {
         const auto stem="rf2-files-"+std::to_string(locale)+(hashing?"-busy":"-review");auto project=fixture(dir/(stem+".qpxproj"),32,32);auto o=settings(dir,stem,"region",locale);o.file_fingerprint_associate_source=false;
         dispatch_checks::TemporaryHashInput input;
-        if(hashing){input.path=dir/(stem+".bin");std::ofstream f(input.path,std::ios::binary);f.seekp(256*1024*1024-1);f.put(0);f.close();o.file_fingerprint_path=input.path.u8string();}
+        if(hashing) {
+            project->document(1)->add_rectangle({0,0,32,32});
+            o.inputs={key(2,GuiInputKind::SelectAllKey)};
+            input.path=dir/(stem+".bin");
+            std::ofstream f(input.path,std::ios::binary);
+            f.seekp(256*1024*1024-1);f.put(0);f.close();
+            o.file_fingerprint_path=input.path.u8string();
+        }
         dispatch_checks::TraceScope observed;int stage=0;bool done=false;std::optional<ImGuiKeyChord> pending,down;std::string expected;const auto start=std::chrono::steady_clock::now();
-        observed.workflow.trace.before_frame=[&](int){limit(start,stem);dispatch_checks::point_at_canvas();if(down){dispatch_checks::physical(*down,false);down.reset();}if(pending){dispatch_checks::physical(*pending,true);down=pending;pending.reset();}};
+        observed.workflow.trace.before_frame=[&](int){limit(start,stem+" stage "+std::to_string(stage));dispatch_checks::point_at_canvas();if(down){dispatch_checks::physical(*down,false);down.reset();}if(pending){dispatch_checks::physical(*pending,true);down=pending;pending.reset();}};
         observed.trace.before_context=[&](int){log_begin();};observed.trace.replay_input=[&](const auto& emit){if(stage==2 && hashing){emit(key(0,GuiInputKind::AnalyzeKey));stage=3;}};
         observed.trace.after_frame=[&](const auto& context,const auto& fired){const auto text=log_end();
             if(stage==0 && ImGui::GetFrameCount()>2 && !context.dialog_open && !context.text_input){pending=ui::command(hashing?Id::Action_Hash_file_Ctrl_Shift_F:Id::Action_Review_for_project_Ctrl_Alt_F).chord;stage=1;return;}
@@ -75,11 +82,34 @@ inline void files(const std::filesystem::path& dir) {
     }
     std::cout<<"Files refused Review/busy Hash from Region: reveal task, translated message or inline only passed\n";
 }
-inline void cache() {
-    detail::analysis_tasks::AvailabilityAnswers answers;std::array<std::string,17> names;int calls=0;
-    const auto query=[&](const char*){++calls;return ui::Availability{false,"Wait for the current work to finish."};};
-    for(int i=0;i<17;++i){names[i]="action-"+std::to_string(i);const auto a=answers.get(names[i].c_str(),query);check(!a.enabled && std::string(a.reason)=="Wait for the current work to finish.","Full cache lost the 17th answer");}
-    answers.get(names[16].c_str(),query);check(answers.count==16 && calls==18,"Full cache must compute uncached answers without throwing");
+inline void analysis_action_context() {
+    Document document(Image(16,16,std::vector<std::uint8_t>(16*16*3,80)));
+    const auto roi=document.add_rectangle({2,2,8,8});
+    const auto revision=document.revision();
+    ObjectSelection selection(document);
+    selection.replace({roi});
+    AnalysisJob job;
+    ui::Notifications notifications;
+    detail::AnalysisRunRecords records;
+    const std::function<AnalysisRequest(std::uint64_t)> request=[&](std::uint64_t id) {
+        return AnalysisRequest(document,id,StainTransform({{1,0,0},{0,1,0}}),AnalysisKind::OpticalDensityMeans);
+    };
+    detail::AnalysisTaskActions<AnalysisJob,AnalysisRequest> region{
+        ui::region_commands,job,document,selection,request,notifications,records};
+    rmlui_visual::ActionRegistry actions;
+    const auto run=ui::region_commands.run;
+    ui::add_command_action(actions,run,"Region","",{{"palette",0,0}},
+        [&]{region.invoke(run);},[&]{return region.status(run,true,false);});
+    const auto key=ui::action_id(run);
+    const auto shown=actions.actions_at("palette");
+    check(shown.size()==1 && shown.front().status.enabled,"Current annotation did not enable Run");
+    selection.clear();
+    check(!actions.invoke(key) && !job.busy() && document.revision()==revision &&
+        actions.status(key).disabled_reason=="Select an annotation to use this task.",
+        "A drawn command accepted a changed selection");
+    selection.replace({roi});
+    check(actions.invoke(key) && job.wait(document,roi).state=="ready" && !document.analysis_record_count(),
+        "Restoring the live selection did not start a preview");
 }
 inline void files_dialog(const std::filesystem::path& dir) {
     for(const auto id:{Id::Action_Hash_file_Ctrl_Shift_F,Id::Action_Review_for_project_Ctrl_Alt_F}) {
@@ -91,8 +121,17 @@ inline void files_dialog(const std::filesystem::path& dir) {
     }
     std::cout<<"Both Files keys under a registered dialog: Region unchanged, silent and idle passed\n";
 }
+inline std::shared_ptr<Project> batch_fixture(int images) {
+    auto project=std::make_shared<Project>();
+    for(int i=0;i<images;++i) {
+        auto doc=std::make_shared<Document>(Image(16,16,std::vector<std::uint8_t>(16*16*3,80)));
+        doc->add_rectangle({0,0,16,16});
+        project->add_document(doc,"Batch "+std::to_string(i));
+    }
+    return project;
+}
 inline void batch_dialog(const std::filesystem::path& dir) {
-    auto project=std::make_shared<Project>();for(int i=0;i<1000;++i){auto doc=std::make_shared<Document>(Image(16,16,std::vector<std::uint8_t>(16*16*3,80)));doc->add_rectangle({0,0,16,16});project->add_document(doc,"Batch "+std::to_string(i));}
+    auto project=batch_fixture(1000);
     auto o=settings(dir,"rf2-batch-dialog","region",0);o.batch_output_directory=(dir/"rf2-batch-output").u8string();dispatch_checks::TraceScope observed;int stage=0;bool dialog=false,cancel=false,done=false;const auto start=std::chrono::steady_clock::now();
     observed.workflow.trace.before_frame=[&](int){limit(start,"public batch Cancel under dialog");};
     observed.trace.replay_input=[&](const auto& emit){if(stage==0){emit(key(0,GuiInputKind::RunBatchKey));stage=1;}else if(stage==3 && !cancel){emit(key(0,GuiInputKind::RunBatchKey));emit(key(0,GuiInputKind::CancelBatchKey));cancel=true;}};

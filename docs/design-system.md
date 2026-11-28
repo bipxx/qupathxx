@@ -10,7 +10,9 @@ workspace settings. Utility buttons are a separate component from navigation.
 The neutral palette and licensed typography retain the COLMAP WebView reference
 at `121bd73ae77686e42093918944cec1baa1164aa5`. The application has no React/CSS
 dependency on that sibling checkout. [RmlUi](rmlui.md) renders the shell; native
-inspectors use the same role sizes, colors and states.
+inspectors use the same role sizes, colors and states. See
+[the VS Code / Cursor UI rules](ui-rules.md) for Rules V1–V9 and the predesigned
+native building blocks in `cpp/gui_components.hpp`.
 
 ![Workbench navigation and components over unchanged CMU-1 data](images/workbench-project.png)
 
@@ -297,15 +299,15 @@ Data colors and scientific rendering remain separate from these chrome rules.
 
 | Role | Dark | Light |
 | --- | --- | --- |
-| Primary background | `#0f0f0f` | `#f5f5f4` |
-| Panel surface | `#161616` | `#fafaf9` |
-| Tertiary surface | `#1e1e1e` | `#eeeeec` |
-| Input background | `#1a1a1a` | `#ffffff` |
-| Primary text | `#e8e8e8` | `#202322` |
-| Secondary text | `#a8a8a8` | `#4f5552` |
-| Muted text | `#858585` | `#626861` |
-| Border | `#2a2a2a` | `#d4d6d1` |
-| Accent | `#b8b8b8` | `#343e38` |
+| Primary background | `#181818` | `#f8f8f8` |
+| Panel surface | `#1f1f1f` | `#ffffff` |
+| Tertiary surface | `#252526` | `#f3f3f3` |
+| Input background | `#222325` | `#ffffff` |
+| Primary text | `#e6e7e9` | `#1f2328` |
+| Secondary text | `#9da3ab` | `#596069` |
+| Muted text | `#6e747c` | `#7a828c` |
+| Border | `#2b2d30` | `#e2e5e9` |
+| Accent | `#72a4dc` | `#005a9e` |
 
 Dark is the default, matching COLMAP WebView. **Settings > Appearance** offers Dark,
 Light and System, with immediate application and a separate workspace `.ini`

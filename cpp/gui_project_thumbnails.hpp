@@ -86,7 +86,7 @@ public:
             const ImVec2 start{(lo.x+hi.x-entry->width*fit)*.5f,(lo.y+hi.y-entry->height*fit)*.5f};
             draw->AddImage(static_cast<ImTextureID>(entry->texture),start,{start.x+entry->width*fit,start.y+entry->height*fit});
         } else ui::draw_icon(ui::Icon::Image,lo,hi,ImGui::GetColorU32(ImGuiCol_TextDisabled));
-        if(entry && !entry->error.empty() && ImGui::IsMouseHoveringRect(lo,hi))ImGui::SetTooltip("%s",entry->error.c_str());
+        if(entry && !entry->error.empty() && ImGui::IsMouseHoveringRect(lo,hi))ui::SetTooltip("%s",entry->error.c_str());
     }
 };
 }

@@ -4,7 +4,6 @@
 
 namespace qpx::ui {
 // Desktop chrome only. Scientific rendering owns its data colors and geometry.
-inline void apply_desktop_theme() {design::apply(ImGui::GetStyle(),design::current());}
 using ActionIcon=Icon;
 inline int toolbar_rows(float width,int utility_controls) {
     const float scale=design::scale(),side=design::metrics.icon_size*scale,gap=design::spacing.xs*scale;

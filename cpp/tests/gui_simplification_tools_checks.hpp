@@ -227,7 +227,8 @@ inline std::string expected_density_csv(const ProjectDensityReport& report) {
 }
 inline void density_controls(const std::filesystem::path& directory) {
     const auto project=density_fixture(directory/"source.qpxproj");const auto saved=read(project->path());const auto catalog=project->images();
-    NativeUi ui;detail::GuiProjectDensity panel;panel.open();auto draw=[&]{panel.draw(project.get(),catalog,false);};
+    NativeUi ui;detail::GuiProjectDensity panel;panel.open();auto draw=[&]{panel.poll();panel.draw(project.get(),catalog,false);};
+    const auto poll_hidden=[&]{panel.poll();};
     ui.fit("Project-wide density",820,1280,draw);
     check(ui.action("Preview cohorts and calibration").caption=="Check inputs" && ui.action("Preview cohorts and calibration").enabled && !ui.action("Run project density").enabled,"density stage captions/availability are incorrect before Check inputs");
     ui.text("density-class-0","Windows",draw);ui.text("density-class-1","Tissue",draw);
@@ -238,14 +239,24 @@ inline void density_controls(const std::filesystem::path& directory) {
     check(preview && preview->valid() && preview->recipe.images==std::vector<std::uint64_t>({1,2}) && preview->recipe.classes[0]==std::vector<std::string>{"Windows"} && preview->recipe.classes[1]==std::vector<std::string>{"Tissue"},"density text controls did not submit the exact native image/class selection");
     const auto existing=directory/"existing-output";std::filesystem::create_directory(existing);
     ui.text("density-output",existing.u8string(),draw);ui.click("Run project density",draw);
-    ui.until(draw,[&]{return !job.busy();},"Density existing-output failure did not settle");
+    ui.until(poll_hidden,[&]{return !job.busy();},"Density existing-output failure did not settle while its tool was hidden");
     check(detail::GuiProjectDensityTestAccess::preview(panel)==preview && !job.error().empty(),"Failed density Run discarded checked cohorts");
+    const auto failed=panel.job_progress();
+    check(!failed.active && failed.status==ui::caption(ui::RunState::Failed) &&
+        std::filesystem::equivalent(std::filesystem::u8path(failed.source),std::filesystem::u8path(project->path())) &&
+        std::filesystem::equivalent(std::filesystem::u8path(failed.output),existing) && failed.error==job.error(),
+        "Hidden Density failure lost its native message, source or attempted output");
     std::cout<<"Density existing-output failure retained the checked cohorts\n";
+    ui.settle(draw);
     ui.text("density-output",output.u8string(),draw);
     ui.click("Run project density",draw);
-    try {ui.until(draw,[&]{return !job.busy() && job.result() && job.result()->state!="preview";},"density Run control did not finish the native job");}
+    try {ui.until(poll_hidden,[&]{return !job.busy() && job.result() && job.result()->state!="preview";},"density Run control did not finish the hidden native job");}
     catch(...) {std::cerr<<"Density job diagnostic: "<<job.error()<<" / busy="<<job.busy()<<" / state="<<(job.result()?job.result()->state:"no result")<<'\n';throw;}
     const auto result=job.result();check(result && result->state=="completed" && result->computed==2 && result->completed==2 && result->failed==0,"normal density GUI Run failed");
+    const auto completed=panel.job_progress();
+    check(!completed.active && completed.status==ui::caption(ui::RunState::Saved) && completed.completed==2 &&
+        completed.total==2 && completed.output==result->output && completed.source==failed.source,
+        "Hidden Density success lost the completed count or captured source and output");
     check(read(result->report)==result->json && read(result->csv)==expected_density_csv(*result),"density GUI CSV/report differ from native archived results");
     check(read(project->path())==saved,"density Check inputs/Run changed source project bytes");
 
@@ -258,11 +269,17 @@ inline void density_controls(const std::filesystem::path& directory) {
     check(job.run(manifest,cancelled_output.u8string(),run),"density cancellation fixture could not start native paused job");
     bool first_image=false;
     ui.until(draw,[&]{const auto events=job.take_images();first_image=first_image || !events.empty();return first_image;},"density image-event barrier was not reached");
+    const auto active=panel.job_progress();
+    check(active.active && active.completed==1 && active.total==2 && !active.phase.empty(),
+        "Jobs projection lost progress at the native Density image barrier");
     check(job.busy() && job.progress().completed.load()==1 && ui.action("Cancel density").enabled,"native event barrier did not hold one completed image for the real Cancel control");
     const auto checkpoint=cancelled_output/"image-1.qpxproj",receipt=cancelled_output/"image-1.json";
     const auto checkpoint_before=read(checkpoint),receipt_before=read(receipt);check(!checkpoint_before.empty() && !receipt_before.empty(),"completed density image was not published before cancellation");
     ui.click("Cancel density",draw);ui.until(draw,[&]{return !job.busy();},"real density Cancel control did not release the native image barrier");
     const auto cancelled=job.result();
+    const auto stopped=panel.job_progress();
+    check(!stopped.active && stopped.status==ui::caption(ui::RunState::Cancelled) && stopped.completed==1,
+        "Jobs projection lost the cancelled Density state and completed count");
     check(cancelled && cancelled->state=="cancelled" && cancelled->completed==1 && cancelled->not_run==1,"density UI Cancel did not retain the completed-image boundary");
     check(read(checkpoint)==checkpoint_before && read(receipt)==receipt_before && read(project->path())==saved,"density cancellation changed completed outputs or source bytes");
     check(read(cancelled->report)==cancelled->json && std::filesystem::exists(cancelled->csv),"density cancellation did not retain its partial report/CSV");

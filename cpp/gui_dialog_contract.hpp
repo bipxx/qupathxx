@@ -24,7 +24,8 @@ namespace qpx::ui {
     X(ImageInformation,"Image information",Selector,"gui.cpp",ImageEntry) \
     X(Calibration,"Edit calibration",Confirmation,"gui_calibration_editor.hpp",ImageEntry) \
     X(ObjectInformation,"Object information",Selector,"gui.cpp",Object) \
-    X(Help,"Help",Selector,"gui_header.hpp",Session)
+    X(Help,"Help",Selector,"gui_header.hpp",Session) \
+    X(WorkbenchSettings,"Workbench Settings",Selector,"gui_settings_dialog.hpp",Workspace)
 
 enum class DialogKind {
 #define QPX_DIALOG_ENUM(kind,...) kind,
@@ -47,6 +48,18 @@ inline const DialogDefinition& dialog_definition(DialogKind kind) {
     return dialog_definitions[index];
 }
 enum class DialogVariant {Default,Metadata,Details,Recovery,Output,Folder,NewFolder};
+inline const char* dialog_title(DialogKind kind,DialogVariant variant) {
+    if(kind==DialogKind::ImageMetadata)return "Edit image metadata";
+    if(kind==DialogKind::ImportFile) {
+        switch(variant) {
+        case DialogVariant::Output:return "Choose output file";
+        case DialogVariant::Folder:return "Choose folder";
+        case DialogVariant::NewFolder:return "Choose output folder";
+        default:break;
+        }
+    }
+    return dialog_definition(kind).name;
+}
 enum class DialogAction {None,Cancel,Reload,ApplyMetadata,ApplyDetails,Save,Discard,KeepRecovery,Confirm};
 enum class DialogActionRole {Cancel,Reload,Primary,Destructive,Secondary};
 enum class DialogPlacement {Header,Footer,Body};
@@ -100,7 +113,7 @@ inline std::vector<DialogActionDefinition> dialog_actions(DialogKind kind,Dialog
     using A=DialogAction;using R=DialogActionRole;using P=DialogPlacement;using C=DialogCompletion;
     std::vector<DialogActionDefinition> actions;
     const bool metadata=kind==DialogKind::ImageMetadata || kind==DialogKind::ProjectMetadata;
-    actions.push_back({A::Cancel,metadata?"Cancel###Cancel / close":kind==DialogKind::ImageInformation || kind==DialogKind::ObjectInformation || kind==DialogKind::Help?"Close":kind==DialogKind::ImportFile?"Cancel###Cancel file choice":kind==DialogKind::Language?"Close":"Cancel",R::Cancel,P::Footer,C::DismissOnSuccess});
+    actions.push_back({A::Cancel,metadata?"Cancel###Cancel / close":kind==DialogKind::ImageInformation || kind==DialogKind::ObjectInformation || kind==DialogKind::Help || kind==DialogKind::WorkbenchSettings?"Close":kind==DialogKind::ImportFile?"Cancel###Cancel file choice":kind==DialogKind::Language?"Close":"Cancel",R::Cancel,P::Footer,C::DismissOnSuccess});
     if(metadata) {
         actions.push_back({A::Reload,kind==DialogKind::ProjectMetadata?"Reload current project":"Reload current entry",R::Reload,P::Header,C::KeepOpen});
         actions.push_back(variant==DialogVariant::Details?DialogActionDefinition{A::ApplyDetails,"Apply details###Apply description and tags",R::Primary,P::Footer,C::KeepOpen,"Description and tags"}:DialogActionDefinition{A::ApplyMetadata,"Apply metadata",R::Primary,P::Footer,C::KeepOpen,"Metadata"});
@@ -121,7 +134,8 @@ inline std::vector<DialogActionDefinition> dialog_actions(DialogKind kind,Dialog
     case DialogKind::Calibration:
         actions.push_back({A::Discard,"Clear calibration",R::Destructive,P::Footer,C::DismissOnSuccess});
         actions.push_back({A::Confirm,"Apply calibration",R::Primary,P::Footer,C::DismissOnSuccess});break;
-    case DialogKind::ObjectInformation:case DialogKind::ImageInformation:case DialogKind::Language:case DialogKind::Help:break;
+    case DialogKind::ObjectInformation:case DialogKind::ImageInformation:case DialogKind::Language:
+    case DialogKind::Help:case DialogKind::WorkbenchSettings:break;
     default:throw std::logic_error("Unregistered dialog actions");
     }
     validate_dialog_actions(actions);return actions;
@@ -129,6 +143,7 @@ inline std::vector<DialogActionDefinition> dialog_actions(DialogKind kind,Dialog
 struct DialogState {
     const bool owner_valid,busy;
     bool submit_enabled=true,dismiss_requested=false,foreground=true;
+    std::uint64_t accessibility_owner=0;
     DialogVariant variant;
     DialogState(bool owner,bool pending,DialogVariant current=DialogVariant::Default):owner_valid(owner),busy(pending),variant(current){}
 };

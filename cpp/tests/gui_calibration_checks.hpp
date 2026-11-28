@@ -26,7 +26,10 @@ inline void run() {
     };
     auto revision=document.revision();open();activate("Apply calibration");
     require(!editor.active() && document.revision()==revision && document.pixel_width_um()==.12345678901234566,"No-op calibration apply changed exact value");
-    open();input("Pixel width (um)","0.375");activate("Apply calibration");
+    open();input("Pixel width (um)","0.375e");activate("Apply calibration");
+    require(editor.active() && document.revision()==revision && document.pixel_width_um()==.12345678901234566,
+        "Incomplete exponent applied a partial or previous value");
+    input("Pixel width (um)"," +3.75e-1 ");activate("Apply calibration");
     require(!editor.active() && document.pixel_width_um()==.375 && document.pixel_height_um()==.5,"Calibration Apply lost native per-axis values");
     require(document.undo() && document.pixel_width_um()==.12345678901234566,"Calibration Apply is not undoable");
     open();input("Pixel width (um)","-1");revision=document.revision();activate("Apply calibration");

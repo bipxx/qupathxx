@@ -45,9 +45,12 @@ inline ImGuiWindow* task_body() {
 }
 // Focused-button activation enters ImGui::ButtonBehavior at the real widget;
 // it does not call a cancel handler or assign any native job state.
-inline void activate(ImGuiWindow* window,const char* label) {
-    if(!window)return;const auto id=window->GetID(ui::i18n::label(label).c_str());auto& g=*ImGui::GetCurrentContext();
+inline void activate(ImGuiWindow* window,ImGuiID id) {
+    if(!window || !id)return;auto& g=*ImGui::GetCurrentContext();
     ImGui::FocusWindow(window);g.NavActivateId=g.NavActivateDownId=g.NavActivatePressedId=id;
+}
+inline void activate(ImGuiWindow* window,const char* label) {
+    if(window)activate(window,window->GetID(ui::i18n::label(label).c_str()));
 }
 inline void discard_fixture_close() {
     auto* modal=ImGui::GetTopMostPopupModal();if(!modal || modal->ID!=ImHashStr(ui::dialog_definition(ui::DialogKind::CloseProject).name))return;
@@ -55,7 +58,8 @@ inline void discard_fixture_close() {
 }
 inline void table_rules() {
     std::set<ImGuiKeyChord> chords;
-    const std::set<Id> typing={Id::Header_OpenProject,Id::Header_SaveProject,Id::Header_ProjectPanel,Id::Header_ImagePanel,Id::Header_AnnotationsPanel,Id::Header_WorkflowPanel,Id::Header_ChooseLanguage,Id::Header_QuickReference};
+    const std::set<Id> typing={Id::Header_OpenProject,Id::Header_SaveProject,Id::Header_ProjectPanel,Id::Header_ImagePanel,
+        Id::Header_AnnotationsPanel,Id::Header_WorkflowPanel,Id::Header_ChooseLanguage,Id::Header_QuickReference,Id::Header_CommandPalette};
     const std::set<Id> canvas={Id::Key_SelectAll,Id::Key_Delete,Id::Key_EscapeCanvas,Id::Key_FinishDraft,Id::Key_InsertVertex,Id::Action_Apply_Boolean_B,Id::Action_Merge_annotations_M};
     std::set<Id> actual_typing,actual_canvas;
     for(const auto& row:ui::command_table) {
@@ -68,7 +72,7 @@ inline void table_rules() {
             check(!row.chord,"Job Cancel/Stop has a chord");
         check(!row.repeat,"Unexpected repeating command");
     }
-    check(actual_typing==typing,"Global owning chords widened beyond the eight commands that already worked while typing");
+    check(actual_typing==typing,"Global owning chords differ from the commands permitted while typing");
     check(actual_canvas==canvas,"Canvas rows differ from the seven workspace object commands");
     for(const auto pair:{std::make_pair(Id::Action_Trace_contours_Ctrl_J,Id::Action_Add_annotations_Ctrl_Shift_J),std::make_pair(Id::Action_Detect_cells_Ctrl_G,Id::Action_Add_cells_Ctrl_Shift_G)})
         check(ui::command(pair.second).chord==(ui::command(pair.first).chord|ImGuiMod_Shift),"Sibling Add is not Run plus Shift");
@@ -137,7 +141,7 @@ inline void wiring(const std::filesystem::path& dir) {
                 else {const auto a=x%8==0?0.:.1+.6*x/127,b=x%8==1?0.:.1+.7*y/95;rgb[(y*128+x)*3+c]=std::uint8_t(std::round(255*std::pow(10.,-a*truth.stains()[0][c]-b*truth.stains()[1][c])));}
             }
             project=std::make_shared<Project>();project->add_document(std::make_shared<Document>(Image(128,96,std::move(rgb))));project->save_new((dir/(stem+".qpxproj")).u8string());
-        } else if(row.id==Id::Action_Review_for_project_Ctrl_Alt_F) {
+        } else if(row.id==Id::Action_Review_for_project_Ctrl_Alt_F || row.id==Id::Key_RelinkImage) {
             const auto source=dir/(stem+"-source.ppm");write(source,"P6\n128 96\n255\n"+std::string(128*96*3,char(80)));
             project=std::make_shared<Project>();project->add_image(source.u8string());project->save_new((dir/(stem+".qpxproj")).u8string());
         } else project=fixture(dir/(stem+".qpxproj"),128,96);
@@ -231,10 +235,12 @@ inline void wiring(const std::filesystem::path& dir) {
         if(row.id==Id::Action_Detect_tissue_Ctrl_D){check(task==int(ui::WorkflowTask::Tissue) && report.tissue_state=="ready","Tissue chord did not reveal/start Tissue");effect=true;}
         if(row.id==Id::Action_Detect_cells_Ctrl_G){check(task==int(ui::WorkflowTask::Cells) && report.cell_state=="ready","Cells chord did not reveal/start Cells");effect=true;}
         if(import_feedback){
+            write(dir/(stem+"-status.txt"),import_feedback->text);
+            check(doc->object_count()==2 && doc->can_undo(),"Physical F7 did not import exactly one undoable object");
             const std::regex notice("Imported 1 objects from ([^\\r\\n]+) \\(Undo available\\)");std::smatch match;
             check(std::regex_search(import_feedback->text,match,notice),"Physical F7 status omitted filename or Undo available");
             check(std::filesystem::equivalent(std::filesystem::u8path(match[1].str()),std::filesystem::u8path(o.interchange_path)),"Physical F7 status named another file");
-            write(dir/(stem+"-status.txt"),import_feedback->text);effect=true;
+            effect=true;
         }
         if(row.id==Id::Tool_ObjectClassifier || row.id==Id::Tool_PixelClassifier || row.id==Id::Tool_Batch || row.id==Id::Tool_Tma || row.id==Id::Tool_Channels){check(opened,"Tool chord did not open its window: "+stem);effect=true;}
         std::cout<<"wiring "<<static_cast<unsigned>(row.id)<<" "<<(effect?"effect":"own-row trace")<<" passed\n";
@@ -366,34 +372,74 @@ inline void compact_canvas_focus(const std::filesystem::path& dir) {
     std::cout<<"Compact actual panel Copy click: Delete active over main panel/view, inert in floating record tool passed\n";
 }
 inline void cancel_compute_jobs(const std::filesystem::path& dir) {
-    for(int family=0;family<4;++family)for(bool replay:{false,true}) {
-        const auto stem="cancel-compute-"+std::to_string(family)+(replay?"-replay":"-button");
+    for(int family=0;family<4;++family)for(const std::string route:{"button","replay","jobs"}) {
+        const bool replay=route=="replay",jobs=route=="jobs";
+        if(jobs && family==3)continue;
+        const auto stem="cancel-compute-"+std::to_string(family)+"-"+route;
         auto server=std::make_shared<analysis_tasks_checks::Server>();auto project=std::make_shared<Project>();
         auto doc=std::make_shared<Document>(server);const auto source=dir/(stem+"-source.ppm");
         write(source,"P6\n128 96\n255\n"+std::string(128*96*3,char(80)));project->add_document(doc,"Cancellation",source.u8string());doc->add_rectangle({8,8,44,60});
         auto o=options(dir,stem,"workflow",family==0 || family==3?"region":family==1?"tissue":"cells");
+        if(jobs) {
+            const auto layout=std::filesystem::u8path(o.layout_path);
+            write(layout,read(layout)+"; qupathxx panel-open=1\n; qupathxx panel-view=jobs\n; qupathxx panel-height=450\n");
+        }
         const auto start=family==0?GuiInputKind::AnalyzeKey:family==1?GuiInputKind::DetectTissueKey:family==2?GuiInputKind::DetectCellsKey:GuiInputKind::EstimateStainsKey;
         const auto cancel=family==0?GuiInputKind::CancelAnalysisKey:family==1?GuiInputKind::CancelTissueKey:family==2?GuiInputKind::CancelCellsKey:GuiInputKind::CancelStainEstimateKey;
         const char* original=family==0?"Cancel analysis":family==1?"Cancel tissue":family==2?"Cancel cells (Ctrl+Alt+G)":"Cancel estimate (Ctrl+F3)";
         const auto retired=family==0?ImGuiMod_Ctrl|ImGuiMod_Shift|ImGuiKey_M:family==1?ImGuiMod_Ctrl|ImGuiMod_Shift|ImGuiKey_D:family==2?ImGuiMod_Ctrl|ImGuiMod_Alt|ImGuiKey_G:ImGuiMod_Ctrl|ImGuiKey_F3;
         o.inputs={key(2,GuiInputKind::SelectAllKey),key(5,start)};if(replay)o.inputs.push_back(key(10,cancel));
+        struct LayoutObservation {
+            ui::LayoutTrace trace;
+            ui::LayoutTrace* previous=std::exchange(ui::layout_trace,&trace);
+            bool names=std::exchange(ui::i18n::observe_surface_names,true);
+            ~LayoutObservation(){ui::layout_trace=previous;ui::i18n::observe_surface_names=names;}
+        };
+        std::optional<LayoutObservation> layout;
+        if(jobs)layout.emplace();
+        const auto jobs_stop=[&]()->const ui::LayoutItem* {
+            const auto& items=layout->trace.items;
+            const auto hit=std::find_if(items.begin(),items.end(),[](const auto& item) {
+                return item.surface=="panel/Jobs" && item.caption=="Cancel";
+            });
+            return hit==items.end()?nullptr:&*hit;
+        };
         TraceScope observed;int frame=-1;bool busy_stop=false,retired_inert=false,finished=false;auto released=std::chrono::steady_clock::now();
+        const int release_frame=jobs?23:12;
+        ImVec2 pointer{};
         observed.workflow.trace.before_frame=[&](int f){
-            frame=f;if(!finished)point_at_canvas();physical(retired,f==7);
+            frame=f;if(!finished && (!jobs || f<=7))point_at_canvas();physical(retired,f==7);
             if(f==4)server->hold=true;
             if(f==7){const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);while(!server->entered && std::chrono::steady_clock::now()<deadline)std::this_thread::sleep_for(std::chrono::milliseconds(1));check(server->entered,"Cancellation fixture worker never entered held ROI");}
-            if(f==12){server->hold=false;released=std::chrono::steady_clock::now();}
-            if(f>12){check(std::chrono::steady_clock::now()-released<std::chrono::seconds(5),"Native cancellation did not reach its final state");if(finished)glfwSetWindowShouldClose(glfwGetCurrentContext(),true);else std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+            if(jobs) {
+                auto& io=ImGui::GetIO();
+                if(f==0)io.ConfigInputTrickleEventQueue=false;
+                if(f==8 || f==9)physical(ImGuiMod_Ctrl|ImGuiMod_Shift|ImGuiKey_P,f==8);
+                if(f==12)io.AddInputCharactersUTF8("workflow.measurements");
+                if(f==16 || f==17)io.AddKeyEvent(ImGuiKey_Enter,f==16);
+                if(f==19) {
+                    const auto* stop=jobs_stop();
+                    check(stop && observed.trace.task==int(ui::WorkflowTask::Measurements),
+                        "Jobs did not expose Stop after switching away from "+stem);
+                    pointer=stop->rect.GetCenter();busy_stop=true;
+                }
+                if(f>=19 && f<=21)io.AddMousePosEvent(pointer.x,pointer.y);
+                if(f==20 || f==21)io.AddMouseButtonEvent(0,f==20);
+            }
+            if(f==release_frame){server->hold=false;released=std::chrono::steady_clock::now();}
+            if(f>release_frame){check(std::chrono::steady_clock::now()-released<std::chrono::seconds(5),"Native cancellation did not reach its final state");if(finished)glfwSetWindowShouldClose(glfwGetCurrentContext(),true);else std::this_thread::sleep_for(std::chrono::milliseconds(1));}
         };
-        observed.trace.before_context=[&](int f){if(!replay && f==10)activate(task_body(),ui::command_label(ui::workflow_command(original).id));if(finished)discard_fixture_close();};
+        observed.trace.before_context=[&](int f){if(!replay && !jobs && f==10)activate(task_body(),ui::command_label(ui::workflow_command(original).id));if(finished)discard_fixture_close();};
         observed.trace.after_frame=[&](const auto&,const auto& fired){
             if(frame==7){check(fired.none(),"Retired compute chord fired while job busy");retired_inert=true;}
-            if(frame==9){const auto* action=simplification_checks::action(observed.workflow.trace,original);check(action && action->enabled,"Busy native job has no visible Stop");busy_stop=true;}
-            if(frame>12 && !simplification_checks::action(observed.workflow.trace,original))finished=true;
+            if(!jobs && frame==9){const auto* action=simplification_checks::action(observed.workflow.trace,original);check(action && action->enabled,"Busy native job has no visible Stop");busy_stop=true;}
+            if(frame>release_frame && (jobs?!jobs_stop():!simplification_checks::action(observed.workflow.trace,original)))finished=true;
         };
         const auto report=run_project_gui(project,200000,"",o);server->hold=false;
         const auto state=family==0?report.analysis_state:family==1?report.tissue_state:family==2?report.cell_state:report.stain_estimate_state;
-        check(busy_stop && retired_inert && finished && state=="cancelled","Visible Stop/replay did not cancel held native job: "+stem+" / "+state);
+        check(busy_stop && retired_inert && finished && state=="cancelled" && !doc->analysis_record_count() &&
+                !doc->tissue_record_count() && !doc->cell_record_count(),
+            "Visible Stop/replay did not cancel held native job without retaining: "+stem+" / "+state);
         std::cout<<stem<<": retired inert, visible Stop and native cancelled state passed\n";
     }
 }
@@ -409,19 +455,35 @@ inline void cancel_exports_and_hash(const std::filesystem::path& dir) {
         const auto start=family==0?GuiInputKind::ExportCellTableKey:family==1?GuiInputKind::ExportMeasurementTableKey:GuiInputKind::FingerprintFileKey;
         const auto cancel=family==0?GuiInputKind::CancelCellTableKey:family==1?GuiInputKind::CancelMeasurementTableKey:GuiInputKind::CancelFingerprintFileKey;
         const auto cancel_id=family==0?Id::Action_Cancel_table_Ctrl_Alt_Shift_X:family==1?Id::Action_Cancel_export_Ctrl_Alt_Shift_Q:Id::Key_CancelFingerprint;
-        const auto* label=family==2?"Cancel file hash":ui::command_label(cancel_id);
+        const auto* label=family==2?"Cancel file hash":ui::command(cancel_id).legacy_id;
         o.inputs={key(5,start)};if(replay)o.inputs.push_back(key(6,cancel));
-        write(std::filesystem::u8path(o.layout_path),read(std::filesystem::u8path(o.layout_path))+"; qupathxx objects-visible=0\n");
-        TraceScope observed;int frame=-1;bool stop_seen=false;
-        observed.workflow.trace.before_frame=[&](int f){frame=f;point_at_canvas();};
-        observed.trace.before_context=[&](int f){if(!replay && f==6)activate(task_body(),label);};
-        observed.trace.after_frame=[&](const auto&,const auto&){if(frame==5 || frame==6) {
+        write(std::filesystem::u8path(o.layout_path),read(std::filesystem::u8path(o.layout_path))+
+            "; qupathxx objects-visible=0\n; qupathxx panel-height=720\n");
+        TraceScope observed;bool stop_seen=false,stop_sent=false;
+        ImGuiID stop_window=0,stop_widget=0;
+        observed.workflow.trace.before_frame=[&](int f) {
+            point_at_canvas();
+            if(!replay && !stop_sent && f>=6 && family<2) {
+                const auto* row=simplification_checks::action(observed.workflow.trace,label);
+                if(row && row->enabled){stop_window=row->window;stop_widget=row->widget;}
+            }
+        };
+        observed.trace.before_context=[&](int f) {
+            if(replay || stop_sent)return;
+            if(family==2 && f==6)activate(task_body(),label);
+            if(family<2 && stop_widget) {
+                activate(ImGui::FindWindowByID(stop_window),stop_widget);stop_sent=true;
+            }
+        };
+        observed.trace.after_frame=[&](const auto&,const auto&){
             if(family<2){const auto* action=simplification_checks::action(observed.workflow.trace,ui::command(cancel_id).legacy_id);stop_seen=stop_seen || (action && action->enabled);}
             else {const auto* action=simplification_checks::action(observed.workflow.trace,"Cancel file hash");stop_seen=stop_seen || (action && action->enabled);}
-        }};
+        };
         const auto report=run_project_gui(project,15,"",o);
         const auto state=family==0?report.cell_table_state:family==1?report.measurement_table_state:report.file_fingerprint_state;
-        check(stop_seen && state=="cancelled","I/O Stop/replay did not cancel busy job: "+stem+" / "+state);
+        check(stop_seen && state=="cancelled" && (family==2 || !std::filesystem::exists(dir/(stem+".csv"))),
+            "I/O Stop/replay did not cancel without publishing: "+stem+" / "+state+
+            (stop_seen?" / Stop visible":" / Stop not visible")+(stop_sent?" / Stop activated":""));
         std::cout<<stem<<": busy visible Stop and native cancelled state passed\n";
     }
 }

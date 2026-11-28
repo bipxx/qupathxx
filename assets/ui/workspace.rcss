@@ -1,66 +1,440 @@
-/* Workbench component recipes. Token references resolve from gui_design_tokens.hpp. */
+/* Workbench chrome. Theme tokens resolve in gui_stylesheet.hpp before RCSS parsing. */
+
+/* Base & buttons */
 body { position: absolute; width: 100%; height: 100%; margin: 0; padding: 0;
     font-family: IBM Plex Sans; font-size: ${font-size}dp;
     color: ${dark.foreground}; pointer-events: none; }
-.activity { position: absolute; display: flex; flex-direction: column;
-    width: ${activity-width}dp; padding: 0; box-sizing: border-box;
-    background-color: ${dark.activity-background}; }
-.activity-views { flex: 1; min-height: 0; overflow-y: auto; }
-.activity-utilities { height: ${activity-row}dp; flex-shrink: 0; }
-.toolbar { position: absolute; display: flex; flex-wrap: wrap; align-content: flex-start;
-    box-sizing: border-box; padding: ${space-sm}dp ${space-md}dp ${space-xs}dp;
-    background-color: ${dark.panel-background}; }
+body.light { color: ${light.foreground}; }
+
 button { position: relative; display: block; box-sizing: border-box;
     width: ${icon-size}dp; height: ${icon-size}dp; padding: 0; margin: 0;
     border: 0; border-radius: ${button-radius}dp; background-color: transparent;
     color: ${dark.secondary-foreground}; cursor: pointer; pointer-events: auto; tab-index: auto; }
-.toolbar button { margin-right: ${space-xs}dp; margin-bottom: ${space-xs}dp; flex-shrink: 0; }
+button:hover, button.selected { background-color: ${dark.hover-background}; color: ${dark.foreground}; }
+button:active { background-color: ${dark.pressed-background}; color: ${dark.foreground}; }
+button:disabled { opacity: ${disabled-opacity}; cursor: unavailable; }
+button:disabled:hover, button:disabled:active { background-color: transparent; color: ${dark.secondary-foreground}; }
+.light button { color: ${light.secondary-foreground}; }
+.light button:hover, .light button.selected { background-color: ${light.hover-background}; color: ${light.foreground}; }
+.light button:active { background-color: ${light.pressed-background}; color: ${light.foreground}; }
+.light button:disabled:hover, .light button:disabled:active { background-color: transparent; color: ${light.secondary-foreground}; }
+
+qpx-icon { display: block; width: 100%; height: 100%; pointer-events: none; }
+.focus-ring { display: none; position: absolute; left: ${border}dp; right: ${border}dp;
+    top: ${border}dp; bottom: ${border}dp; border: ${border}dp ${dark.focus-border};
+    border-radius: ${button-radius}dp; pointer-events: none; }
+.keyboard-navigation button:focus .focus-ring { display: block; border-color: ${dark.focus-border}; }
+.light .focus-ring, .light.keyboard-navigation button:focus .focus-ring { border-color: ${light.focus-border}; }
+
+/* Activity bar */
+.activity { position: absolute; display: flex; flex-direction: column;
+    width: ${activity-width}dp; padding: 0; box-sizing: border-box;
+    background-color: ${dark.activity-background}; }
+.activity.top { flex-direction: row; align-items: stretch; width: 100%; height: 28dp; }
+.activity.hidden { display: none; }
+.activity-views { flex: 1; min-height: 0; overflow-y: auto; }
+.activity-utilities { height: ${activity-row}dp; flex-shrink: 0; }
+.activity.top .activity-views { display: flex; flex-direction: row; min-width: 0; overflow-y: hidden; overflow-x: auto; }
+.activity.top .activity-utilities { display: flex; flex-direction: row; height: 100%; }
+.activity button { width: 100%; height: ${activity-row}dp; margin: 0; border: 0;
+    border-radius: 0; background-color: transparent; color: ${dark.inactive-foreground};
+    text-align: center; line-height: ${activity-row}dp; }
+.activity button:focus, .activity button.selected { color: ${dark.foreground}; }
+.activity button:hover { background-color: ${dark.hover-background}; color: ${dark.foreground}; }
+.activity button:disabled:hover, .activity button:disabled:active { background-color: transparent; color: ${dark.inactive-foreground}; }
+.activity.top button { width: 36dp; height: 100%; flex-shrink: 0; line-height: 26dp; }
+.activity qpx-icon { position: absolute; width: ${activity-icon-box}dp; height: ${activity-icon-box}dp;
+    left: ${activity-icon-inset}dp; top: ${activity-icon-inset}dp; }
+.activity.top qpx-icon { width: 20dp; height: 20dp; left: 8dp; top: 3dp; }
+.activity .activity-badge { position: absolute; right: 5dp; bottom: 5dp; min-width: 14dp; height: 14dp;
+    box-sizing: border-box; padding: 0 4dp; border-radius: 7dp; font-size: 10dp; line-height: 14dp;
+    text-align: center; pointer-events: none; background-color: ${dark.accent}; color: ${dark.text-on-accent}; }
+.activity .activity-badge.alert { background-color: ${dark.warning}; color: ${dark.text-on-accent}; }
+.activity.top .activity-badge { right: 2dp; bottom: 2dp; min-width: 12dp; height: 12dp;
+    padding: 0 3dp; border-radius: 6dp; font-size: 9dp; line-height: 12dp; }
+.activity .focus-ring { border-radius: 0; }
+.active-indicator { display: none; position: absolute; left: 0; top: 0;
+    width: ${activity-indicator}dp; height: 100%; background-color: ${dark.accent}; pointer-events: none; }
+.selected .active-indicator { display: block; }
+.activity.right .active-indicator { left: auto; right: 0; }
+.activity.top .active-indicator { top: auto; bottom: 0; width: 100%; height: ${activity-indicator}dp; }
+.light .activity { background-color: ${light.activity-background}; border-color: ${light.subtle-border}; }
+.light .activity button { background-color: transparent; color: ${light.inactive-foreground}; }
+.light .activity button:focus, .light .activity button.selected { color: ${light.foreground}; }
+.light .activity button:hover { background-color: ${light.hover-background}; color: ${light.foreground}; }
+.light .activity button:disabled:hover, .light .activity button:disabled:active {
+    background-color: transparent; color: ${light.inactive-foreground}; }
+.light .active-indicator { background-color: ${light.accent}; }
+.light .activity .activity-badge { background-color: ${light.accent}; color: ${light.text-on-accent}; }
+.light .activity .activity-badge.alert { background-color: ${light.warning}; color: ${light.text-on-accent}; }
+
+/* Toolbar & tooltip */
+.toolbar { position: absolute; display: flex; flex-wrap: wrap; align-content: flex-start;
+    box-sizing: border-box; padding: ${space-sm}dp ${space-md}dp ${space-xs}dp;
+    background-color: ${dark.panel-background}; border-bottom: ${border}dp ${dark.subtle-border}; }
+.toolbar button { margin-right: ${space-xs}dp; margin-bottom: ${space-xs}dp;
+    border-radius: ${button-radius}dp; flex-shrink: 0; }
 .toolbar-group { position: relative; display: flex; flex-wrap: wrap; align-items: center;
-    max-width: 100%; flex-shrink: 0; box-sizing: border-box;
-    padding-left: ${toolbar-group-inset}dp; }
+    max-width: 100%; flex-shrink: 0; box-sizing: border-box; padding-left: ${toolbar-group-inset}dp; }
 .toolbar-group.first { padding-left: 0; }
 .toolbar-group button:last-child { margin-right: 0; }
 .toolbar-divider { position: absolute; left: ${toolbar-group-gap}dp; top: ${toolbar-separator-top}dp;
     width: ${border}dp; height: ${toolbar-separator-height}dp;
     background-color: ${dark.toolbar-separator}; pointer-events: none; }
-button:hover { background-color: ${dark.hover-background}; color: ${dark.foreground}; }
-button:active { background-color: ${dark.pressed-background}; color: ${dark.foreground}; }
-button.selected { background-color: ${dark.hover-background}; color: ${dark.foreground}; }
-button:disabled { opacity: ${disabled-opacity}; cursor: unavailable; }
-button:disabled:hover, button:disabled:active { background-color: transparent; color: ${dark.secondary-foreground}; }
-qpx-icon { display: block; width: 100%; height: 100%; pointer-events: none; }
 .toolbar qpx-icon { position: absolute; width: ${icon-canvas}dp; height: ${icon-canvas}dp;
     left: ${icon-inset}dp; top: ${icon-inset}dp; }
-.activity button { width: 100%; height: ${activity-row}dp; margin: 0; border: 0;
-    border-radius: 0; background-color: transparent; color: ${dark.inactive-foreground}; }
-.activity button:hover, .activity button:focus, .activity button.selected {
-    background-color: transparent; border: 0; color: ${dark.foreground}; }
-.activity qpx-icon { position: absolute; width: ${activity-icon-box}dp; height: ${activity-icon-box}dp;
-    left: ${activity-icon-inset}dp; top: ${activity-icon-inset}dp; }
-.active-indicator { display: none; position: absolute; left: 0; top: 0;
-    width: ${activity-indicator}dp; height: 100%; background-color: ${dark.foreground}; pointer-events: none; }
-.selected .active-indicator { display: block; }
-.focus-ring { display: none; position: absolute; left: ${border}dp; right: ${border}dp;
-    top: ${border}dp; bottom: ${border}dp; border: ${border}dp ${dark.focus-border};
-    border-radius: ${button-radius}dp; pointer-events: none; }
 .toolbar button.selected .focus-ring { display: block; border-color: ${dark.selected-border}; }
-.keyboard-navigation button:focus .focus-ring { display: block; border-color: ${dark.focus-border}; }
-.activity .focus-ring { border-radius: 0; }
-#tooltip { display: none; position: absolute; padding: ${space-sm}dp ${space-md}dp;
-    background-color: ${dark.tooltip-background}; border: ${border}dp ${dark.border};
-    border-radius: ${control-radius}dp; max-width: 300dp; pointer-events: none; }
-body.light { color: ${light.foreground}; }
-.light .activity { background-color: ${light.activity-background}; }
-.light .toolbar { background-color: ${light.panel-background}; }
+.keyboard-navigation .toolbar button.selected:focus .focus-ring { border-color: ${dark.focus-border}; }
+.light .toolbar { background-color: ${light.panel-background}; border-bottom-color: ${light.subtle-border}; }
 .light .toolbar-divider { background-color: ${light.toolbar-separator}; }
-.light button { color: ${light.secondary-foreground}; }
-.light button:hover, .light button.selected { background-color: ${light.hover-background}; color: ${light.foreground}; }
-.light button:active { background-color: ${light.pressed-background}; color: ${light.foreground}; }
-.light button:disabled:hover, .light button:disabled:active { background-color: transparent; color: ${light.secondary-foreground}; }
-.light .activity button { background-color: transparent; color: ${light.inactive-foreground}; }
-.light .activity button:hover, .light .activity button:focus, .light .activity button.selected { background-color: transparent; color: ${light.foreground}; }
-.light .active-indicator { background-color: ${light.foreground}; }
-.light .focus-ring { border-color: ${light.focus-border}; }
 .light .toolbar button.selected .focus-ring { border-color: ${light.selected-border}; }
-.light.keyboard-navigation button:focus .focus-ring { border-color: ${light.focus-border}; }
-.light #tooltip { background-color: ${light.tooltip-background}; border-color: ${light.border}; }
+.light.keyboard-navigation .toolbar button.selected:focus .focus-ring { border-color: ${light.focus-border}; }
+
+#tooltip { display: none; position: absolute; padding: ${space-sm}dp ${space-md}dp;
+    background-color: ${dark.tooltip-background}; color: ${dark.foreground}; border: ${border}dp ${dark.border};
+    border-radius: ${control-radius}dp; max-width: 300dp; pointer-events: none; }
+.light #tooltip { background-color: ${light.tooltip-background}; color: ${light.foreground}; border-color: ${light.border}; }
+
+/* Status bar */
+.workbench-status { font-size: 12dp; color: ${dark.foreground}; background-color: ${dark.activity-background};
+    border-top: ${border}dp ${dark.border}; }
+.workbench-status .status-spacer { flex: 1; min-width: 0; }
+.workbench-status .status-item { color: ${dark.foreground}; }
+.workbench-status button { width: auto; border: 0; border-radius: 0; background-color: transparent; }
+.workbench-status button:hover { background-color: ${dark.hover-background}; }
+.workbench-status button:active { background-color: ${dark.pressed-background}; }
+.workbench-status button:disabled:hover, .workbench-status button:disabled:active { background-color: transparent; }
+.workbench-status .status-alert { color: ${dark.warning}; }
+.keyboard-navigation .workbench-status button:focus { box-shadow: inset 0 0 0 ${border}dp ${dark.focus-border}; }
+.light .workbench-status { color: ${light.foreground}; background-color: ${light.activity-background};
+    border-top-color: ${light.border}; }
+.light .workbench-status .status-item { color: ${light.foreground}; }
+.light .workbench-status button { background-color: transparent; }
+.light .workbench-status button:hover { background-color: ${light.hover-background}; }
+.light .workbench-status button:active { background-color: ${light.pressed-background}; }
+.light .workbench-status button:disabled:hover, .light .workbench-status button:disabled:active { background-color: transparent; }
+.light .workbench-status .status-alert { color: ${light.warning}; }
+.light.keyboard-navigation .workbench-status button:focus { box-shadow: inset 0 0 0 ${border}dp ${light.focus-border}; }
+
+/* View headers, editor tabs & command center */
+.workbench-view-header { padding: 0; font-size: 13dp; background-color: ${dark.panel-background};
+    border-bottom: ${border}dp ${dark.subtle-border}; }
+.workbench-view-header.mounted { border-bottom-width: 0; }
+.workbench-view-header button { height: 24dp; margin: 0; font-size: 13dp; line-height: 20dp;
+    border: ${border}dp transparent; border-top-width: 2dp; border-radius: 0; }
+.workbench-view-header button:hover, .workbench-view-header button.view-tab.selected { background-color: ${dark.hover-background}; }
+.workbench-view-header button.view-tab.selected { border-top-color: ${dark.accent}; }
+.workbench-view-header button.editor-tab { color: ${dark.secondary-foreground}; padding: 0 5dp 0 10dp; border-right: 0; }
+.workbench-view-header button.editor-tab:hover { color: ${dark.foreground}; background-color: ${dark.hover-background}; }
+.workbench-view-header button.editor-tab.selected { color: ${dark.foreground}; background-color: ${dark.panel-background}; border-top-color: ${dark.accent}; }
+.workbench-view-header button.view-command, .workbench-view-header button.view-command.selected {
+    border-top-width: ${border}dp; border-color: transparent; background-color: transparent; }
+.workbench-view-header button.view-command:hover { background-color: ${dark.hover-background}; }
+.workbench-view-header button.view-close { height: 24dp; line-height: 20dp; margin: 0; padding: 0 7dp 0 4dp;
+    border: ${border}dp transparent; border-top-width: 2dp; border-right: ${border}dp ${dark.subtle-border}; border-radius: 0;
+    color: transparent; text-align: center; background-color: transparent; }
+.workbench-view-header button.view-close.active-tab { background-color: ${dark.panel-background}; border-top-color: ${dark.accent}; color: ${dark.foreground}; }
+.workbench-view-header button.view-close:hover,
+.workbench-view-header button.view-close.active-tab:hover { background-color: ${dark.hover-background}; color: ${dark.foreground}; }
+.workbench-view-header button.view-close.dirty { color: ${dark.accent}; }
+.workbench-view-header.command-center { padding: 0; background-color: transparent; border-width: 0; border-bottom-width: 0; }
+.workbench-view-header.command-center .view-header-row { justify-content: center; flex-wrap: nowrap; }
+.workbench-view-header.command-center button { height: 22dp; font-size: 12dp; line-height: 20dp; margin: 0; text-align: center;
+    border: ${border}dp ${dark.selected-border}; border-top-width: ${border}dp; border-radius: 0;
+    background-color: ${dark.input-background}; color: ${dark.secondary-foreground}; }
+.workbench-view-header.command-center button:first-child { border-radius: 6dp 0 0 6dp; }
+.workbench-view-header.command-center button:last-child { border-radius: 0 6dp 6dp 0; margin-left: 0; border-left-width: 0;
+    background-color: ${dark.surface-background}; }
+.workbench-view-header.command-center button:hover { background-color: ${dark.hover-background}; color: ${dark.foreground}; border-color: ${dark.accent}; }
+.workbench-view-header.command-center button:disabled:hover { background-color: ${dark.input-background}; color: ${dark.secondary-foreground}; }
+.keyboard-navigation .workbench-view-header button:focus,
+.keyboard-navigation .workbench-view-header.command-center button:focus { border-color: ${dark.focus-border}; }
+.light .workbench-view-header { background-color: ${light.panel-background}; border-bottom-color: ${light.subtle-border}; }
+.light .workbench-view-header.command-center { background-color: transparent; border-width: 0; border-bottom-width: 0; }
+.light .workbench-view-header button:hover, .light .workbench-view-header button.view-tab.selected { background-color: ${light.hover-background}; }
+.light .workbench-view-header button.view-tab.selected { border-top-color: ${light.accent}; }
+.light .workbench-view-header button.editor-tab { color: ${light.secondary-foreground}; border-right: 0; }
+.light .workbench-view-header button.editor-tab:hover { color: ${light.foreground}; background-color: ${light.hover-background}; }
+.light .workbench-view-header button.editor-tab.selected { color: ${light.foreground}; background-color: ${light.panel-background}; border-top-color: ${light.accent}; }
+.light .workbench-view-header button.view-command, .light .workbench-view-header button.view-command.selected {
+    border-top-width: ${border}dp; border-color: transparent; background-color: transparent; }
+.light .workbench-view-header button.view-command:hover { background-color: ${light.hover-background}; }
+.light .workbench-view-header button.view-close { color: transparent; border-right-color: ${light.subtle-border}; }
+.light .workbench-view-header button.view-close.active-tab { background-color: ${light.panel-background}; border-top-color: ${light.accent}; color: ${light.foreground}; }
+.light .workbench-view-header button.view-close:hover,
+.light .workbench-view-header button.view-close.active-tab:hover { background-color: ${light.hover-background}; color: ${light.foreground}; }
+.light .workbench-view-header button.view-close.dirty { color: ${light.accent}; }
+.light .workbench-view-header.command-center button {
+    border-color: ${light.selected-border}; background-color: ${light.input-background}; color: ${light.secondary-foreground}; }
+.light .workbench-view-header.command-center button:last-child { background-color: ${light.surface-background}; }
+.light .workbench-view-header.command-center button:hover { background-color: ${light.hover-background}; color: ${light.foreground}; border-color: ${light.accent}; }
+.light .workbench-view-header.command-center button:disabled:hover {
+    background-color: ${light.input-background}; color: ${light.secondary-foreground}; }
+.light.keyboard-navigation .workbench-view-header button:focus,
+.light.keyboard-navigation .workbench-view-header.command-center button:focus { border-color: ${light.focus-border}; }
+
+/* Quick Pick */
+#quick-pick { border-radius: 6dp; border: ${border}dp ${dark.selected-border}; background-color: ${dark.surface-background};
+    color: ${dark.foreground}; }
+#quick-pick-search { border: ${border}dp ${dark.selected-border}; border-radius: ${button-radius}dp;
+    background-color: ${dark.input-background}; color: ${dark.foreground}; caret-color: ${dark.foreground}; }
+#quick-pick-search:focus { border-color: ${dark.accent}; }
+#quick-pick-search selection { background-color: ${dark.accent}; color: ${dark.text-on-accent}; }
+#quick-pick-search:placeholder-shown, #quick-pick .quick-pick-row.unavailable,
+#quick-pick .quick-pick-category, #quick-pick .quick-pick-reason,
+#quick-pick .quick-pick-empty { color: ${dark.secondary-foreground}; }
+#quick-pick-controls { color: ${dark.foreground}; }
+#quick-pick-controls button, #quick-pick-submit { width: auto; height: auto; min-height: 24dp;
+    border: ${border}dp ${dark.border}; border-radius: ${button-radius}dp;
+    background-color: ${dark.surface-background}; color: ${dark.foreground}; }
+#quick-pick-controls button:hover, #quick-pick-controls button.current { background-color: ${dark.hover-background}; }
+#quick-pick-controls button.current { border-color: ${dark.accent}; }
+#quick-pick-submit { background-color: ${dark.accent}; border-color: ${dark.accent}; color: ${dark.text-on-accent}; }
+#quick-pick-submit:hover { background-color: ${dark.accent-hover}; border-color: ${dark.accent-hover}; }
+#quick-pick-submit:disabled, #quick-pick-controls button:disabled { background-color: ${dark.surface-background};
+    border-color: ${dark.border}; color: ${dark.secondary-foreground}; }
+#quick-pick-controls button:focus, #quick-pick-submit:focus { border-color: ${dark.focus-border}; }
+
+#quick-pick .quick-pick-row { background-color: transparent; border-width: ${border}dp 0 0 ${activity-indicator}dp;
+    border-top-color: transparent; border-left-color: transparent; border-radius: ${control-radius}dp; }
+#quick-pick .quick-pick-row.category-start { border-top-color: ${dark.subtle-border}; }
+#quick-pick .quick-pick-row.available:hover, #quick-pick .quick-pick-row.selected { background-color: ${dark.hover-background}; }
+#quick-pick .quick-pick-row.selected { border-left-color: ${dark.accent}; }
+#quick-pick .quick-pick-caption { display: flex; align-items: center; }
+#quick-pick .quick-pick-label { display: block; flex: 1; min-width: 0;
+    padding-right: ${space-sm}dp; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#quick-pick .quick-pick-match { font-weight: bold; }
+#quick-pick .available .quick-pick-match { color: ${dark.accent-hover}; }
+#quick-pick .unavailable .quick-pick-match { color: ${dark.secondary-foreground}; }
+#quick-pick .quick-pick-check { flex-shrink: 0; border-color: ${dark.secondary-foreground}; }
+#quick-pick .quick-pick-check.checked { background-color: ${dark.accent}; border-color: ${dark.accent}; }
+#quick-pick .quick-pick-shortcut { display: block; flex-shrink: 0; max-width: none; margin-left: auto; padding: 1dp 5dp;
+    border-radius: ${control-radius}dp; background-color: ${dark.surface-background};
+    border: ${border}dp ${dark.subtle-border}; color: ${dark.secondary-foreground}; white-space: nowrap; }
+
+.light #quick-pick { border-color: ${light.selected-border}; background-color: ${light.surface-background}; color: ${light.foreground}; }
+.light #quick-pick-search { border-color: ${light.selected-border}; background-color: ${light.input-background};
+    color: ${light.foreground}; caret-color: ${light.foreground}; }
+.light #quick-pick-search:focus { border-color: ${light.accent}; }
+.light #quick-pick-search selection { background-color: ${light.accent}; color: ${light.text-on-accent}; }
+.light #quick-pick-search:placeholder-shown, .light #quick-pick .quick-pick-row.unavailable,
+.light #quick-pick .quick-pick-category, .light #quick-pick .quick-pick-reason,
+.light #quick-pick .quick-pick-empty { color: ${light.secondary-foreground}; }
+.light #quick-pick-controls { color: ${light.foreground}; }
+.light #quick-pick-controls button, .light #quick-pick-submit {
+    border-color: ${light.border}; background-color: ${light.surface-background}; color: ${light.foreground}; }
+.light #quick-pick-controls button:hover, .light #quick-pick-controls button.current { background-color: ${light.hover-background}; }
+.light #quick-pick-controls button.current { border-color: ${light.accent}; }
+.light #quick-pick-submit { background-color: ${light.accent}; border-color: ${light.accent}; color: ${light.text-on-accent}; }
+.light #quick-pick-submit:hover { background-color: ${light.accent-hover}; border-color: ${light.accent-hover}; }
+.light #quick-pick-submit:disabled, .light #quick-pick-controls button:disabled { background-color: ${light.surface-background};
+    border-color: ${light.border}; color: ${light.secondary-foreground}; }
+.light #quick-pick-controls button:focus, .light #quick-pick-submit:focus { border-color: ${light.focus-border}; }
+.light #quick-pick .quick-pick-row.category-start { border-top-color: ${light.subtle-border}; }
+.light #quick-pick .quick-pick-row.available:hover, .light #quick-pick .quick-pick-row.selected { background-color: ${light.hover-background}; }
+.light #quick-pick .quick-pick-row.selected { border-left-color: ${light.accent}; }
+.light #quick-pick .available .quick-pick-match { color: ${light.accent-hover}; }
+.light #quick-pick .unavailable .quick-pick-match { color: ${light.secondary-foreground}; }
+.light #quick-pick .quick-pick-check { border-color: ${light.secondary-foreground}; }
+.light #quick-pick .quick-pick-check.checked { background-color: ${light.accent}; border-color: ${light.accent}; }
+.light #quick-pick .quick-pick-shortcut { background-color: ${light.surface-background};
+    border-color: ${light.subtle-border}; color: ${light.secondary-foreground}; }
+
+/* Collections & drop indicators */
+.workbench-collection { border-width: 0; border-radius: 0; background-color: ${dark.panel-background}; color: ${dark.foreground}; }
+.workbench-collection .collection-row { font-size: 13dp; border-left: ${activity-indicator}dp transparent; color: ${dark.foreground}; }
+.workbench-collection .collection-row:hover, .workbench-collection .collection-row.selected { background-color: ${dark.hover-background}; }
+.workbench-collection .collection-row.selected { border-left-color: ${dark.accent}; }
+.workbench-collection .collection-status { font-size: 13dp; }
+.workbench-collection .collection-status.error { color: ${dark.error}; }
+.workbench-collection .collection-progress { background-color: ${dark.subtle-border}; }
+.workbench-collection .collection-progress span { background-color: ${dark.accent}; }
+.workbench-collection .collection-empty-action { border: ${border}dp ${dark.border};
+    background-color: ${dark.surface-background}; color: ${dark.foreground}; }
+.workbench-collection .collection-empty-action:hover { background-color: ${dark.hover-background}; }
+.workbench-collection .collection-line { display: flex; align-items: center; width: 100%; }
+.workbench-collection .collection-line .collection-title { flex: 1; min-width: 0; }
+.workbench-collection .collection-badge { display: block; flex-shrink: 0; margin-left: 6dp; padding: 0 5dp;
+    border-radius: 7dp; font-size: 11dp; line-height: 15dp; border: ${border}dp ${dark.selected-border};
+    background-color: ${dark.surface-background}; color: ${dark.secondary-foreground}; pointer-events: none; }
+.keyboard-navigation .workbench-collection .collection-row:focus,
+.keyboard-navigation .workbench-collection .collection-status:focus,
+.keyboard-navigation .workbench-collection .collection-empty-action:focus { border-color: ${dark.focus-border}; }
+
+.light .workbench-collection { background-color: ${light.panel-background}; color: ${light.foreground}; }
+.light .workbench-collection .collection-row { color: ${light.foreground}; }
+.light .workbench-collection .collection-row:hover, .light .workbench-collection .collection-row.selected { background-color: ${light.hover-background}; }
+.light .workbench-collection .collection-row.selected { border-left-color: ${light.accent}; }
+.light .workbench-collection .collection-status.error { color: ${light.error}; }
+.light .workbench-collection .collection-progress { background-color: ${light.subtle-border}; }
+.light .workbench-collection .collection-progress span { background-color: ${light.accent}; }
+.light .workbench-collection .collection-empty-action { border-color: ${light.border};
+    background-color: ${light.surface-background}; color: ${light.foreground}; }
+.light .workbench-collection .collection-empty-action:hover { background-color: ${light.hover-background}; }
+.light .workbench-collection .collection-badge { border-color: ${light.selected-border};
+    background-color: ${light.surface-background}; color: ${light.secondary-foreground}; }
+.light.keyboard-navigation .workbench-collection .collection-row:focus,
+.light.keyboard-navigation .workbench-collection .collection-status:focus,
+.light.keyboard-navigation .workbench-collection .collection-empty-action:focus { border-color: ${light.focus-border}; }
+
+.workbench-view-drop { border: 2dp ${dark.accent}; border-radius: 4dp; background-color: ${dark.hover-background}; opacity: 0.35; }
+.light .workbench-view-drop { border-color: ${light.accent}; background-color: ${light.hover-background}; }
+
+/* Sashes, breadcrumbs, overlays & action bars */
+/* Sash bounds come from the workbench layout and its drag controller. */
+.workbench-view-sash, .workbench-sash { position: absolute; pointer-events: none; background-color: ${dark.subtle-border}; }
+.workbench-sash { z-index: 4; }
+.workbench-sash.horizontal { cursor: ns-resize; }
+.workbench-sash.vertical { cursor: ew-resize; }
+.workbench-view-sash.hovered, .workbench-view-sash.active,
+.workbench-sash.hovered, .workbench-sash.active { background-color: ${dark.accent}; }
+.light .workbench-view-sash, .light .workbench-sash { background-color: ${light.subtle-border}; }
+.light .workbench-view-sash.hovered, .light .workbench-view-sash.active,
+.light .workbench-sash.hovered, .light .workbench-sash.active { background-color: ${light.accent}; }
+
+.workbench-breadcrumbs { padding: 0 ${space-sm}dp; background-color: ${dark.panel-background};
+    border-bottom: ${border}dp ${dark.subtle-border}; }
+.workbench-breadcrumbs button.breadcrumb-item { width: auto; height: 20dp; padding: 0 ${space-sm}dp;
+    margin: 0 ${border}dp; font-size: 12dp; line-height: 18dp; white-space: nowrap;
+    border: ${border}dp transparent; border-radius: ${control-radius}dp; background-color: transparent;
+    color: ${dark.secondary-foreground}; }
+.workbench-breadcrumbs button.breadcrumb-item:hover, .workbench-breadcrumbs button.breadcrumb-item.active {
+    color: ${dark.foreground}; background-color: ${dark.hover-background}; }
+.workbench-breadcrumbs .breadcrumb-sep { margin: 0 ${space-xs}dp; color: ${dark.inactive-foreground}; }
+.light .workbench-breadcrumbs { background-color: ${light.panel-background}; border-bottom-color: ${light.subtle-border}; }
+.light .workbench-breadcrumbs button.breadcrumb-item { color: ${light.secondary-foreground}; }
+.light .workbench-breadcrumbs button.breadcrumb-item:hover, .light .workbench-breadcrumbs button.breadcrumb-item.active {
+    color: ${light.foreground}; background-color: ${light.hover-background}; }
+.light .workbench-breadcrumbs .breadcrumb-sep { color: ${light.inactive-foreground}; }
+
+.workbench-overlay { z-index: 24; display: flex; flex-direction: column; padding: ${space-md}dp;
+    border-radius: 6dp; border: ${border}dp ${dark.selected-border}; border-left-width: 3dp; border-left-color: ${dark.accent};
+    background-color: ${dark.tooltip-background}; color: ${dark.foreground}; }
+.workbench-overlay.warning { border-left-color: ${dark.warning}; }
+.workbench-overlay.error { border-left-color: ${dark.error}; }
+.workbench-overlay button { border: ${border}dp ${dark.border}; border-radius: ${button-radius}dp;
+    background-color: ${dark.surface-background}; color: ${dark.foreground}; }
+.workbench-overlay button.overlay-close { border-color: transparent; background-color: transparent; }
+.workbench-overlay button:hover { background-color: ${dark.hover-background}; border-color: ${dark.selected-border}; }
+.workbench-overlay button.overlay-close:hover { background-color: ${dark.hover-background}; border-color: transparent; }
+.workbench-overlay button.primary { background-color: ${dark.accent}; border-color: ${dark.accent}; color: ${dark.text-on-accent}; }
+.workbench-overlay button.primary:hover { background-color: ${dark.accent-hover}; border-color: ${dark.accent-hover}; }
+
+.light .workbench-overlay { background-color: ${light.tooltip-background}; color: ${light.foreground}; border-color: ${light.selected-border}; border-left-color: ${light.accent}; }
+.light .workbench-overlay.warning { border-left-color: ${light.warning}; }
+.light .workbench-overlay.error { border-left-color: ${light.error}; }
+.light .workbench-overlay button { background-color: ${light.surface-background}; color: ${light.foreground}; border-color: ${light.border}; }
+.light .workbench-overlay button.overlay-close { border-color: transparent; background-color: transparent; }
+.light .workbench-overlay button:hover { background-color: ${light.hover-background}; border-color: ${light.selected-border}; }
+.light .workbench-overlay button.overlay-close:hover { background-color: ${light.hover-background}; border-color: transparent; }
+.light .workbench-overlay button.primary { background-color: ${light.accent}; border-color: ${light.accent}; color: ${light.text-on-accent}; }
+.light .workbench-overlay button.primary:hover { background-color: ${light.accent-hover}; border-color: ${light.accent-hover}; }
+
+.workbench-action-bar { display: flex; align-items: center; color: ${dark.foreground}; }
+.workbench-action-bar button { border-radius: ${button-radius}dp; }
+.workbench-action-bar button:hover, .workbench-action-bar button.selected { background-color: ${dark.hover-background}; }
+.workbench-action-bar button.selected { border-color: ${dark.accent}; }
+.light .workbench-action-bar { color: ${light.foreground}; }
+.light .workbench-action-bar button:hover, .light .workbench-action-bar button.selected { background-color: ${light.hover-background}; }
+.light .workbench-action-bar button.selected { border-color: ${light.accent}; }
+
+.keyboard-navigation .workbench-breadcrumbs button.breadcrumb-item:focus,
+.keyboard-navigation .workbench-overlay button:focus,
+.keyboard-navigation .workbench-action-bar button:focus { border-color: ${dark.focus-border}; }
+.light.keyboard-navigation .workbench-breadcrumbs button.breadcrumb-item:focus,
+.light.keyboard-navigation .workbench-overlay button:focus,
+.light.keyboard-navigation .workbench-action-bar button:focus { border-color: ${light.focus-border}; }
+
+/* Scrollbars */
+#quick-pick-results scrollbarvertical, .workbench-collection scrollbarvertical,
+.workbench-view-header scrollbarvertical, .activity-views scrollbarvertical { width: 7dp; background-color: transparent; }
+#quick-pick-results scrollbarvertical slidertrack, .workbench-collection scrollbarvertical slidertrack,
+.workbench-view-header scrollbarvertical slidertrack, .activity-views scrollbarvertical slidertrack,
+.activity-views scrollbarhorizontal slidertrack { background-color: transparent; }
+#quick-pick-results scrollbarvertical sliderbar, .workbench-collection scrollbarvertical sliderbar,
+.workbench-view-header scrollbarvertical sliderbar, .activity-views scrollbarvertical sliderbar {
+    width: 7dp; border-radius: 3dp; background-color: ${dark.selected-border}; opacity: 0.42; }
+#quick-pick-results scrollbarvertical sliderbar:hover, #quick-pick-results scrollbarvertical sliderbar:active,
+.workbench-collection scrollbarvertical sliderbar:hover, .workbench-collection scrollbarvertical sliderbar:active,
+.workbench-view-header scrollbarvertical sliderbar:hover, .workbench-view-header scrollbarvertical sliderbar:active,
+.activity-views scrollbarvertical sliderbar:hover, .activity-views scrollbarvertical sliderbar:active,
+.activity-views scrollbarhorizontal sliderbar:hover, .activity-views scrollbarhorizontal sliderbar:active { opacity: 1; }
+.activity-views scrollbarhorizontal, .activity-views scrollbarhorizontal sliderbar { height: 4dp; pointer-events: auto; }
+.activity-views scrollbarhorizontal { background-color: transparent; }
+.activity-views scrollbarhorizontal sliderbar { min-width: 16dp; border-radius: 2dp; background-color: ${dark.selected-border}; opacity: 0.42; }
+.light #quick-pick-results scrollbarvertical sliderbar, .light .workbench-collection scrollbarvertical sliderbar,
+.light .workbench-view-header scrollbarvertical sliderbar, .light .activity-views scrollbarvertical sliderbar,
+.light .activity-views scrollbarhorizontal sliderbar { background-color: ${light.selected-border}; }
+
+/* Windows High Contrast */
+/* Cover the added details with the SDK's system contrast roles. */
+body.contrast .workbench-status { border-top-color: var(--workbench-contrast-text); }
+body.contrast.keyboard-navigation .workbench-status button:focus {
+    box-shadow: inset 0 0 0 ${border}dp var(--workbench-contrast-text); }
+body.contrast.keyboard-navigation .workbench-status button:hover:focus {
+    box-shadow: inset 0 0 0 ${border}dp var(--workbench-contrast-highlight-text); }
+body.contrast #quick-pick .quick-pick-category, body.contrast #quick-pick .quick-pick-match,
+body.contrast #quick-pick-controls { color: var(--workbench-contrast-text); }
+body.contrast #quick-pick .unavailable .quick-pick-match { color: var(--workbench-contrast-disabled); }
+body.contrast #quick-pick .quick-pick-shortcut { background-color: transparent;
+    border-color: var(--workbench-contrast-text); color: var(--workbench-contrast-text); }
+body.contrast #quick-pick .quick-pick-row.available:hover .quick-pick-category,
+body.contrast #quick-pick .quick-pick-row.available:hover .quick-pick-match,
+body.contrast #quick-pick .quick-pick-row.selected .quick-pick-category,
+body.contrast #quick-pick .quick-pick-row.selected .quick-pick-match { color: var(--workbench-contrast-highlight-text); }
+body.contrast #quick-pick .quick-pick-row.available:hover .quick-pick-shortcut,
+body.contrast #quick-pick .quick-pick-row.selected .quick-pick-shortcut {
+    border-color: var(--workbench-contrast-highlight-text); color: var(--workbench-contrast-highlight-text); }
+body.contrast .workbench-collection .collection-empty-action {
+    color: var(--workbench-contrast-text); border-color: var(--workbench-contrast-text);
+    background-color: var(--workbench-contrast-window); }
+body.contrast .workbench-collection .collection-empty-action:hover,
+body.contrast .workbench-breadcrumbs button.breadcrumb-item:hover,
+body.contrast .workbench-breadcrumbs button.breadcrumb-item.active,
+body.contrast .workbench-overlay button:hover, body.contrast .workbench-action-bar button:hover {
+    color: var(--workbench-contrast-highlight-text); background-color: var(--workbench-contrast-highlight); }
+body.contrast.keyboard-navigation .workbench-collection .collection-empty-action:focus,
+body.contrast.keyboard-navigation .workbench-view-header.command-center button:focus,
+body.contrast.keyboard-navigation .workbench-breadcrumbs button.breadcrumb-item:focus,
+body.contrast.keyboard-navigation .workbench-overlay button:focus,
+body.contrast.keyboard-navigation .workbench-action-bar button:focus { border-color: var(--workbench-contrast-text); }
+body.contrast .workbench-view-drop {
+    border-color: var(--workbench-contrast-highlight); background-color: transparent; opacity: 1; }
+body.contrast .workbench-overlay.warning, body.contrast .workbench-overlay.error {
+    border-color: var(--workbench-contrast-highlight); }
+body.contrast .workbench-view-sash.hovered, body.contrast .workbench-view-sash.active,
+body.contrast .workbench-sash.hovered, body.contrast .workbench-sash.active {
+    background-color: var(--workbench-contrast-highlight); }
+body.contrast .activity .activity-badge {
+    border: ${border}dp var(--workbench-contrast-text); background-color: var(--workbench-contrast-highlight);
+    color: var(--workbench-contrast-highlight-text); }
+body.contrast .activity button.selected .activity-badge,
+body.contrast .activity button:hover .activity-badge { border-color: var(--workbench-contrast-highlight-text); }
+body.contrast .workbench-view-header button.editor-tab {
+    color: var(--workbench-contrast-text); border-right: 0; }
+body.contrast .workbench-view-header button.view-close {
+    color: var(--workbench-contrast-text); border-right-color: var(--workbench-contrast-text); }
+body.contrast .workbench-view-header button.view-close.active-tab {
+    color: var(--workbench-contrast-highlight-text);
+    background-color: var(--workbench-contrast-highlight);
+    border-top-color: var(--workbench-contrast-highlight-text); }
+body.contrast .workbench-view-header button.view-close.dirty { color: var(--workbench-contrast-highlight); }
+body.contrast .workbench-view-header button.view-close.active-tab.dirty { color: var(--workbench-contrast-highlight-text); }
+body.contrast .workbench-view-header button.view-close:hover {
+    color: var(--workbench-contrast-highlight-text);
+    background-color: var(--workbench-contrast-highlight);
+}
+body.contrast #quick-pick .quick-pick-row.category-start { border-top-color: var(--workbench-contrast-text); }
+body.contrast #quick-pick-results scrollbarvertical sliderbar,
+body.contrast .workbench-collection scrollbarvertical sliderbar,
+body.contrast .workbench-view-header scrollbarvertical sliderbar,
+body.contrast .activity-views scrollbarvertical sliderbar,
+body.contrast .activity-views scrollbarhorizontal sliderbar {
+    background-color: var(--workbench-contrast-text); opacity: 1; }
+body.contrast .workbench-collection .collection-badge {
+    border-color: var(--workbench-contrast-text); background-color: var(--workbench-contrast-window);
+    color: var(--workbench-contrast-text); }
+body.contrast .workbench-collection .collection-row.selected .collection-badge,
+body.contrast .workbench-collection .collection-row:hover .collection-badge {
+    border-color: var(--workbench-contrast-highlight-text); color: var(--workbench-contrast-highlight-text);
+    background-color: var(--workbench-contrast-highlight); }

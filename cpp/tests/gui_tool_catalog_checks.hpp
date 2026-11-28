@@ -55,10 +55,12 @@ static void tool_catalog_controls() {
     ui::design::apply(ImGui::GetStyle(),ui::design::Theme::Dark);
     char search[128]{};std::size_t matching=0;ImVec2 hit{};
     ui::ToolContext context{true,true,true};
+    rmlui_visual::ActionRegistry actions;
+    launcher.contribute(actions,[&]{return context;});
     auto frame=[&](float width=336,float scale=1) {
         ImGui::GetStyle().FontSizeBase=16*scale;ImGui::NewFrame();ui::begin_frame();
         ImGui::SetNextWindowPos({0,0});ImGui::SetNextWindowSize({width,850});ImGui::Begin("Tool coverage",nullptr,ImGuiWindowFlags_NoSavedSettings);
-        matching=ui::ToolCatalog(launcher,context,search,sizeof(search));
+        matching=ui::ToolCatalog(actions,search,sizeof(search));
         check(ui::CollectionHeight(2)<ui::CollectionHeight(200) && ui::CollectionHeight(200)<850*.4f,"short results should shrink while long collections remain bounded");
         const auto lo=ImGui::GetItemRectMin(),hi=ImGui::GetItemRectMax();hit={(lo.x+hi.x)/2,(lo.y+hi.y)/2};
         check(ui::layout_stats.overflow_items==0,"tool catalogue overflows narrow/scaled panel");ImGui::End();ImGui::Render();

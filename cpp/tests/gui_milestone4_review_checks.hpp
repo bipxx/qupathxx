@@ -60,7 +60,7 @@ inline std::string compact_tables(const std::filesystem::path& dir,bool keyboard
         auto* body=inspector();if(!body)return;
         selected=selected || fired[std::size_t(Id::Key_SelectAll)];
         if(stage==-2){if(selected && !context.dialog_open && !context.text_input){stage=-1;}return;}
-        if(stage==-1){if(observed.trace.task_jobs[2].state!="ready")return;const auto* cells=simplification_checks::action(observed.workflow.trace,"Export cell table (Ctrl+Alt+X)");check(cells && cells->disabled && cells->reason==ui::i18n::text("In Tables, choose kept runs in Cell source."),"Cells button lost its live-source refusal");cells_refused=true;stage=0;return;}
+        if(stage==-1){if(observed.trace.task_jobs[2].state!="ready")return;const auto* cells=simplification_checks::action(observed.workflow.trace,"Export cell table (Ctrl+Alt+X)");check(cells && cells->disabled && cells->reason==ui::i18n::text("In Export tables, choose kept runs in Cell source."),"Cells button lost its live-source refusal");cells_refused=true;stage=0;return;}
         if(stage==0){if(!scope_id)return;if(scope_y<body->InnerClipRect.Min.y || scope_y+70>body->InnerClipRect.Max.y){ImGui::SetScrollY(body,scope_y-body->Pos.y+body->Scroll.y-body->Size.y*.5f);return;}ImGui::ActivateItemByID(scope_id);stage=1;return;}
         if(stage==1){auto* popup=ImGui::FindWindowByName("##Combo_00");if(popup && popup->Active){const int index=0;const auto seed=ImHashData(&index,sizeof(index),popup->ID);ImGui::ActivateItemByID(ImHashStr(ui::i18n::text("Current image"),0,seed));stage=2;}return;}
         if(stage==2){const auto* a=simplification_checks::action(observed.workflow.trace,"Export image cells (Ctrl+Alt+X)");if(!a)return;
@@ -79,8 +79,7 @@ inline std::string compact_tables(const std::filesystem::path& dir,bool keyboard
     const auto report=run_project_gui(project,100000,(dir/"rf1-compact.ppm").u8string(),o);
     check(done && report.cell_table_state=="succeeded" && read(path)==expected,"Compact live Tables changed export bytes: stage "+std::to_string(stage)+" scope "+std::to_string(scope_value)+" state "+report.cell_table_state+" error "+report.cell_table_error+" path "+report.cell_table_path);
     check(cells_refused,"Cells live-source refusal was not observed on its button");
-    if(!keyboard)check(observed.trace.task==int(ui::WorkflowTask::Cells),"Compact export changed the Cells task");
-    else check(observed.trace.task==int(ui::WorkflowTask::Tables),"Compact export key did not ask for Tables");
+    check(observed.trace.task==int(ui::WorkflowTask::Tables),"Compact export did not use the shared Tables route");
     std::cout<<"Compact live Tables with task Cells: "+std::string(keyboard?"key":"button")+", exact CSV bytes; Cells remains refused passed\n";return read(path);
 }
 inline void files_and_profile(const std::filesystem::path& dir) {
@@ -139,7 +138,7 @@ inline void blocked_keys(const std::filesystem::path& dir) {
 inline void run(const std::filesystem::path& out) {
     const auto dir=std::filesystem::absolute(out);std::filesystem::create_directories(dir);
     refusal_lifetime_checks::run(dir);
-    refusal_checks::cache();refusal_checks::exports(dir);refusal_checks::exports(dir,true);refusal_checks::cells(dir);refusal_checks::files(dir);refusal_checks::files_dialog(dir);blocked_keys(dir);const auto button=compact_tables(dir);const auto pressed=compact_tables(dir,true);check(button==pressed,"Compact key and Tables button exported different bytes");files_and_profile(dir);
+    refusal_checks::analysis_action_context();refusal_checks::exports(dir);refusal_checks::exports(dir,true);refusal_checks::cells(dir);refusal_checks::files(dir);refusal_checks::files_dialog(dir);blocked_keys(dir);const auto button=compact_tables(dir);const auto pressed=compact_tables(dir,true);check(button==pressed,"Compact key and Tables button exported different bytes");files_and_profile(dir);
     check(glfwInit()!=0,"Review GLFW");glfwWindowHint(GLFW_VISIBLE,GLFW_FALSE);glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,3);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,3);
     auto* window=glfwCreateWindow(2200,1600,"Milestone 4 review",nullptr,nullptr);check(window,"Review window");glfwMakeContextCurrent(window);raw_chains(dir,window);glfwDestroyWindow(window);glfwTerminate();
 }

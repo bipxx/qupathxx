@@ -187,7 +187,7 @@ public:
         changed=ui::Checkbox("Predict unclassified objects only",&unclassified_only_) || changed;
         if(ui::CollapsingHeader("Feature options",ImGui::GetWindowHeight()>720*ui::design::scale()?ImGuiTreeNodeFlags_DefaultOpen:0)) {
         changed=ui::Checkbox("Use calibration when available",&features_.calibrated) || changed;
-        if(ImGui::IsItemHovered()) ImGui::SetTooltip("Unknown calibration uses pixel units. Prediction requires matching model feature units.");
+        if(ImGui::IsItemHovered()) ui::SetTooltip("Unknown calibration uses pixel units. Prediction requires matching model feature units.");
         changed=ui::Checkbox("Include nucleus shape",&features_.nucleus_shape) || changed;
         changed=ui::Checkbox("Include verified cell and nucleus RGB",&features_.cell_rgb) || changed;
         ImGui::BeginDisabled(!features_.cell_rgb);changed=ui::Checkbox("Include cytoplasm RGB",&features_.cytoplasm_rgb) || changed;ImGui::EndDisabled();
@@ -222,7 +222,7 @@ public:
         if(applied_) {if(changed_>0) ui::Text("Changed %zu objects (Undo available)",changed_);else ui::TextWrapped("No objects changed.");}
         if(!error().empty()) ui::DataTextWrapped("%s",error().c_str());
         if(model_) {
-            ImGui::SeparatorText("Active model");ui::DataTextf("%llu training rows / %u trees / %zu features",static_cast<unsigned long long>(model_->training_rows()),model_->tree_count(),model_->features().size());
+            ui::SeparatorText("Active model");ui::DataTextf("%llu training rows / %u trees / %zu features",static_cast<unsigned long long>(model_->training_rows()),model_->tree_count(),model_->features().size());
             if(ui::CollapsingHeader("Model details")) {
                 ui::DataTextWrapped("%s",model_->backend().c_str());
                 for(const auto& feature:model_->features()) ui::DataTextWrapped("%s [%s]",feature.name.c_str(),feature.unit.c_str());
@@ -250,10 +250,10 @@ public:
             const auto& ids=result->table()->object_ids();const auto& predictions=result->predictions();
             ui::DataTextf("Preview: %zu objects; snapshot %.3f ms",ids.size(),capture_ms_);
             if(ImGui::BeginTable("Classifier preview",3,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY,{0,ImGui::GetTextLineHeightWithSpacing()*7})) {
-                ImGui::TableSetupColumn("Object");ImGui::TableSetupColumn("Class");ImGui::TableSetupColumn("Tree vote");ImGui::TableHeadersRow();
+                ui::TableSetupColumn("Object");ui::TableSetupColumn("Class");ui::TableSetupColumn("Tree vote");ImGui::TableHeadersRow();
                 ImGuiListClipper clipper;clipper.Begin(static_cast<int>(ids.size()));while(clipper.Step()) for(int row=clipper.DisplayStart;row<clipper.DisplayEnd;++row) {
                     const auto& p=predictions[row];ImGui::TableNextRow();ImGui::TableNextColumn();ui::DataTextf("%llu",static_cast<unsigned long long>(ids[row]));
-                    ImGui::TableNextColumn();const auto& name=result->model()->classes().at(p.class_index);ui::DataText(name.c_str());if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s",name.c_str());ImGui::TableNextColumn();ui::DataTextf("%.3f",p.vote_fraction);
+                    ImGui::TableNextColumn();const auto& name=result->model()->classes().at(p.class_index);ui::DataText(name.c_str());if(ImGui::IsItemHovered()) ui::SetTooltip("%s",name.c_str());ImGui::TableNextColumn();ui::DataTextf("%.3f",p.vote_fraction);
                 }ImGui::EndTable();
             }
         }

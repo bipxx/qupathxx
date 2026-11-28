@@ -41,9 +41,413 @@ remain scoped to their original source; this review does not claim a new science
 qualification. Desktop automation was unavailable after documented recovery;
 native GL input replays and their captured frames establish rendered behavior.
 
-## Comparison with VS Code: remaining usability priorities
+## Comparison with VS Code
 
-Reviewed 2026-11-10 against Microsoft's current [workbench anatomy](https://code.visualstudio.com/docs/editing/getting-started/userinterface), [custom layout](https://code.visualstudio.com/docs/configure/custom-layout), [sidebar guidelines](https://code.visualstudio.com/api/ux-guidelines/sidebars) and [view guidelines](https://code.visualstudio.com/api/ux-guidelines/views). Visually compared the official workbench image with the last qualified qupathxx native captures (`final-lifecycle-checks/lifecycle-reopen.png`, `lifecycle-floating.png` and TMA views). Baseline runtime hash: `cb1c996f147eeaa08f9cc052308e76c40498f18c7607ec5444318ed1675df9d6`; evidence is under `build/ui-docking-lifecycle/vscode-review`. Header/Help implementation is proceeding separately and is not judged complete or absent from these older captures.
+### Current workbench gaps
+
+The November 22 review uses current QuPathXX and `rmlui_visual` source,
+Microsoft's workbench and extension guides, the saved VS Code 1.116.0 Windows
+walkthrough, and staged QuPathXX captures and replays. The Windows walkthrough
+used a clean VS Code profile and an earlier QuPathXX package in French at 200%.
+The staged replays cover later layout, navigation, analysis, export, progress,
+settings and accessibility changes. The independent Notes lifecycle replay
+used the newer sibling checkout. Each desktop result applies to its tested
+build and resources.
+
+VS Code's Activity Bar switches view containers. The sidebars can show
+several views in the active container. Editors own document tabs and their
+local tools. The Panel holds supporting views, and the Status Bar links back
+to activity when the Panel is closed. Commands are reusable across menus,
+the palette, shortcuts and contextual controls. These roles also give an
+extension a predictable place for each contribution.
+[VS Code workbench](https://code.visualstudio.com/docs/editing/getting-started/userinterface) ·
+[Layout customization](https://code.visualstudio.com/docs/configure/custom-layout) ·
+[Command enablement](https://code.visualstudio.com/api/extension-guides/command#enablement-of-commands)
+
+QuPathXX and Notes share the Activity Bar, view headers, portable layout,
+region bounds, focus order, action registry, collection and Quick Pick.
+QuPathXX maps the shared bounds to its native docks and owns slide and
+annotation identities and the scientific operations. The reference
+walkthrough exercised Quick Open, editor groups, Panel geometry and the palette
+accessibility tree in VS Code. The staged QuPathXX walkthrough checked portable
+sidebar restore, narrow headers, the Jobs shortcut from the status bar and
+the exposed Windows control tree. The copied project hash matched on exit.
+Later replays cover sidebar overflow, Windows UI Automation, Panel alignment,
+scoped extension actions, slide sessions and settings. The focused settings
+replay and the replay with installed resources passed. The broader Windows
+shell and header replays also passed after the French fixture began writing
+the typed language setting and the gear-menu replay began using live bounds.
+The header replay confirmed that Reset Layout reopened a collapsed sidebar
+and the workspace still saved Light.
+[Windows reference comparison](../build/native-format-closeout/workbench-header-overflow/installed-replay.log) ·
+[Microsoft's layout illustration](https://code.visualstudio.com/assets/docs/editing/userinterface/hero.png) ·
+[Earlier Windows walkthrough](../build/native-format-closeout/workbench-annotation-tree/desktop-audit/walkthrough.log) ·
+[Sidebar and rail](../build/native-format-closeout/workbench-vscode-audit/sidebar-mounts/mounted-sidebars.png) ·
+[Quick Pick](../build/native-format-closeout/workbench-vscode-audit/quick-pick/shared-picker.png) ·
+[Installed export](../build/native-format-closeout/workbench-job-origins/installed-replay.log) ·
+[Packaged Notes](../build/native-format-closeout/workbench-extensions/notes-packaged.log) ·
+[Latest shell replay](../build/native-format-closeout/workbench-shared-preferences/windows-shell.log) ·
+[Latest header replay](../build/native-format-closeout/workbench-contrast/header.log) ·
+[Archive verifier](../tools/ci/bundle_rmlui_visual.py)
+
+#### Verified foundations
+
+- **1. Shared regions and headers.** Independent sidebar selection, focus and
+  portable restore passed in both hosts. The Windows Panel has verified
+  resize, maximize, close and reopen routes. The French 200% sidebar replay
+  also checked pointer and keyboard selection, Tab into native content and
+  exact camera, slide RGB and project bytes.
+  [Sidebar replay](../build/native-format-closeout/workbench-sidebar/windows-final.log) ·
+  [Panel replay](../build/native-format-closeout/workbench-panels-first-docked.log) ·
+  [Notes replay](../build/native-format-closeout/workbench-extensions/notes-packaged.log)
+
+- **2. Shared view placement.** View declarations supply the picker, drop
+  targets and reusable sidebar docks. Native Results and Selection and version
+  3 extension views use the same placement and focus routes. The Windows
+  replay at 200% moved Archived Results by keyboard to the primary sidebar and
+  by drag to the secondary sidebar. End and Shift+F10 opened the exact older
+  run, and its CSV matched. Portable reopen restored the archive, and the
+  same sidebar displayed native Selection. The installed app restored its
+  primary sidebar and the export action for kept result 2. Notes checked
+  row identity and focus after a move, disabled and missing packages, and
+  returning the view to its home Panel. The bottom Panel supports editor
+  alignment and full width, with verified sidebar height, camera, RGB and
+  saved project at 200%.
+  [Native sidebar mounts](../cpp/gui_workspace.hpp) ·
+  [Placement replay](../build/native-format-closeout/workbench-shared-placement/extensions-final.log) ·
+  [Installed replay](../build/native-format-closeout/workbench-shared-placement/installed-replay.log) ·
+  [Notes replay](../build/native-format-closeout/workbench-shared-placement/notes.log) ·
+  [Panel alignment replay](../build/native-format-closeout/workbench-panel-alignment/native-hit-testing.log) ·
+  [VS Code view movement](https://code.visualstudio.com/docs/configure/custom-layout#drag-and-drop-views-and-panels)
+
+- **3. Shared shell composition across hosts.** `WorkbenchLayout` provides
+  the region bounds and both bottom Panel alignments. The focus cycle skips
+  closed regions. Notes mounts its current draft in the editor region.
+  QuPathXX uses the same geometry for its native docks. The staged Windows
+  replay covered resize, maximize and portable restore at 200% while
+  preserving the camera, sampled slide RGB and project bytes. The independent
+  Notes replay checked the exact draft, both alignments, collapse, focus in
+  both directions and portable reopen on Windows and Ubuntu.
+  [Shared layout and focus API](../../rmlui_visual/include/rmlui_visual/workbench_layout.hpp) ·
+  [Staged Windows shell replay](../build/native-format-closeout/workbench-shared-layout/windows-shell.log) ·
+  [Relocated SDK on Windows](../build/native-format-closeout/workbench-shared-layout/notes-final.log) ·
+  [Relocated SDK on Ubuntu](../build/native-format-closeout/workbench-shared-layout/linux-sdk.log) ·
+  [VS Code workbench regions](https://code.visualstudio.com/api/ux-guidelines/overview)
+
+- **4. Per-tab actions and editor groups.** The two hosts share stable tab IDs,
+  close and pin actions, drag and keyboard reorder, and two groups with their
+  own selection and order. At 200%, QuPathXX moved a same-named slide, restored
+  both groups and verified focus, exact RGB, both calibrated scale bars,
+  registered annotations, native analysis scope and unchanged project bytes.
+  Notes verified exact same-named draft bodies, pinning, drag, and tab actions
+  from the relocated SDK on Windows and Ubuntu.
+  [Shared editor model](../../rmlui_visual/include/rmlui_visual/editor_groups.hpp) ·
+  [QuPathXX replay](../build/native-format-closeout/workbench-editor-groups/windows-verified.log) ·
+  [Notes replay](../build/native-format-closeout/workbench-editor-groups/linux-sdk.log) ·
+  [VS Code tabs and editor groups](https://code.visualstudio.com/docs/configure/custom-layout#editor-groups)
+
+- **Shared stacked views.** One `ViewStack` lays out Project and Annotations
+  under Project in QuPathXX and Draft and Outline under Writing in Notes.
+  Both hosts verified simultaneous bodies, disclosure, pointer and keyboard
+  resize and reorder. QuPathXX reopened the portable layout with the saved
+  section order, height and focused heading at 200% and returned to tabs with
+  the preferred view visible. The replay preserved the exact selected
+  annotation, camera, sampled RGB and project bytes.
+  Hosts opt in to this presentation for their chosen containers.
+  [Shared component](../../rmlui_visual/include/rmlui_visual/view_stack.hpp) ·
+  [Staged QuPathXX replay](../build/native-format-closeout/workbench-stacked-views/installed-stack-final.log) ·
+  [QuPathXX capture](../build/native-format-closeout/workbench-stacked-views/installed-stack/stack.png) ·
+  [Notes replay](../build/native-format-closeout/workbench-stacked-views/notes-final.log) ·
+  [VS Code sidebar guidance](https://code.visualstudio.com/api/ux-guidelines/sidebars)
+
+- **Declarative extension contributions.** Version 5 lets a manifest place
+  its container in either sidebar or the Panel and choose tabs or stacked
+  views. It can declare a primary activity button, contextual actions,
+  settings choices and default shortcuts. The same Document Tools manifest
+  inspected the exact slide in QuPathXX and the exact draft in Notes, with
+  duplicate titles in each host. The staged Windows replay exercised all
+  three regions, portable restore and settings-driven availability. Both
+  hosts checked stale targets. QuPathXX also checked host and package
+  shortcut conflicts and exact camera, sampled RGB and project bytes.
+  [Shared manifest](../../rmlui_visual/examples/notes/extensions/org.rmlui-visual.document-tools.rvis.json) ·
+  [Staged replay](../build/native-format-closeout/workbench-declarative-extensions/installed-declarative-final.log) ·
+  [QuPathXX capture](../build/native-format-closeout/workbench-declarative-extensions/installed-declarative-final/document-tools.png) ·
+  [Notes replay](../build/native-format-closeout/workbench-declarative-extensions/notes-final.log) ·
+  [VS Code contribution points](https://code.visualstudio.com/api/references/contribution-points)
+
+- **Local extension lifecycle.** QuPathXX and Notes share the package store.
+  The staged QuPathXX replay installed Document Tools from the file chooser,
+  moved its view, refused an incompatible upgrade and installed a valid one.
+  Roll Back restored the earlier view. Removal withdrew the contributions,
+  and reinstall restored the view to the saved secondary sidebar. The
+  focused checks covered failed writes, stale writers, settings and disabled
+  IDs. The packaged app reopened with exact project and package bytes. Notes
+  passed the same management operations on Windows and from the relocated
+  SDK on Ubuntu.
+  [Windows lifecycle replay](../build/native-format-closeout/workbench-extension-lifecycle/windows-focused.log) ·
+  [Reinstalled view](../build/native-format-closeout/workbench-extension-lifecycle/focused/desktop/reinstalled.png) ·
+  [Packaged startup](../build/native-format-closeout/workbench-extension-lifecycle/packaged-identity.log) ·
+  [Notes on Windows](../build/native-format-closeout/workbench-extension-lifecycle/notes-replay.log) ·
+  [Installed Notes on Ubuntu](../build/native-format-closeout/workbench-extension-lifecycle/linux-ci.log)
+
+- **Independent framework delivery.** The versioned CMake package exports
+  the model, extensions and workbench targets, public headers, matching
+  dependencies, notices and example resources. Clean Notes projects linked
+  through `find_package` and replayed from a moved prefix on Windows and on
+  Ubuntu under Xvfb. The replay loaded the installed font and manifest files.
+  The standalone model and extension imports also work without OpenGL
+  discovery. The QuPathXX pinned source route built its workbench target.
+  [Windows replay](../build/native-format-closeout/workbench-sdk/installed-notes-replay.log) ·
+  [Ubuntu replay](../build/native-format-closeout/workbench-sdk/linux-ci.log) ·
+  [Desktop CI](../.github/workflows/rmlui-visual-sdk.yml) ·
+  [Framework guide](../../rmlui_visual/README.md#embed-in-an-application)
+
+- **3. Shared analysis actions.** Region, stain estimation, tissue and cell
+  actions use registered commands across the Analyze menu, palette, task
+  controls and existing shortcuts. Jobs uses those bindings to cancel.
+  The Windows origin replay also verified that Open task restores the original
+  image and annotation and that Open kept result exports the exact kept run,
+  including when a newer run exists.
+  [Action bindings](../cpp/gui_workbench_actions.hpp) ·
+  [Analysis replay](../build/native-format-closeout/workbench-region-actions/segmentation-actions-final.log) ·
+  [Cancel replay](../build/native-format-closeout/workbench-region-actions/cancel-compute-final.log) ·
+  [Exact run replay](../build/native-format-closeout/workbench-job-origins/job-origins-final.log)
+
+- **4. Shared browser filters and row actions.** Project and Annotations use
+  the same clear and Enter-to-results control and captured row menu. Project
+  keeps thumbnails and missing-source actions. Floating and docked
+  Annotations use the same filtered tree and selection. The staged Windows
+  replay opened the exact same-named image by mouse and keyboard, centered
+  and renamed the chosen object, dismissed a removed object's menu, and kept
+  the filter and selection while redocking. Saved project bytes matched.
+  Notes passed its standalone tree and row action checks with the new framework.
+  [Shared controls](../cpp/gui_collection_controls.hpp) ·
+  [Annotation tree](../cpp/gui_annotation_tree.hpp) ·
+  [Installed shell replay](../build/native-format-closeout/workbench-browser-controls/installed-shell.log) ·
+  [Notes replay](../build/native-format-closeout/workbench-browser-controls/notes.log) ·
+  [VS Code Tree View](https://code.visualstudio.com/api/extension-guides/tree-view)
+
+- **8. Shared Jobs progress and Results.** The status bar gives Jobs, alerts
+  and unsaved state priority. Jobs shows ROI, tissue, cells, both table
+  exports, Batch and Density with the native state and captured source and
+  destination where applicable. Windows replays at 200% opened Jobs from
+  the closed Panel, switched slides, cancelled Batch, reopened its task
+  and followed a native failure to Notifications. Hidden Density polling
+  verified terminal state, completed-image counts and exact CSV and report
+  bytes. Results kept its exact archived exports for all three families.
+  Notifications kept its keyboard path actions and history.
+
+  The staged app stopped Batch at 608 of 1,000 images and the native report
+  recorded the same completed count. Open task returned to that report.
+  Maximizing the Panel exposed the complete paths at 200%. The project
+  hash matched on exit.
+  [Jobs adapters](../cpp/gui.cpp#L3877) ·
+  [Status bar](../cpp/gui_notifications.hpp#L127) ·
+  [Jobs replay](../build/native-format-closeout/workbench-job-progress/jobs-replay.log) ·
+  [Density replay](../build/native-format-closeout/workbench-job-progress/density-replay.log) ·
+  [Exact-run replay](../build/native-format-closeout/workbench-job-progress/results-browser.log) ·
+  [Notifications replay](../build/native-format-closeout/workbench-job-progress/activity-replay.log) ·
+  [Installed Jobs](../build/native-format-closeout/workbench-job-progress/installed-replay.log) ·
+  [VS Code status bar guidance](https://code.visualstudio.com/api/ux-guidelines/status-bar)
+
+- **9. Slide tabs and editor state.** The standalone desktop opens, switches,
+  closes and reopens slide tabs by stable image ID. The layout restores tab
+  order, active slide, camera and selection against the saved project
+  identity and generation. The Windows replay used two identical names and
+  distinct annotation selections, verified scoped analysis and exact RGB,
+  and restored an empty editor after closing the last tab. Installed
+  browsing left the project bytes unchanged and closed without a save
+  prompt. Saving a real project edit retained the deliberate view. The shared
+  editor model extends this session with pinning and side-by-side groups.
+  [Slide session](../cpp/gui_slide_session.hpp) ·
+  [Native replay](../build/native-format-closeout/workbench-slide-session/slide-session-capture.log) ·
+  [Installed replay](../build/native-format-closeout/workbench-slide-session/installed-replay.log) ·
+  [VS Code editor groups](https://code.visualstudio.com/docs/configure/custom-layout#editor-groups)
+
+- **12. Compact headers and local menus.** Help sits with the app menus.
+  Language, theme and scale are under the Settings gear. The editor shows
+  the active slide name and one row of tools, with excess tools in a picker.
+  The Panel keeps two header rows and opens View actions beside its button.
+  The sidebar shows More views when a tab is hidden. At 200% in French, the
+  native replay reached hidden Workflow by keyboard, returned focus to More
+  views on Escape, and switched views without changing the dock, camera,
+  sampled RGB or project bytes. The installed app exposed menu roles to
+  Windows UI Automation and reopened on Workflow. Notes verified the shared
+  overflow on shrink and expansion and the menu bounds at the window edge.
+  [Installed menu replay](../build/native-format-closeout/workbench-view-menus/installed-replay.log) ·
+  [Full shell replay](../build/native-format-closeout/workbench-view-menus/shell.log) ·
+  [Notes replay](../build/native-format-closeout/workbench-view-menus/notes.log) ·
+  [VS Code view actions](https://code.visualstudio.com/api/ux-guidelines/views#view-actions)
+
+- **Shared command center and tab tooltips.** QuPathXX puts image search
+  and the Command Palette directly in its menu row. Notes uses the same
+  component for drafts and commands. At French 200%, the staged app reached
+  both routes by keyboard and pointer at 1440 and 640 pixels with the
+  sidebars collapsed. Escape restored the launcher. A contextual command
+  opened metadata for the correct same-named slide and a modal kept input
+  ownership. The project bytes, camera and sampled RGB matched. Notes
+  verified clipped tab tooltips below the app bar and above a bottom-edge
+  tab. Full tab labels kept their accessible names and focus.
+  [Windows replay](../build/native-format-closeout/workbench-command-center/windows-final-focused.log) ·
+  [Wide capture](../build/native-format-closeout/workbench-command-center/focused-final/wide.png) ·
+  [Compact capture](../build/native-format-closeout/workbench-command-center/focused-final/compact.png) ·
+  [Notes on Windows](../build/native-format-closeout/workbench-command-center/notes-replay.log) ·
+  [Installed Notes on Ubuntu](../build/native-format-closeout/workbench-command-center/linux-ci.log) ·
+  [VS Code Command Center](https://code.visualstudio.com/updates/v1_82#_command-center-now-on-by-default)
+
+- **5. Shared settings and shortcut editor.** QuPathXX and Notes use one
+  searchable editor for settings, user and workspace layers, and reset.
+  Both assign an unbound action and override a contributed shortcut. The
+  Windows replay names the conflicting command and context and checks current
+  menu and palette labels, physical invocation, text and modal focus, and
+  two separately persisted layouts. Notes verifies the same workflow from
+  the relocated SDK on Windows and Ubuntu.
+  [Shared preferences editor](../../rmlui_visual/include/rmlui_visual/preferences_editor.hpp) ·
+  [Staged Windows replay](../build/native-format-closeout/workbench-shared-preferences/windows-settings-final.log) ·
+  [Notes on Windows](../build/native-format-closeout/workbench-shared-preferences/notes-candidate.log) ·
+  [Notes on Ubuntu](../build/native-format-closeout/workbench-shared-preferences/linux-sdk.log) ·
+  [VS Code settings](https://code.visualstudio.com/docs/configure/settings) ·
+  [VS Code keyboard shortcuts](https://code.visualstudio.com/docs/configure/keybindings)
+
+- **6. Localized search and multi-select Quick Pick.** Quick Open, the
+  Command Palette, collections and settings share canonical Unicode case
+  folding while commands retain their exact IDs and paths. **Open Several
+  Slides** keeps checked slides across filters, refuses unavailable rows,
+  and focuses the first checked slide after acceptance. The staged Windows
+  replay exercised the French catalogue at 200%, preserved the active camera
+  and saved project bytes, and passed the existing single-slide workflow.
+  The relocated Notes SDK exercised cancellation and canonically equivalent
+  draft labels with distinct IDs on Windows and Ubuntu.
+  [Shared matcher](../../rmlui_visual/include/rmlui_visual/search_text.hpp) ·
+  [Picker contract](../../rmlui_visual/include/rmlui_visual/quick_pick.hpp) ·
+  [Staged Windows replay](../build/native-format-closeout/workbench-localized-search/windows-shell.log) ·
+  [Notes on Windows](../build/native-format-closeout/workbench-localized-search/notes-windows-utf8.log) ·
+  [Notes on Ubuntu](../build/native-format-closeout/workbench-localized-search/linux-sdk.log) ·
+  [Unicode default case algorithms](https://www.unicode.org/versions/Unicode17.0.0/core-spec/chapter-3/) ·
+  [VS Code Quick Picks](https://code.visualstudio.com/api/ux-guidelines/quick-picks#multiple-selections)
+
+- **7. Shared status, progress and actionable view states.** The status bar
+  opens Jobs on the exact live or failed job and Activity on its notice.
+  The selected job shows measured progress, full source and output, and
+  actions for its native controller. Notes uses the same bar and collection
+  widgets for background outline checks. Its installed replay verifies a
+  failed check while the editor retains focus, a stale target refusal, a
+  retry action and compact keyboard navigation. The desktop replay preserves
+  the submitted job and exact project bytes after switching slides.
+  [Status actions](../../rmlui_visual/include/rmlui_visual/status_bar.hpp) ·
+  [Progress and empty actions](../../rmlui_visual/include/rmlui_visual/collection.hpp) ·
+  [Windows Batch replay](../build/native-format-closeout/workbench-shared-status/windows-jobs-native.log) ·
+  [Notes on Windows](../build/native-format-closeout/workbench-shared-status/notes-windows-navigation.log) ·
+  [Notes on Ubuntu](../build/native-format-closeout/workbench-shared-status/linux-sdk-navigation.log) ·
+  [VS Code status bar](https://code.visualstudio.com/api/ux-guidelines/status-bar) ·
+  [VS Code notifications](https://code.visualstudio.com/api/ux-guidelines/notifications)
+
+- **8. Searchable UI package management.** Both hosts use one package browser
+  and detail view with installed and rollback versions, exact package IDs,
+  enablement and compatibility diagnostics. Back restores the search. The
+  retained actions carry the package revision into the existing native store
+  transaction. The desktop replay exercised both entry points and keyboard
+  rollback and removal, with exact project bytes, RGB and moved-view restore.
+  The installed Notes replays checked same-titled packages and a stale
+  rollback request. [Shared manager](../../rmlui_visual/include/rmlui_visual/extension_manager.hpp) ·
+  [Windows package lifecycle](../build/native-format-closeout/workbench-extension-manager/windows-lifecycle-final.log) ·
+  [Notes on Windows](../build/native-format-closeout/workbench-extension-manager/notes-windows-final.log) ·
+  [Notes on Ubuntu](../build/native-format-closeout/workbench-extension-manager/linux-sdk.log) ·
+  [VS Code installed extension management](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#list-installed-extensions)
+
+- **Contextual analysis discovery.** Empty Results leads to Annotations when
+  an image has no selection. Analyze selection uses the current settings for
+  the primary selected object. Results shows the live preview, then links
+  directly to the exact run after Keep. Export CSV and Save are explicit
+  actions. The staged Windows replay at 200% used duplicate slide and
+  annotation names and kept Workflow closed. Region values, saved run IDs,
+  byte-exact CSV, camera, sampled slide RGB and tissue and cell mask registration
+  passed. Reopening the project and replaying each native run verified its
+  saved inputs and results.
+  [Staged replay](../build/native-format-closeout/workbench-contextual-analysis/windows-contextual-geometry.log) ·
+  [Packaged startup](../build/native-format-closeout/workbench-contextual-analysis/packaged-identity.log) ·
+  [VS Code view actions and welcome content](https://code.visualstudio.com/api/ux-guidelines/views#_welcome-views)
+
+- **Calibration input and validation.** The Image inspector exposes Edit
+  calibration through Windows UI Automation. The two drafts expose their
+  exact values and micrometre units. Keyboard and UI Automation can correct
+  malformed text before Apply. The staged Windows replay verified native
+  nonpositive-value rejection, focus return, stale providers, exact Apply,
+  explicit Save and reopen, camera and slide pixels. The broader Windows
+  check still exercises keyboard focus and both supplied contrast palettes.
+  [Calibration controls](../cpp/gui_calibration_editor.hpp) ·
+  [Windows UI Automation](../build/native-format-closeout/workbench-accessible-calibration/windows-uia-final.log)
+
+The required workbench scope covers keyboard access and form validation.
+The owner removed dedicated Narrator and screen-reader provider work.
+
+Preferences uses the shared settings form. Add reusable form or table
+components with the next workflow that needs them.
+
+#### Additional extension and layout capabilities
+
+9. **Extension-owned live providers.** The Notes Draft Index ships as a
+    separate native module built against provider ABI 1. The workbench
+    authorizes the module and the draft source by package ID. The manifest
+    uses API 6 to bind its commands and declare local Boolean and choice
+    context keys. Notes supplies the source and opens drafts by exact scope
+    and ID. The relocated Windows and Ubuntu SDK replays verified activation,
+    unload, missing capabilities, rejected updates, rollback, and refusal of
+    commands captured before unload. QuPathXX passed the managed package and
+    host-backed Archived Results replays on the same source archive.
+    [Provider ABI](../../rmlui_visual/include/rmlui_visual/provider_plugin.h) ·
+    [Windows Notes](../build/native-format-closeout/workbench-live-provider/notes-windows-final.log) ·
+    [Ubuntu Notes](../build/native-format-closeout/workbench-live-provider/linux-sdk-final.log) ·
+    [Archived Results](../build/native-format-closeout/workbench-live-provider/windows-live-results-final.log) ·
+    [VS Code context keys](https://code.visualstudio.com/api/references/when-clause-contexts) ·
+    [VS Code extension host](https://code.visualstudio.com/api/advanced-topics/extension-host)
+
+10. **Add whole-region layout options when a workflow calls for them.**
+    `PanelAlignment { FullWidth, EditorWidth }` handles the two tested bottom
+    layouts. A user can move individual views between regions. VS Code also
+    repositions the entire Panel, aligns it beneath one sidebar and lets users
+    hide or reposition the Activity Bar. The final staged build verified both
+    bottom alignments and side-by-side slide comparison. Future layout presets
+    or alignments depend on a concrete workflow requirement. Independent top-level
+    workbenches need a runtime ownership change because the renderer currently
+    permits one `Workbench` per process.
+    [Alignment model](../../rmlui_visual/include/rmlui_visual/views.hpp#L13) ·
+    [Panel alignment replay](../build/native-format-closeout/workbench-live-provider/windows-panel-alignment.log) ·
+    [Slide comparison replay](../build/native-format-closeout/workbench-live-provider/windows-slide-session.log) ·
+    [Runtime ownership](../../rmlui_visual/src/workbench.cpp#L792) ·
+    [VS Code layout customization](https://code.visualstudio.com/docs/configure/custom-layout#panel)
+
+### Workbench navigation and contributions
+
+The review prioritized independent view groups and action discovery. The
+editor stays the central surface, and sidebar commands act on their named
+area. Applications supply stable IDs, default view locations and action
+metadata. This follows the workbench concepts of independent areas, view
+contributions and a searchable command list.
+[Workbench layout](https://code.visualstudio.com/docs/editing/getting-started/userinterface) ·
+[View and command contribution points](https://code.visualstudio.com/api/references/contribution-points)
+
+| Finding | Before | Improvement |
+| --- | --- | --- |
+| Design smell, medium severity, high confidence | `GuiWorkspace::select` assigned `active_=i;shown_[i]=true;focus_=i;`. Focusing the right Workflow view changed the activity marker for the left sidebar. | The left activity marker reflects the primary sidebar's selected view. Focusing, floating or moving another view can update its own area selection. |
+| Design smell, medium severity, high confidence | `GuiWorkspace::activate` used `if(on_left(j))shown_[j]=false;` to collapse the sidebar. Reopening one view left its peers closed. | Each sidebar has a collapse state and retains view selection, closed views and the native splitter. **View → Layout** and the keyboard can toggle the two sidebars independently. |
+| Usability issue, medium severity, high confidence | The Analyze menu called `ui::ToolMenus(tools,tool_context);`. Tool discovery and workflow destinations required knowing the correct menu or task picker. | **View → Command Palette** searches existing commands, workflow destinations and tools. Choosing a result reuses the menu or tool route and its availability rules. |
+
+`Ctrl+Shift+P` opens the Command Palette, `Ctrl+B` toggles the primary sidebar,
+and `Ctrl+Shift+B` toggles the secondary sidebar. Arrow keys change the command
+selection, Enter activates it, and Escape dismisses the palette.
+
+The framework owns view state, search and the retained Quick Pick surface.
+QuPathXX hosts the picker in its native popup stack and dispatches the selected
+ID through the same actions as menus and shortcuts. Native docking geometry
+and scientific controls are checked through their existing workflows.
+
+### Baseline comparison from 2026-11-10
+
+The workbench navigation implementation above closed baseline findings 1 and
+5. The current gap list supersedes this snapshot for prioritization.
+
+Reviewed 2026-11-10 against Microsoft's [workbench anatomy](https://code.visualstudio.com/docs/editing/getting-started/userinterface), [custom layout](https://code.visualstudio.com/docs/configure/custom-layout), [sidebar guidelines](https://code.visualstudio.com/api/ux-guidelines/sidebars) and [view guidelines](https://code.visualstudio.com/api/ux-guidelines/views). The review compared the official workbench image with native captures `final-lifecycle-checks/lifecycle-reopen.png`, `lifecycle-floating.png` and TMA views. Baseline runtime SHA-256 `cb1c996f147eeaa08f9cc052308e76c40498f18c7607ec5444318ed1675df9d6`. Evidence is under `build/ui-docking-lifecycle/vscode-review`.
 
 The main gap is workbench navigation. The shared activity dimensions/selection
 indicator, image browser with selected-entry metadata, viewport-local toolbar,

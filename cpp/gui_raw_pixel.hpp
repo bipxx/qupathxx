@@ -301,7 +301,7 @@ public:
         });
         if(jobs_.busy() && button("Cancel operation",GuiInputTarget::RawPixelCancel,ui::Icon::Stop)) jobs_.cancel();
         if(ImGui::BeginTabBar("raw-pixel-tabs")) {
-            bool tab=ImGui::BeginTabItem("Training");item(GuiInputTarget::RawPixelTrainingTab);if(tab) {
+            bool tab=ui::BeginTabItem("Training");item(GuiInputTarget::RawPixelTrainingTab);if(tab) {
                 ImGui::BeginDisabled(disabled);
                 ui::Checkbox("Selected labelled areas only",&options_.selected_only);bool axes_changed=ui::InputText("X axis (O,E,N,C)",x_.data(),x_.size());axes_changed|=ui::InputText("Y axis (O,E,N,C)",y_.data(),y_.size());if(axes_changed) {jobs_.discard_contours();update_contours({});}ui::DataTextWrapped("Empty axes use unit level-zero samples. Exact spacing must match a loaded model.");
                 int channel=int(options_.training.selection.first_channel),channels=int(options_.training.selection.channels),z=int(options_.training.selection.z),t=int(options_.training.selection.t);
@@ -325,7 +325,7 @@ public:
                 if(button("Keep raw training",GuiInputTarget::RawPixelKeepTraining)) run([&] {jobs_.keep_training(doc);model_unsaved_=false;});
                 if(current.training) ui::DataTextf("Training rows: %zu",current.training->tiled_table()->row_count());if(current.checkpoint) ui::DataTextf("Checkpoint windows: %llu / %llu",(unsigned long long)current.checkpoint->completed_windows(),(unsigned long long)current.checkpoint->total_windows());ImGui::EndTabItem();
             }
-            tab=ImGui::BeginTabItem("Preview and files");item(GuiInputTarget::RawPixelFilesTab);if(tab) {
+            tab=ui::BeginTabItem("Preview and files");item(GuiInputTarget::RawPixelFilesTab);if(tab) {
                 auto file_limits=options_.read_limits;file_limits.work_bytes=std::min(file_limits.work_bytes,options_.preview_budget);
                 if(button("Inspect saved contours",GuiInputTarget::RawPixelTraceFile)) run([&] {jobs_.trace_file(doc,stream_input_.state().resolved,file_limits,options_.stream_contour_options);});
                 if(button("Reverify saved contours for apply",GuiInputTarget::RawPixelReplayFile)) run([&] {jobs_.trace_file(doc,stream_input_.state().resolved,file_limits,options_.stream_contour_options,true);});
@@ -357,7 +357,7 @@ public:
                     for(std::size_t i=0;i<std::min<std::size_t>(classes.size(),16);++i) {const auto color=colors[i];ImGui::PushID(int(i));ImGui::ColorButton("##historical-class-color",{float(color&255)/255,float((color>>8)&255)/255,float((color>>16)&255)/255,1},ImGuiColorEditFlags_NoTooltip,{ImGui::GetFontSize(),ImGui::GetFontSize()});ImGui::SameLine();ui::DataTextWrapped("Class %zu: %s (%llu samples)",i+1,classes[i].c_str(),(unsigned long long)current.link->summary().class_counts[i]);ImGui::PopID();}if(classes.size()>16) ui::DataTextf("%zu further classes",classes.size()-16);}
                 if(history_.ready()) {const auto a=ImGui::GetCursorScreenPos();const ImVec2 size{std::max(1.f,ImGui::GetContentRegionAvail().x),140};history_.draw_local(ImGui::GetWindowDrawList(),a,size);ImGui::Dummy(size);}ImGui::EndTabItem();
             }
-            tab=ImGui::BeginTabItem(ui::i18n::label("Kept files###Retained files").c_str());item(GuiInputTarget::RawPixelRecordsTab);if(tab) {
+            tab=ui::BeginTabItem(ui::i18n::label("Kept files###Retained files").c_str());item(GuiInputTarget::RawPixelRecordsTab);if(tab) {
                 ui::DataTextf("Raw files: %zu",doc.raw_pixel_stream_record_count());record_rows_.refresh(&doc,doc.revision(),doc.raw_pixel_stream_record_count(),[&](auto& rows){for(const auto& r:doc.raw_pixel_stream_records())rows.push_back(ui::record_row(r->id,r->name,"Raw pixel file"));},doc.server().get());
                 if(!record_ && !record_rows_.rows.empty())record_=record_rows_.rows.back().id;
                 record_=ui::draw_record_list("Kept raw files###Record ID (0 = latest)",record_rows_,record_,{});
@@ -371,7 +371,7 @@ public:
                 if(retained_report.historical_contours || (retained_report.file_replay && retained_report.stream_contours)) {if(retained_report.contours_published) ui::Text("Added %zu rechecked annotations",retained_report.published_ids.size());else if(retained_report.file_replay) ui::TextWrapped("Rechecked against current pixels; ready to add together.");else ui::TextWrapped("Historical geometry only; recheck before adding.");draw_contours(doc,retained_report.historical_model);}
                 if(button("Remove raw file record",GuiInputTarget::RawPixelRemoveRecord)) run([&]{if(removal)removal->request_record(doc,epoch,"Raw pixel file",selected()->id,&Document::raw_pixel_stream_record,&Document::remove_raw_pixel_stream_record);});ui::DataTextWrapped("Removing a record leaves the external prediction file intact.");ImGui::EndTabItem();
             }
-            tab=ImGui::BeginTabItem("Contours");item(GuiInputTarget::RawPixelContoursTab);if(tab) {
+            tab=ui::BeginTabItem("Contours");item(GuiInputTarget::RawPixelContoursTab);if(tab) {
                 ui::DataTextWrapped("Trace from the current model and exact axes. Stream tiles for large targets. File previews cannot be applied. Apply adds one undoable edit.");
                 ImGui::BeginDisabled(disabled);bool changed=ui::Checkbox("Stream tiled prediction",&options_.stream_contours);auto& active_contours=options_.stream_contours?options_.stream_contour_options.contours:options_.contours;changed|=ui::Checkbox("Clip contours to ROI",&active_contours.clip_to_roi);
                 auto limit=[&](const char* label,std::size_t& value,std::uint64_t maximum) {std::uint64_t n=value;if(ui::InputScalar(label,ImGuiDataType_U64,&n)) {value=std::size_t(std::clamp<std::uint64_t>(n,1,maximum));changed=true;}};

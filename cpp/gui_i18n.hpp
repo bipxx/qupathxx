@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <rmlui_visual/search_text.hpp>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -87,48 +88,26 @@ struct Entry {const char* english;std::array<const char*,language_count-1> trans
 inline constexpr Entry catalogue[]={
 #include "gui_i18n_catalog.inc"
 };
-inline std::string normalized(std::string text) {
-    // Fold the Latin/Cyrillic alphabets used by the built-in native names.
-    // CJK remains unchanged. This does not touch any process-wide locale.
-    std::string result;
-    for(std::size_t p=0;p<text.size();) {
-        const auto first=static_cast<unsigned char>(text[p]);
-        std::size_t count=first<0x80?1:first>=0xc2 && first<=0xdf?2:first>=0xe0 && first<=0xef?3:first>=0xf0 && first<=0xf4?4:1;
-        if(p+count>text.size()) count=1;
-        unsigned int code=first & (count==1?0xff:count==2?0x1f:count==3?0x0f:0x07);
-        for(std::size_t i=1;i<count;++i) {
-            const auto next=static_cast<unsigned char>(text[p+i]);
-            if((next&0xc0)!=0x80) {count=1;code=first;break;}code=(code<<6)|(next&0x3f);
-        }
-        p+=count;
-        if(code=='_') code='-';
-        else if(code>='A' && code<='Z') code+=32;
-        else if((code>=0xc0 && code<=0xd6) || (code>=0xd8 && code<=0xde) || (code>=0x410 && code<=0x42f)) code+=32;
-        else if(code>=0x400 && code<=0x40f) code+=80;
-        else if(code==0x130 || code==0x131) code='i';
-        else if(code==0x178) code=0xff;
-        else if((code>=0x100 && code<=0x12f && code%2==0) || (code>=0x132 && code<=0x137 && code%2==0) ||
-                (code>=0x14a && code<=0x177 && code%2==0) || (code>=0x1e00 && code<=0x1eff && code%2==0)) ++code;
-        else if(code>=0x139 && code<=0x148 && code%2==1) ++code;
-        if(code<0x80) result+=char(code);
-        else if(code<0x800) {result+=char(0xc0|(code>>6));result+=char(0x80|(code&0x3f));}
-        else if(code<0x10000) {result+=char(0xe0|(code>>12));result+=char(0x80|((code>>6)&0x3f));result+=char(0x80|(code&0x3f));}
-        else {result+=char(0xf0|(code>>18));result+=char(0x80|((code>>12)&0x3f));result+=char(0x80|((code>>6)&0x3f));result+=char(0x80|(code&0x3f));}
+inline std::string language_tag(std::string_view code) {
+    std::string tag(code);
+    for(auto& c:tag) {
+        if(c=='_')c='-';
+        else if(c>='A' && c<='Z')c=static_cast<char>(c-'A'+'a');
     }
-    return result;
+    return tag;
 }
 inline std::optional<int> exact_language(std::string_view code) {
-    const auto key=normalized(std::string(code));
-    for(int i=0;i<language_count;++i) if(key==normalized(languages[i].code)) return i;
+    const auto key=language_tag(code);
+    for(int i=0;i<language_count;++i) if(key==language_tag(languages[i].code)) return i;
     return std::nullopt;
 }
 inline int match_system_language(std::string code) {
     const auto suffix=code.find_first_of(".@");if(suffix!=std::string::npos) code.resize(suffix);
-    code=normalized(code);
+    code=language_tag(code);
     if(auto exact=exact_language(code)) return *exact;
     if(code.rfind("zh",0)==0) return code.find("hant")!=std::string::npos || code=="zh-hk" || code=="zh-mo"?7:6;
     const auto base=code.substr(0,code.find('-'));
-    for(int i=0;i<language_count;++i) {auto candidate=normalized(languages[i].code);if(base==candidate.substr(0,candidate.find('-'))) return i;}
+    for(int i=0;i<language_count;++i) {auto candidate=language_tag(languages[i].code);if(base==candidate.substr(0,candidate.find('-'))) return i;}
     return 0;
 }
 inline int system_language() {
@@ -205,9 +184,9 @@ inline std::string label(const char* original) {
     return std::string(translated)+"###"+(stable?stable+3:original);
 }
 inline bool matches_search(const Language& language,std::string_view query) {
-    const auto needle=normalized(std::string(query));
-    return normalized(language.native_name).find(needle)!=std::string::npos ||
-        normalized(language.english_name).find(needle)!=std::string::npos ||
-        normalized(language.code).find(needle)!=std::string::npos;
+    const auto needle=rmlui_visual::fold_search_text(query);
+    return rmlui_visual::fold_search_text(language.native_name).find(needle)!=std::string::npos ||
+        rmlui_visual::fold_search_text(language.english_name).find(needle)!=std::string::npos ||
+        language_tag(language.code).find(language_tag(query))!=std::string::npos;
 }
 }

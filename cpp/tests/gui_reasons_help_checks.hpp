@@ -30,10 +30,12 @@ inline constexpr const char* reason_keys[]={
     "Choose a correction in Dark/flat correction, or turn off Use selected dark/flat correction.",
     "Choose a file path first.",
     "Choose an unmixing recipe in Linear unmixing, or turn off Use selected unmixing.",
-    "In Tables, choose kept runs in Cell source.",
+    "In Export tables, choose kept runs in Cell source.",
     "Close the kept mask first.",
     "Enter an output folder.",
     "Finish the current dialog first.",
+    "Add or select an image to use this task.",
+    "Select an annotation to use this task.",
     "Fluorescence analysis needs a quantitative TIFF image.",
     "Keep a cell run before exporting.",
     "Keep a grid measurement in Results, or switch to natural sampling for original-sample NumPy export.",
@@ -42,6 +44,7 @@ inline constexpr const char* reason_keys[]={
     "Open a project to run a batch.",
     "Open a quantitative OME-TIFF or local OME-Zarr image.",
     "Open an image first.",
+    "Select objects before exporting a subset",
     "Open an image to run a batch.",
     "Open another series as a new image.",
     "Recheck the kept cell run before exporting current measurements.",
@@ -57,6 +60,7 @@ inline constexpr const char* reason_keys[]={
     "Trace contours",
     "Train a model first.",
     "The kept result's image source is unavailable.",
+    "This kept result is unavailable.",
     "Train or load a model first.",
     "Use a build with this feature enabled.",
     "Wait for the current work to finish.",
@@ -236,15 +240,27 @@ inline void help(const std::filesystem::path& dir,GLFWwindow* window) {
         ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape,true);host.frame(draw);ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape,false);host.settle(draw);
     }
 }
+inline ImGuiWindow* results_body() {
+    ImGuiWindow* panel=nullptr;
+    for(auto* window:ImGui::GetCurrentContext()->Windows)
+        if(window->ParentWindow && window->ParentWindow->ID==ImHashStr("Workspace") && std::strstr(window->Name,"###Workbench Bottom Panel")) {
+            panel=window;break;
+        }
+    if(!panel)return nullptr;
+    for(auto* window:ImGui::GetCurrentContext()->Windows)
+        if(window->ParentWindow==panel && window->ChildId==ImHashStr("##Panel body",0,panel->ID))return window;
+    return nullptr;
+}
+inline ImGuiID results_seed(ImGuiWindow* body) {return body?ImHashStr(ui::BottomPanel::results,0,body->ID):0;}
 inline void empty_tables(const std::filesystem::path& dir) {
     auto project=fixture(dir/"t43-empty-tables.qpxproj",32,32);auto doc=project->document(1);
     CellTableOptions table_options;const CellTableRequest request(*doc,{},table_options);check(request.row_count()==0,"Empty all-kept cell request unexpectedly has rows");
     const auto csv=cell_measurements_csv(request);check(csv.find('\n')==csv.size()-1,"Empty all-kept cell export is not header-only");
     auto options=::options(dir,"t43-empty-tables","workflow","tables");dispatch_checks::TraceScope observed;bool seen=false;int stage=0;
     observed.trace.after_frame=[&](const auto&,const auto&){
-        auto* body=dispatch_checks::task_body();if(!body)return;
-        if(stage==0){ImGui::ActivateItemByID(ImHashStr("##value",0,ImHashStr("Scope",0,body->ID)));stage=1;return;}
-        if(stage==1){auto* popup=ImGui::FindWindowByName("##Combo_00");if(popup && popup->Active){const int index=2;const auto seed=ImHashData(&index,sizeof(index),popup->ID);ImGui::ActivateItemByID(ImHashStr(ui::i18n::text("Current image (all kept runs)"),0,seed));stage=2;}return;}
+        auto* body=results_body();const auto seed=results_seed(body);if(!body)return;
+        if(stage==0){ImGui::ActivateItemByID(ImHashStr("##value",0,ImHashStr("Scope",0,seed)));stage=1;return;}
+        if(stage==1){auto* popup=ImGui::FindWindowByName("##Combo_00");if(popup && popup->Active){const int index=2;const auto popup_seed=ImHashData(&index,sizeof(index),popup->ID);ImGui::ActivateItemByID(ImHashStr(ui::i18n::text("Current image (all kept runs)"),0,popup_seed));stage=2;}return;}
         const auto found=observed.workflow.trace.actions.find("Export all kept image cells");if(found==observed.workflow.trace.actions.end())return;
         const auto& action=found->second;check(action.disabled && action.reason==ui::i18n::text("Keep a cell run before exporting.") && action.inline_reason==action.reason,"Empty all-kept Export has no matching disabled/inline reason");seen=true;observed.trace.end_session=true;
     };
@@ -265,11 +281,11 @@ inline void table_keys(const std::filesystem::path& dir) {
             dispatch_checks::TraceScope observed;int stage=0,before_task=-1;bool available=false,done=false,activate_button=false,timed_out=false;std::string last_text;std::optional<ImGuiKeyChord> pending,down;
             const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(15);
             observed.workflow.trace.before_frame=[&](int){if(std::chrono::steady_clock::now()>=deadline){timed_out=true;observed.trace.end_session=true;return;}if(down){dispatch_checks::physical(*down,false);down.reset();}if(pending){dispatch_checks::point_at_canvas();dispatch_checks::physical(*pending,true);down=pending;pending.reset();}};
-            observed.trace.before_context=[&](int){if(activate_button){dispatch_checks::activate(dispatch_checks::task_body(),ui::command_label(command));activate_button=false;}ImGui::LogToBuffer();ImGui::GetCurrentContext()->LogWindow=nullptr;};
+            observed.trace.before_context=[&](int){if(activate_button){auto* body=results_body();dispatch_checks::activate(body,ImHashStr(ui::i18n::label(ui::command_label(command)).c_str(),0,results_seed(body)));activate_button=false;}ImGui::LogToBuffer();ImGui::GetCurrentContext()->LogWindow=nullptr;};
             observed.trace.after_frame=[&](const auto& context,const auto&){
                 last_text=ImGui::GetCurrentContext()->LogBuffer.c_str();ImGui::LogFinish();if(timed_out)return;
-                auto* body=dispatch_checks::task_body();if(!body)return;
-                const auto combo=[&](const char* original){ImGui::ActivateItemByID(ImHashStr("##value",0,ImHashStr(original,0,body->ID)));};
+                auto* body=results_body();const auto seed=results_seed(body);if(!body)return;
+                const auto combo=[&](const char* original){ImGui::ActivateItemByID(ImHashStr("##value",0,ImHashStr(original,0,seed)));};
                 const auto choose=[&](int index,const char* caption){auto* popup=ImGui::FindWindowByName("##Combo_00");if(!popup || !popup->Active)return false;const auto seed=ImHashData(&index,sizeof(index),popup->ID);ImGui::ActivateItemByID(ImHashStr(ui::i18n::text(caption),0,seed));return true;};
                 if(stage==0){combo("Table");stage=1;return;}
                 if(stage==1){if(choose(cells?0:1,cells?"Cells":"ROI channel means"))stage=2;return;}

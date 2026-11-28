@@ -64,6 +64,12 @@ struct Typing {
 inline void names(const std::filesystem::path& dir) {
     for(const std::string mode:{"enter","escape","same","selection"}) {
         Scene scene(dir,"name-"+mode);const auto first=scene.doc->add_rectangle({8,8,30,40},"First"),second=scene.doc->add_rectangle({70,8,30,40},"Second");scene.doc->clear_history();
+        ui::LayoutTrace layout;
+        struct RestoreLayout {
+            ui::LayoutTrace* previous=ui::layout_trace;
+            ~RestoreLayout(){ui::layout_trace=previous;}
+        } restore;
+        if(mode=="selection")ui::layout_trace=&layout;
         const bool drawing=mode=="enter" || mode=="escape";
         if(drawing) {scene.options.inputs.push_back(key(3,GuiInputKind::PolygonKey));int frame=4;
             for(const Point p:{Point{12,12},Point{60,12},Point{60,60}}) {auto input=key(frame++,GuiInputKind::LeftDown);input.target=GuiInputTarget::Image;input.x=p.x;input.y=p.y;scene.options.inputs.push_back(input);input.frame=frame++;input.kind=GuiInputKind::LeftUp;scene.options.inputs.push_back(input);}}
@@ -82,8 +88,12 @@ inline void names(const std::filesystem::path& dir) {
         scene.before=[&]{
             if(stage==1 && (!drawing || scene.commands.draft_points==3) && typing.step(scene.snapshot.scope.trace)){stage=2;return;}
             if(stage==2){
-                if(mode=="selection") {auto* pane=ImGui::FindWindowByName(GuiWorkspace::objects_pane);if(!pane)return;ImGuiWindow* list=nullptr;for(auto* child:pane->DC.ChildWindows)if(std::string(child->Name).find("Object list")!=std::string::npos)list=child;check(list,"Name selection list missing");
-                    scene.mouse=ImVec2{list->DC.CursorStartPos.x+40,list->DC.CursorStartPos.y+1.5f*ImGui::GetTextLineHeightWithSpacing()};stage=7;
+                if(mode=="selection") {
+                    const auto control=rmlui_visual::collection_control_id("annotations",std::to_string(second),"annotations");
+                    const auto& items=layout.items;
+                    const auto row=std::find_if(items.begin(),items.end(),[&](const auto& item){return item.command==control;});
+                    if(row==items.end())return;
+                    scene.mouse=row->rect.GetCenter();stage=7;
                 }else {scene.pending=mode=="escape"?GuiInputKind::EscapeKey:GuiInputKind::FinishKey;stage=3;}
                 return;
             }

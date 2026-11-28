@@ -152,6 +152,13 @@ int main(int argc,char** argv) {std::cout<<std::unitbuf;std::cerr<<std::unitbuf;
         check(lang::matches_search(lang::languages[4],"PT-br"),"code search");
         check(lang::matches_search(lang::languages[10],"РУСС"),"Cyrillic case folding");
         check(lang::matches_search(lang::languages[15],"TIẾNG"),"Vietnamese case folding");
+        check(lang::matches_search(lang::languages[2],u8"FRANC\u0327AIS"),"Decomposed language name search");
+        using rmlui_visual::fold_search_text;
+        check(fold_search_text(u8"Straße\u00a0ΟΣ") == fold_search_text(u8"STRASSE\tος"),
+            "Full Unicode folding and whitespace");
+        check(fold_search_text(u8"Re\u0301sume\u0301") == fold_search_text(u8"RÉSUMÉ") &&
+            fold_search_text(u8"RÉSUMÉ") != fold_search_text("RESUME"),"Canonical matching preserves accents");
+        check(fold_search_text(u8"É" "\xff" "A") == u8"é a","Malformed UTF-8 separates searchable runs");
     }
     check(lang::state.choice==initial.choice && lang::state.effective==initial.effective && lang::state.forced==initial.forced,"session leaked language state");
     std::cout<<"GUI i18n: "<<keys.size()<<" entries, "<<codes.size()<<" languages; catalogue, formats, identity, detection, preference and session checks passed\n";

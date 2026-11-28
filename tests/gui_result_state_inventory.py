@@ -1,4 +1,5 @@
 """Source-only guard for the GUI result vocabulary; no native execution or fixtures."""
+import functools
 import json
 import re
 from pathlib import Path
@@ -26,9 +27,14 @@ def inventory():
     return [(family.lower(), token, family + "State::" + state)
             for token, family, state in re.findall(r'\{"([^"]+)",(Run|Record|Export|Recovery|SourceMetadata)State::(\w+)\}', text)]
 
+@functools.lru_cache(maxsize=64)
 def lex(source):
-    return [(m.group(), source.count("\n", 0, m.start()) + 1)
-            for m in LEX.finditer(source) if not m.group().startswith(("//", "/*"))]
+    out = []; line = 1; last = 0
+    for m in LEX.finditer(source):
+        start = m.start()
+        line += source.count("\n", last, start); last = start
+        if not m.group().startswith(("//", "/*")): out.append((m.group(), line))
+    return tuple(out)
 
 def compared_fields(source):
     ts = lex(source)
@@ -41,15 +47,17 @@ def compared_fields(source):
         if step > 0:
             while i+2 < len(ts) and ts[i+1][0] in (".", "->"):
                 i += 2
-        return ts[i][0] if 0 <= i < len(ts) else ""
+        if not 0 <= i < len(ts): return ""
+        # Classify the receiver after rewinding a call or walking a member chain.
+        # A local `state` declaration cannot change the meaning of `job.state()`.
+        member = i > 0 and ts[i-1][0] in (".", "->")
+        return ("." if member else "") + ts[i][0]
     for i, (token, line) in enumerate(ts):
         if token not in ("==", "!="): continue
         for si, ei, step in [(i+1, i-1, -1), (i-1, i+1, 1)]:
             if si < 0 or si >= len(ts) or not ts[si][0].startswith('"'): continue
             field = name(ei, step)
-            if STATE.fullmatch(field):
-                if step < 0 and ei > 0 and ts[ei-1][0] in (".", "->"):
-                    field = "." + field
+            if STATE.fullmatch(field.lstrip(".")):
                 yield json.loads(ts[si][0]), line, field
 
 def compared(source):
@@ -60,6 +68,10 @@ def emitted(source):
     for i, (field, line) in enumerate(ts[:-1]):
         if not STATE.fullmatch(field) or field in {"interchange_status", "clipboard_status", "status"}: continue
         if ts[i+1][0] not in ("=", "{"): continue
+        if i+2 < len(ts) and ts[i+2][0] == "[":
+            body = next((j for j in range(i+3, len(ts)) if ts[j][0] in ("{", ";")), len(ts))
+            if body < len(ts) and ts[body][0] == "{" and ts[body-1][0] == "ActionStatus":
+                continue  # The typed callback returns command availability and its diagnostic.
         # Stop at the assignment/initializer boundary, preserving ternary arms.
         depth = 0
         for token, at in ts[i+2:]:
@@ -101,19 +113,19 @@ def observations():
     gui = [p for p in sorted((ROOT / "cpp").glob("gui*.*")) if p.suffix in (".cpp", ".hpp") and p.name != "gui_result_state.hpp"]
     rows = []
     for p in sources + gui:
-        source = p.read_text(encoding="utf8")
+        source = p.read_text(encoding="utf8"); lines = source.splitlines()
         for token, line in emitted(source):
-            context = source.splitlines()[line-1]
+            context = lines[line-1]
             family = "recovery" if "base_status" in context or (p.name == "project_recovery.cpp" and "unavailable_status" in context) else "record" if "record_status=" in context else "export" if token in {"saving", "writing", "exporting", "clearing"} else "run"
             rows.append((family, token, str(p.relative_to(ROOT)).replace("\\", "/"), line))
         if p.name in records:
             family = "sourcemetadata" if p.name == "source_identity.cpp" else "record"
             for token, line in record_returns(source): rows.append((family, token, str(p.relative_to(ROOT)).replace("\\", "/"), line))
     for p in gui:
-        source = p.read_text(encoding="utf8")
+        source = p.read_text(encoding="utf8"); lines = source.splitlines()
         for token, line, field in compared_fields(source):
-            context = source.splitlines()[line-1]
-            preceding = "\n".join(source.splitlines()[:line])
+            context = lines[line-1]
+            preceding = "\n".join(lines[:line])
             declarations = list(re.finditer(r'const auto '+re.escape(field)+r'\s*=([^;]+);', preceding))
             record_local = declarations and re.search(r'\w+_status\(', declarations[-1][1])
             family = "recovery" if field.lstrip(".") == "base_status" else "record" if field.endswith("_status") or record_local else "export" if token in {"saving", "writing", "exporting", "clearing"} else "run"

@@ -188,7 +188,7 @@ class GuiRaw {
             ui::DataTextf("Fully supported samples: %llu",static_cast<unsigned long long>(stats.valid_pixels));
         } else ui::DataTextf("Valid pixels: %llu",static_cast<unsigned long long>(stats.valid_pixels));
         if(ImGui::BeginTable("raw means",4,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY,{0,150.f*scale})) {
-            ImGui::TableSetupColumn("Channel");ImGui::TableSetupColumn("Mean");ImGui::TableSetupColumn("Finite");ImGui::TableSetupColumn("Nonfinite");ImGui::TableHeadersRow();
+            ui::TableSetupColumn("Channel");ui::TableSetupColumn("Mean");ui::TableSetupColumn("Finite");ui::TableSetupColumn("Nonfinite");ImGui::TableHeadersRow();
             ImGuiListClipper clip;clip.Begin(int(stats.means.size()));std::size_t inspected=0;
             while(clip.Step()) for(int i=clip.DisplayStart;i<clip.DisplayEnd && inspected<512;++i) {
                 ++inspected;ImGui::TableNextRow();ImGui::TableNextColumn();ui::DataText(result.metadata().channel_names[i].c_str());ImGui::TableNextColumn();
@@ -310,7 +310,7 @@ public:
             const auto available=availability(target);const auto pressed=ui::AvailableButton(text,available,target==GuiInputTarget::MeasureRawRegion?ui::design::Action::Primary:ui::design::Action::Secondary);remember(target,!available.enabled);
             if(target==GuiInputTarget::MeasureRawRegion)ui::WorkflowReason(text,available);return pressed;
         };
-        auto tab=[&](const char* title,int number,GuiInputTarget target) {const auto shown=ImGui::BeginTabItem(title,nullptr,activate_tab_ && number==initial_tab_?ImGuiTabItemFlags_SetSelected:0);remember(target,false);return shown;};
+        auto tab=[&](const char* title,int number,GuiInputTarget target) {const auto shown=ui::BeginTabItem(title,nullptr,activate_tab_ && number==initial_tab_?ImGuiTabItemFlags_SetSelected:0);remember(target,false);return shown;};
         auto perform=[&](auto&& action) {try {error_.clear();action();}catch(const std::exception& error) {failure(error);task_="failed";}};
         if(metadata_) ui::DataTextWrapped("%s / %u channels / %u Z planes / %u timepoints",sample_name(metadata_->sample_type).c_str(),metadata_->channels,metadata_->z_planes,metadata_->timepoints);
         else {ui::DataTextWrapped("Channels: %s",ui::caption(ui::parse_run_state(state_),state_).c_str());if(state_=="unsupported") ui::DataTextWrapped("Open a quantitative OME-TIFF or local OME-Zarr image.");else if(state_=="failed" || state_=="cancelled") {ui::CaptionedStrip retry("Channel metadata",1);retry.next();if(ui::IconButton("Retry channel metadata",ui::Icon::Refresh))state_="waiting";}}

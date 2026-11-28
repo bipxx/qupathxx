@@ -108,9 +108,10 @@ public:
     void set_h5ad_inputs(const std::string& input,const std::string& store,const H5adOptions& options) {
         if(job_.busy())throw std::logic_error("Import is busy");indexed().set_h5ad(input,store,options);indexed_mode_=true;embedded_=true;invalidate();
     }
-    void open(const Project* current=nullptr) {
+    void open(const Project* current=nullptr,std::uint64_t active_image=0) {
         open_=true;if(request_.input_project.empty() && request_.image_path.empty() && current && !current->path().empty()) {
-            use_project_=true;copy(Base,current->path());request_.image_id=current->active_image()?current->active_image():1;
+            use_project_=true;copy(Base,current->path());
+            request_.image_id=active_image?active_image:current->active_image()?current->active_image():1;
             try{read_images();}catch(const std::exception& e){error_=e.what();}
         } else if(request_.input_project.empty() && request_.image_path.empty())use_project_=false;
     }

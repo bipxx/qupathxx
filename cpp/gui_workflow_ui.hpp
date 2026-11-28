@@ -10,7 +10,15 @@
 #include <functional>
 
 namespace qpx::ui {
-struct WorkflowActionTrace {Rect bounds;std::string caption;bool enabled=false;bool primary=false;std::size_t order=0;std::string reason,inline_reason;bool disabled=false;};
+struct WorkflowActionTrace {
+    Rect bounds;
+    std::string caption;
+    bool enabled=false,primary=false;
+    std::size_t order=0;
+    std::string reason,inline_reason;
+    bool disabled=false;
+    ImGuiID widget=0,window=0;
+};
 struct WorkflowResultTrace {AnalysisKind kind;std::array<double,3> means;std::uint64_t record_id;bool nucleus;std::string caption;};
 struct WorkflowTrace {
     std::map<std::string,WorkflowActionTrace> actions;
@@ -38,7 +46,8 @@ inline void trace_workflow_action(const char* original,const char* caption,desig
     const auto order=workflow_trace->actions.size();
     workflow_trace->actions[original]={{lo.x,lo.y,size.x,size.y},caption,enabled,role==design::Action::Primary,order,
         !enabled && availability.reason?i18n::text(availability.reason):"",{},
-        bool(ImGui::GetCurrentContext()->LastItemData.ItemFlags&ImGuiItemFlags_Disabled)};
+        bool(ImGui::GetCurrentContext()->LastItemData.ItemFlags&ImGuiItemFlags_Disabled),
+        ImGui::GetItemID(),ImGui::GetCurrentWindow()->ID};
 }
 // Caption changes never change the identity of an existing control. Explicit
 // English suffixes also survive localization and the private replay contracts.
@@ -73,24 +82,28 @@ inline void WorkflowTooltip(const char* caption,const char* shortcut,Availabilit
         ui::DataText(i18n::text(availability.reason));
         ImGui::PopTextWrapPos();ImGui::EndTooltip();
     }
-    else if(shortcut && *shortcut)ImGui::SetTooltip("%s (%s)",i18n::text(caption),shortcut);
+    else if(shortcut && *shortcut)SetTooltip("%s (%s)",i18n::text(caption),shortcut);
 }
-inline bool WorkflowAction(const char* original,design::Action role,Availability availability,const char* formatted_caption=nullptr) {
-    const auto& info=workflow_command(original);
-    const auto* caption=formatted_caption?formatted_caption:info.caption;const auto* shortcut=command_chord(info.id);
-    const auto* label=formatted_caption?nullptr:command_label(info.id);
-    const auto dynamic_label=formatted_caption?workflow_label(original,caption):std::string{};
+inline bool workflow_action_button(const char* original,const char* label,const char* caption,const char* shortcut,
+        design::Action role,Availability availability) {
     ImGui::BeginDisabled(!availability.enabled);
-    const bool pressed=Button(formatted_caption?dynamic_label.c_str():label,{},role);
+    const bool pressed=Button(label,{},role);
     trace_workflow_action(original,caption,role,availability);
     WorkflowTooltip(caption,shortcut,availability);ImGui::EndDisabled();
     return pressed;
 }
+inline bool WorkflowAction(const char* original,design::Action role,Availability availability,const char* formatted_caption=nullptr) {
+    const auto& info=workflow_command(original);
+    const auto* caption=formatted_caption?formatted_caption:info.caption;const auto* shortcut=command_chord(info.id);
+    const auto dynamic_label=formatted_caption?workflow_label(original,caption):std::string{};
+    const auto* label=formatted_caption?dynamic_label.c_str():command_label(info.id);
+    return workflow_action_button(original,label,caption,shortcut,role,availability);
+}
 inline bool WorkflowAction(const char* original,design::Action role=design::Action::Secondary,const char* formatted_caption=nullptr) {
     return WorkflowAction(original,role,{},formatted_caption);
 }
-inline bool WorkflowIcon(const char* original,Icon icon,Availability availability={}) {
-    const auto& info=workflow_command(original);
+inline bool workflow_icon_button(CommandId id,Icon icon,Availability availability) {
+    const auto& info=command(id);
     const auto* caption=info.caption;const auto* shortcut=command_chord(info.id);
     const auto* label=command_label(info.id);
     std::optional<CaptionedStrip> status;
@@ -98,8 +111,11 @@ inline bool WorkflowIcon(const char* original,Icon icon,Availability availabilit
     ImGui::BeginDisabled(!availability.enabled);
     const bool pressed=IconButton(label,icon,design::Action::Ghost,shortcut?shortcut:"");
     trace_layout_command(info.legacy_id);
-    trace_workflow_action(original,caption,design::Action::Secondary,availability);
+    trace_workflow_action(info.legacy_id,caption,design::Action::Secondary,availability);
     WorkflowTooltip(caption,shortcut,availability);ImGui::EndDisabled();return pressed;
+}
+inline bool WorkflowIcon(const char* original,Icon icon,Availability availability={}) {
+    return workflow_icon_button(workflow_command(original).id,icon,availability);
 }
 inline bool AvailableButton(const char* original,Availability availability,design::Action role=design::Action::Secondary,const char* trace_caption=nullptr) {
     ImGui::BeginDisabled(!availability.enabled);

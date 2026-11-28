@@ -1,0 +1,24 @@
+{
+    "apiVersion": 4,
+    "id": "org.qupathxx.archived-results",
+    "title": "Archived Results",
+    "views": [
+        {
+            "id": "runs",
+            "title": "Archived Results",
+            "provider": "qupathxx.archived-results",
+            "moveTargets": ["primarySidebar", "secondarySidebar"],
+            "emptyMessage": "Open an image to inspect its archived results."
+        }
+    ],
+    "commands": [
+        {"id": "open", "title": "Open Archived Results", "revealView": "runs"},
+        {
+            "id": "latest",
+            "title": "Open latest kept result",
+            "handler": "qupathxx.archived-results.latest",
+            "editor": true,
+            "view": "runs"
+        }
+    ]
+}

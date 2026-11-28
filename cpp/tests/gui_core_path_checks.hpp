@@ -31,6 +31,9 @@ inline void controls(const std::filesystem::path& directory) {
         dialog_contract_checks::Fixture host;ui::i18n::choose(locale);auto& io=ImGui::GetIO();io.DisplaySize={1440,1100};
         if(locale==2){ImGui::GetStyle().ScaleAllSizes(2);ImGui::GetStyle().FontSizeBase=32;}
         bool open_requested=false;int reader=0;
+        const std::vector<detail::ProjectReaderChoice> readers{{"auto","Auto"},{"ppm","PPM"}};
+        rmlui_visual::ActionRegistry actions;
+        ui::add_command_action(actions,ui::CommandId::Project_SubmitOpen,"Project","",{},[&]{open_requested=true;},[]{return rmlui_visual::ActionStatus{};});
         auto frame=[&](bool draw_all=false) {
             ImGui::NewFrame();ui::begin_frame();ImGui::SetNextWindowPos({0,0});ImGui::SetNextWindowSize({620,1000});ImGui::Begin("Project forms");
             ImGui::LogToBuffer();
@@ -38,8 +41,9 @@ inline void controls(const std::filesystem::path& directory) {
                 const auto expected=ImHashStr("##value",0,ImHashStr(Access::spec(*field).label,0,ImGui::GetCurrentWindow()->IDStack.back()));
                 ui::SetNextItemWidth(-1);field->draw(context,false,[&]{check(ImGui::GetItemID()==expected,"Path replay target left the exact original input ID");});
             }else {
-                forms->draw_save(context,false,[]{});open_requested=forms->draw_open(context,false,false,false,nullptr,host.owner).open;
-                forms->draw_image(context,false,true,{},reader,std::string("Auto\0PPM\0\0",10));
+                forms->draw_save(context,actions,false,[]{});
+                forms->draw_open(context,actions,false,false,nullptr,host.owner);
+                forms->draw_image(context,actions,false,{},reader,readers);
             }
             const std::string text=ImGui::GetCurrentContext()->LogBuffer.c_str();ImGui::LogFinish();
             check(ui::layout_stats.overflow_items==0,"Core paths/forms overflow at normal/French 200%: "+ui::layout_stats.first_overflow);

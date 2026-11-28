@@ -1,6 +1,8 @@
 #include "gui_cell_record_rows.hpp"
+#include "gui_kept_results.hpp"
 #include "gui_result_state.hpp"
 #include "gui_analysis_tasks.hpp"
+#include "gui_analysis_actions.hpp"
 #include <iterator>
 #include <initializer_list>
 #include "qupathxx/object_properties.hpp"
@@ -29,6 +31,13 @@
 #include "gui_thumbnail.hpp"
 #include "gui_project_thumbnails.hpp"
 #include "gui_workspace.hpp"
+#include "gui_accessibility.hpp"
+#include "gui_activity_collection.hpp"
+#include "gui_annotation_tree.hpp"
+#include "gui_collection_controls.hpp"
+#include "gui_components.hpp"
+#include "gui_jobs.hpp"
+#include "gui_job_view.hpp"
 #include "gui_tool_catalog.hpp"
 #include "gui_scale.hpp"
 #include "gui_status_summary.hpp"
@@ -67,7 +76,12 @@
 #include "gui_workflow_ui.hpp"
 #include "gui_kept_counts.hpp"
 #include "gui_dialogs.hpp"
-#include "gui_header.hpp"
+#include "gui_workbench_actions.hpp"
+#include "gui_command_palette.hpp"
+#include "gui_view_placement.hpp"
+#include "gui_slide_navigation.hpp"
+#include "gui_workbench_chrome.hpp"
+#include "gui_settings_dialog.hpp"
 #include "gui_theme.hpp"
 #include "gui_object_classifier.hpp"
 #include "gui_pixel_classifier.hpp"
@@ -102,7 +116,7 @@ void image_data_value(const std::string& key,const ImageDataValue& v) {
     const auto* list=std::get_if<ImageDataValue::List>(&v.value);const auto* map=std::get_if<ImageDataValue::Map>(&v.value);
     if(list || map) {
         const auto size=list?list->size():map->size();
-        if(ImGui::TreeNodeEx("value",size<=8?ImGuiTreeNodeFlags_DefaultOpen:0,"%s (%s, %zu)",label,list?"list":"map",size)) {
+        if(ui::TreeNodeEx("value",size<=8?ImGuiTreeNodeFlags_DefaultOpen:0,"%s (%s, %zu)",label,list?"list":"map",size)) {
             if(list)for(std::size_t i=0;i<list->size();++i)image_data_value(std::to_string(i),(*list)[i]);
             else for(const auto& [k,item]:*map)image_data_value(k,item);
             ImGui::TreePop();
@@ -153,6 +167,122 @@ void draw_shape(ImDrawList* draw,const Roi& geometry,const Viewport& view,ImVec2
         draw->AddPolyline(vertices.data(),static_cast<int>(vertices.size()),color,2.f,geometry.is_area()?ImDrawFlags_Closed:0);
     }
 }
+void draw_slide_tiles(ImDrawList* draw,GuiTiles& tiles,const TilePlan& plan,const Viewport& viewport,ImVec2 offset) {
+    for(const auto& tile:plan.tiles)if(auto texture=tiles.texture(tile)) {
+        draw->AddImage(static_cast<ImTextureID>(texture),screen(viewport,{tile.bounds.x,tile.bounds.y},offset),
+            screen(viewport,{tile.bounds.x+tile.bounds.width,tile.bounds.y+tile.bounds.height},offset));
+    }
+}
+std::vector<std::uint64_t> visible_slide_objects(const Document& document,const Viewport& viewport,ImVec2 size) {
+    const auto visible_min=viewport.screen_to_image({0,0}),visible_max=viewport.screen_to_image({size.x,size.y});
+    return document.query_region({visible_min.x,visible_min.y,visible_max.x-visible_min.x,visible_max.y-visible_min.y});
+}
+void draw_slide_annotations(ImDrawList* draw,const Document& document,const ObjectSelection& selection,
+        const std::vector<std::uint64_t>& visible,std::uint64_t selected,const Viewport& viewport,ImVec2 offset,bool objects_visible) {
+    // Dense selections use one sorted walk. Sparse ones retain tree lookups.
+    const auto count=selection.size();
+    const bool all_selected=count==document.objects().size();
+    const bool merge_selection=objects_visible && !all_selected && count>=64 && visible.size()>=64 && visible.size()>=count/4;
+    const auto selected_ids=merge_selection?selection.ids():std::vector<std::uint64_t>{};
+    auto cursor=selected_ids.begin();
+    if(objects_visible)for(const auto id:visible) {
+        bool is_selected=all_selected;
+        if(merge_selection) {
+            while(cursor!=selected_ids.end() && *cursor<id)++cursor;
+            is_selected=cursor!=selected_ids.end() && *cursor==id;
+        } else if(!all_selected && count)is_selected=selection.contains(id);
+        const auto& object=document.objects().at(id);
+        auto color=is_selected?IM_COL32(255,205,85,255):IM_COL32(65,225,190,255);
+        if(!is_selected && !object.class_name.empty()) {
+            const auto found=document.classes().find(object.class_name);
+            if(found!=document.classes().end()) {
+                const auto rgb=found->second.color;
+                color=IM_COL32((rgb>>16)&255,(rgb>>8)&255,rgb&255,255);
+            }
+        }
+        if(!is_selected)if(const auto rgb=object.color_rgb())color=IM_COL32((*rgb>>16)&255,(*rgb>>8)&255,*rgb&255,255);
+        if(!is_selected && object.tma_core && object.tma_core->missing())color=IM_COL32(145,145,145,230);
+        draw_shape(draw,object.geometry,viewport,offset,color);
+        if(object.nucleus)draw_shape(draw,*object.nucleus,viewport,offset,IM_COL32(195,145,255,255));
+        // Keep annotation and selected labels at low zoom.
+        if(!object.is_detection() || object.id==selected) {
+            const auto bounds=object.geometry.bounds();
+            draw->AddText(screen(viewport,{bounds.x,bounds.y},offset),color,object.name.c_str());
+        }
+    }
+}
+void draw_slide_scale(ImDrawList* draw,const Document& document,const Viewport& viewport,ImVec2 offset,ImVec2 size,float scale) {
+    if(!document.pixel_width_um())return;
+    const auto target=120/viewport.zoom * *document.pixel_width_um();
+    if(!(target>0 && std::isfinite(target)))return;
+    const auto magnitude=std::pow(10.,std::floor(std::log10(target)));
+    const auto nice=std::floor(target/magnitude)*magnitude;
+    const auto length=static_cast<float>(nice/ *document.pixel_width_um()*viewport.zoom);
+    const ImVec2 start{offset.x+20,offset.y+size.y-30};
+    const auto bar=scale_bar_layout(ImGui::GetTextLineHeight(),scale);
+    draw->AddLine(start,{start.x+length,start.y},IM_COL32_BLACK,bar.thickness+2*bar.outline);
+    draw->AddLine(start,{start.x+length,start.y},IM_COL32_WHITE,bar.thickness);
+    auto label=std::to_string(nice);label.erase(label.find_last_not_of('0')+1);if(!label.empty() && label.back()=='.')label.pop_back();
+    label+=" ";label+=ui::unit::um;
+    const ImVec2 label_at{start.x,start.y-bar.label_offset_y};
+    for(const auto delta:std::array<ImVec2,4>{{{-bar.outline,0},{bar.outline,0},{0,-bar.outline},{0,bar.outline}}})
+        draw->AddText({label_at.x+delta.x,label_at.y+delta.y},IM_COL32_BLACK,label.c_str());
+    draw->AddText(label_at,IM_COL32_WHITE,label.c_str());
+}
+
+ImU32 canvas_backdrop_color() {
+    const auto& p=ui::design::colors();
+    return ImGui::ColorConvertFloat4ToU32(ui::design::color(
+        ui::design::state.contrast?ui::design::state.contrast->window:p.bg_void));
+}
+ImU32 canvas_notice_color(bool warning=true) {
+    const auto& p=ui::design::colors();
+    if(ui::design::state.contrast)
+        return ImGui::ColorConvertFloat4ToU32(ui::design::color(ui::design::state.contrast->text));
+    return ImGui::ColorConvertFloat4ToU32(ui::design::color(warning?p.warning:p.text_secondary));
+}
+
+class ComparisonCanvas {
+    std::shared_ptr<ImageServer> server_;
+    std::unique_ptr<GuiTiles> tiles_;
+    TilePlan plan_;
+    std::tuple<double,double,double,float,float,float> plan_inputs_{};
+public:
+    void reset() {tiles_.reset();server_.reset();}
+    bool settled() const {return !tiles_ || (!tiles_->pending() && tiles_->error().empty());}
+    void draw(const Document& document,const ObjectSelection& selection,const Viewport& viewport,const DisplaySettings& display,
+            ImVec2 offset,ImVec2 size,float scale,bool objects_visible) {
+        const auto server=document.server();
+        const bool changed=server!=server_;
+        if(changed) {
+            tiles_=std::make_unique<GuiTiles>(server);
+            server_=server;
+        }
+        const auto dpi=std::max(ImGui::GetIO().DisplayFramebufferScale.x,ImGui::GetIO().DisplayFramebufferScale.y);
+        const auto inputs=std::make_tuple(viewport.origin.x,viewport.origin.y,viewport.zoom,size.x,size.y,dpi);
+        if(changed || inputs!=plan_inputs_) {
+            plan_=plan_view_tiles(server->metadata(),viewport,size.x,size.y,dpi,256,128);
+            plan_inputs_=inputs;
+        }
+        tiles_->set_display(display);
+        tiles_->update(plan_);
+        auto* draw=ImGui::GetWindowDrawList();
+        const ImVec2 end{offset.x+size.x,offset.y+size.y};
+        draw->PushClipRect(offset,end,true);
+        draw->AddRectFilled(offset,end,canvas_backdrop_color());
+        draw_slide_tiles(draw,*tiles_,plan_,viewport,offset);
+        if(objects_visible)draw_slide_annotations(draw,document,selection,visible_slide_objects(document,viewport,size),
+            selection.primary(),viewport,offset,true);
+        draw_slide_scale(draw,document,viewport,offset,size,scale);
+        const auto& error=tiles_->error();
+        if(!error.empty() || tiles_->pending() || plan_.truncated) {
+            const auto* message=!error.empty()?error.c_str():plan_.truncated?
+                "View exceeds tile limit; zoom in for complete coverage":"Loading image...";
+            draw->AddText({offset.x+12,offset.y+12},canvas_notice_color(true),message);
+        }
+        draw->PopClipRect();
+    }
+};
 struct Session {
     GLFWwindow* window = nullptr;
     bool context = false, platform = false, renderer = false;
@@ -218,6 +348,7 @@ QPX_GUI_NOINLINE TissueRequest make_tissue_request(const Document& document,std:
     bool nucleus,std::optional<double> minimum,std::optional<double> maximum,const Transform& make_transform) {
     auto p=parameters;p.feature=static_cast<TissueFeature>(feature);p.connectivity=connectivity?8:4;
     if(grid) {
+        p.level=0;
         const auto transform=make_transform(feature!=0);
         if(detail::analysis_inputs_trace)detail::analysis_inputs_trace->tissue_request_stains=transform.stains();
         return TissueRequest::for_grid_roi(document,selected,transform,*grid,p,nucleus,minimum,maximum);
@@ -231,7 +362,8 @@ QPX_GUI_NOINLINE CellRequest make_cell_request(const Document& document,std::uin
     const CellParameters& parameters,int feature,int connectivity,const std::optional<NominalCellRoiSampling>& nominal,
     const std::optional<GridCellSampling>& grid,const GridCellParameters& grid_cells,
     std::optional<double> minimum,std::optional<double> maximum,const Transform& make_transform) {
-    auto p=parameters;p.feature=static_cast<TissueFeature>(feature);p.connectivity=connectivity?8:4;
+    auto p=parameters;p.feature=static_cast<TissueFeature>(feature);
+    p.connectivity=(connectivity || p.algorithm==CellAlgorithm::SampledLogWatershedBodies)?8:4;
     if(nominal) {
         const auto transform=make_transform(grid_cells.feature!=TissueFeature::OpticalDensitySum);
         return CellRequest::for_nominal_roi(document,selected,transform,nominal->downsample,nominal->context_x,nominal->context_y,grid_cells,nominal->sampling);
@@ -387,8 +519,28 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     if(options.docked_workspace) ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     ui::i18n::Session language_session;
     ui::design::Session design_session;
-    GuiWorkspace workspace(options);
-    const std::array<ImGuiID,5> command_workspace_windows={ImHashStr("Workspace"),ImHashStr(GuiWorkspace::project_pane),ImHashStr(GuiWorkspace::image_pane),ImHashStr(GuiWorkspace::objects_pane),ImHashStr(GuiWorkspace::workflow_pane)};
+    detail::ArchivedResultExtension archived_extension;
+    std::optional<rmlui_visual::ActionContext> inspect_document;
+    GuiWorkspace workspace(options,[&](auto& extensions) {
+        archived_extension.register_capabilities(extensions);
+        extensions.register_action("workbench.document.inspect",[&](const auto& target) {inspect_document=target;});
+    });
+    auto& preferences=workspace.preferences;
+    const ui::CommandShortcutScope shortcut_scope(preferences.shortcuts());
+    if(!ui::i18n::state.forced)ui::i18n::choose(ui::i18n::exact_language(preferences.language()).value_or(-1));
+    if(!ui::design::state.forced)ui::design::state.choice=*ui::design::parse(preferences.theme());
+    const bool desktop_slides=workspace.enabled() && ui::desktop_application;
+    ui::SlideSession slide_session;
+    ui::GuiSlideNavigation slide_navigation;
+    ui::SlideBreadcrumbs slide_breadcrumbs;
+    ui::SlideZoomMenu slide_zoom_menu;
+    ui::WorkbenchNoticeOverlay notice_overlay;
+    ComparisonCanvas comparison_canvas;
+    std::map<std::size_t,ComparisonCanvas> extra_canvases;
+    auto active_image=options.project?options.project->active_image():0;
+    const std::array command_workspace_windows={ImHashStr("Workspace"),ImHashStr(GuiWorkspace::project_pane),
+        ImHashStr(GuiWorkspace::image_pane),ImHashStr(GuiWorkspace::objects_pane),ImHashStr(GuiWorkspace::workflow_pane),
+        ImHashStr(GuiWorkspace::primary_views_pane),ImHashStr(GuiWorkspace::secondary_views_pane)};
     ui::PathContext path_context{{},&workspace.projects.last_directory};
     auto genes_owner=std::make_unique<detail::GuiGeneDisplay>();auto& genes=*genes_owner;genes.load_preference(workspace.gene_preference);
     auto spatial_import=std::make_unique<detail::GuiSpatialImporter>();
@@ -405,9 +557,24 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     char tool_search[128]={};
     auto& project_form=forms.shown;
     auto& focus_add_image=forms.focus_image;auto& focus_open_project=forms.focus_open;auto& focus_save_project=forms.focus_save;
+    bool table_export_form=workspace.enabled() && workspace.workflow_task()==Task::Tables;
+    bool reset_results_scroll=false,focus_kept_export=false;
+    if(table_export_form)workspace.select_task(Task::Measurements);
     Task last_workflow_task=workspace.workflow_task();
     int pending_language=-2;bool language_requested=false,language_dialog_active=false;char language_search[128]{};
     detail::GuiHelpWindow help_window;
+    ui::GuiSettingsDialog settings_dialog;
+    ui::GuiActionPicker command_palette{"##Workbench command palette"};
+    ui::GuiActionPicker toolbar_menu{"##Slide tool overflow"};
+    std::vector<rmlui_visual::ActionTarget> editor_toolbar_actions;
+    std::vector<rmlui_visual::ActionTarget> selection_analysis_targets;
+    std::string palette_view;
+    std::string command_center_view;
+    ui::GuiExtensionRowActions extension_row_actions;
+    ui::GuiExtensionManager extension_manager;
+    ui::GuiViewPlacement view_placement;
+    int focus_cycle=0;
+    std::string popup_return_focus;
     auto pixel_classifier_owner=std::make_unique<detail::GuiPixelClassifier>(options);auto& pixel_classifier=*pixel_classifier_owner;
     auto raw_pixel_owner=std::make_unique<detail::GuiRawPixel>(options);auto& raw_pixel=*raw_pixel_owner;
     for(auto* field:tma.paths())all_paths.push_back(field);
@@ -429,7 +596,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         {Tool::Spatial,[&]{spatial.open();}},
         {Tool::Genes,[&]{genes.open();}},
         {Tool::Registration,[&]{landmark_registration.open();}},
-        {Tool::SpatialImport,[&]{spatial_import->open(options.project.get());}},
+        {Tool::SpatialImport,[&]{spatial_import->open(options.project.get(),active_image);}},
         {Tool::Batch,[&]{batch.open();}},
         {Tool::Tma,[&]{tma.open();}},
         {Tool::Density,[&]{project_density.open();}},
@@ -440,10 +607,33 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         {ui::ToolChild::Unmixing,[&]{fluorescence.unmixing_tool().open();}},
         {ui::ToolChild::SavedStreams,[&]{pixel_classifier.open_saved_streams();}}
     });
-    ui::apply_desktop_theme();
+    auto& actions=workspace.actions();
+    ui::GuiWorkbenchActions workbench_actions(actions,tools);
     auto& style = ImGui::GetStyle();
-    ImGuiStyle base_style=style;auto applied_theme=ui::design::current();
-    double ui_multiplier=options.ui_scale;
+    auto appearance=ui::design::read_appearance();
+    ui::design::apply(style,appearance.theme,appearance.contrast);
+    ImGuiStyle base_style=style;
+    double ui_multiplier=(ui::desktop_application && ui::desktop_application->explicit_scale) ||
+        options.ui_scale!=1?options.ui_scale:preferences.scale();
+    const auto edit_setting=[&](ui::SettingScope scope,bool key,std::string_view id,std::optional<ui::SettingValue> value) {
+        const auto old_theme=preferences.theme(),old_language=preferences.language();
+        const auto old_scale=preferences.scale();
+        if(!preferences.change(scope,key,id,std::move(value)))return false;
+        const auto changed_here=[&](std::string_view setting) {
+            return !key && id==setting && (scope==ui::SettingScope::Workspace ||
+                !preferences.values().override_value(ui::SettingScope::Workspace,setting));
+        };
+        if(old_theme!=preferences.theme() || changed_here(rmlui_visual::theme_setting))
+            ui::design::state.choice=*ui::design::parse(preferences.theme());
+        if(old_language!=preferences.language() || changed_here(ui::language_setting))
+            pending_language=ui::i18n::exact_language(preferences.language()).value_or(-1);
+        if(old_scale!=preferences.scale() || changed_here(rmlui_visual::scale_setting))
+            ui_multiplier=preferences.scale();
+        return true;
+    };
+    const auto workspace_setting=[&](std::string_view id,ui::SettingValue value) {
+        return edit_setting(ui::SettingScope::Workspace,false,id,std::move(value));
+    };
     GuiScale ui_scale,font_scale;bool fonts_initialized=false;std::uint64_t font_rebuilds=0;
     session.platform = ImGui_ImplGlfw_InitForOpenGL(session.window, true);
     if (!session.platform) throw std::runtime_error("ImGui GLFW initialization failed");
@@ -454,13 +644,13 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     detail::configure_gui_fonts(*ImGui::GetIO().Fonts,max_texture);
     std::unique_ptr<ui::RmlShell> shell;
     if(workspace.enabled()) shell=std::make_unique<ui::RmlShell>(session.window);
+    std::unique_ptr<ui::RmlShell> compact_picker;
     // Private UI backing only: never insert this into a project or request its
     // pixels. It keeps empty-state bindings separate from any removed document.
     auto empty_document=std::make_shared<Document>(Image(1,1,std::vector<std::uint8_t>{0,0,0}));
     Document* active_document=options.project && !options.project->active_image()?empty_document.get():&document;
     auto tiles=std::make_unique<GuiTiles>(active_document->server());
     std::shared_ptr<Document> active_owner=options.project && options.project->active_image()?options.project->document(options.project->active_image()):nullptr;
-    auto active_image=options.project?options.project->active_image():0;
     MeanJob mean;
     detail::GuiStainModel stain_model_io;
     Document* stain_model_document=nullptr;std::uint64_t stain_model_revision=0,stain_model_project=0,stain_model_image=0;int stain_model_kind=0;
@@ -481,8 +671,10 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     int measurement_kind=options.measurement_table_kind;
     ui::RecordRows table_record_rows;
     int table_kind=options.measurement_table_path.empty()?0:1+measurement_kind,table_scope=options.project?1:0;
-    bool focus_cell_table_path=false;
     std::string cell_export_destination,measurement_export_destination;
+    struct ExportActivity {std::string source,scope;std::uint64_t generation=0;};
+    std::uint64_t export_generation=0;
+    ExportActivity cell_export_activity,measurement_export_activity;
     detail::GuiKeptCounts project_kept_cache;
 
     CellTableExportJob cell_table_job;std::string cell_table_error;ExportFeedback cell_table_feedback=ExportFeedback::Error;
@@ -499,13 +691,14 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     int cell_feature=static_cast<int>(cell_parameters.feature),cell_connectivity=cell_parameters.connectivity==8?1:0,cell_preview_body=0;
     bool show_cells=true;std::size_t cell_annotations_added=0;
     std::size_t tissue_annotations_added=0;
-    std::uint64_t kept_tissue_generation=0,verifying_tissue=0;
-    std::uint64_t kept_cell_generation=0,verifying_cells=0;
     TissuePreview tissue_preview;
     bool show_tissue=true;
     int tissue_feature=options.tissue_feature,tissue_connectivity=options.tissue_connectivity==8?1:0;
-    std::uint64_t recheck_analysis_generation=0,recheck_analysis_id=0,recheck_tissue_generation=0,recheck_tissue_id=0,recheck_cell_generation=0,recheck_cell_id=0;
-    std::uint64_t kept_analysis_generation=0,kept_analysis_id=0,pending_analysis_recheck=0;
+    detail::AnalysisRunRecords region_records,tissue_records,cell_records;
+    std::optional<detail::AnalysisJobNavigation> pending_analysis_navigation;
+    std::optional<detail::AnalysisJobOrigin> linked_result;
+    detail::KeptAnalysisRuns kept_results;
+    auto restore_result=detail::KeptResultPreference::parse(workspace.kept_result_preference);
     Viewport viewport;
     if(options.start_view) viewport=*options.start_view;
     bool fit = true, drawing = false;
@@ -528,6 +721,8 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     std::uint64_t selected = 0,list_anchor=0;
     using InputConsumer=detail::InputConsumer;using InputEditor=detail::AnalysisInputFeedback::Editor;
     ui::Notifications notifications;
+    ui::ActivityCollection activity_collection;
+    ui::JobView job_view;
     GuiNoticeObservers notice_observers;
     detail::AnalysisInputFeedback input_feedback;
     inputs.apply_edit=[&](unsigned fields) {
@@ -544,9 +739,9 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             };
             auto& doc=*active_document;
             switch(consumer) {
-                case InputConsumer::Region: {const auto s=analysis.poll(doc,selected);cancelled(s.generation,s.state,analysis.busy() || bool(analysis.result()),!analysis.busy() && (kept_analysis_generation==s.generation || (recheck_analysis_generation==s.generation && recheck_analysis_id)));analysis.cancel();break;}
-                case InputConsumer::Tissue: {const auto s=tissue.poll(doc,selected);cancelled(s.generation,s.state,tissue.busy() || bool(tissue.result()),!tissue.busy() && (kept_tissue_generation==s.generation || (recheck_tissue_generation==s.generation && recheck_tissue_id)));tissue.cancel();break;}
-                case InputConsumer::Cells: {const auto s=cell_job.poll(doc,selected);cancelled(s.generation,s.state,cell_job.busy() || bool(cell_job.result()),!cell_job.busy() && (kept_cell_generation==s.generation || (recheck_cell_generation==s.generation && recheck_cell_id)));cell_job.cancel();break;}
+                case InputConsumer::Region: {const auto s=analysis.poll(doc,selected);cancelled(s.generation,s.state,analysis.busy() || bool(analysis.result()),!analysis.busy() && region_records.retained(s.generation));analysis.cancel();break;}
+                case InputConsumer::Tissue: {const auto s=tissue.poll(doc,selected);cancelled(s.generation,s.state,tissue.busy() || bool(tissue.result()),!tissue.busy() && tissue_records.retained(s.generation));tissue.cancel();break;}
+                case InputConsumer::Cells: {const auto s=cell_job.poll(doc,selected);cancelled(s.generation,s.state,cell_job.busy() || bool(cell_job.result()),!cell_job.busy() && cell_records.retained(s.generation));cell_job.cancel();break;}
                 case InputConsumer::Training: {const auto s=pixel_classifier.input_training_status(doc);cancelled(s.generation,s.state,s.state=="running");pixel_classifier.invalidate_training();break;}
                 case InputConsumer::StainEstimation: {const auto s=stain_estimate.poll(doc,selected);cancelled(s.generation,s.state,stain_estimate.busy() || bool(stain_estimate.result()));stain_estimate.cancel();break;}
                 default:break;
@@ -557,7 +752,6 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     bool marquee=false,marquee_additive=false;
     Point marquee_anchor;
     std::string batch_class;
-    const char* project_path=forms.destination.text();
     std::string project_error;
     detail::EntryEditor entry_editor;
     auto image_class_editor=std::make_unique<detail::ClassEditor>();
@@ -584,7 +778,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     detail::RecordRemovalDialog record_removal;
     detail::OutputGate output_gate;
     output_gate.notifications(&notifications);raw_pixel.notifications(&output_gate);
-    std::uint64_t workspace_epoch=0,recovery_scan_epoch=0;
+    std::uint64_t workspace_epoch=0,recovery_scan_epoch=0,editor_target_epoch=0;
     std::uint64_t recovery_catalog_revision=0,recovery_scan_revision=0;
     std::vector<RecoveryInfo> recovery_candidates;
     bool reveal_recoveries=false;
@@ -621,7 +815,6 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     std::uint64_t project_replacements=0;
     double project_load_ms=0;
     double recovery_load_ms=0;
-    const char* project_open_path=forms.open_path.text();
     ImVec2 cancel_load_offset{},cancel_load_size{};
     struct MaintenanceResult {std::optional<RecoveryInfo> reviewed; std::string deleted,error;};
     std::future<MaintenanceResult> maintenance_job;
@@ -639,26 +832,82 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     int close_action=0; // 1 saved, 2 keep recovery, 3 discard.
     ImVec2 discard_recovery_offset{},discard_recovery_size{},keep_close_offset{},keep_close_size{},cancel_close_offset{},cancel_close_size{},discard_close_offset{},discard_close_size{};
     ImVec2 save_close_offset{},save_close_size{},save_recovery_offset{},save_recovery_size{},cancel_recovery_offset{},cancel_recovery_size{};
-    const char* project_image_path=forms.image.text();
     auto& project_image_name=text_buffers->project_image_name;
     auto& project_filter=text_buffers->project_filter;
-    std::vector<std::string> reader_names{"auto","ppm","openslide","tiff","ome-zarr"};
-    constexpr char native_reader_labels[]="Auto\0PPM\0OpenSlide\0TIFF quantitative\0OME-Zarr\0";
-    std::string reader_labels(native_reader_labels,sizeof(native_reader_labels)-1);
-    // Preserve the five legacy positions; configured native providers append.
+    std::vector<detail::ProjectReaderChoice> readers{{"auto","Auto"},{"ppm","PPM"},{"openslide","OpenSlide"},
+        {"tiff","TIFF quantitative"},{"ome-zarr","OME-Zarr"}};
     for(const auto& reader:detail::reader_catalog())if(!detail::known_reader_id(reader.provider_id)) {
-        reader_names.push_back(reader.provider_id);reader_labels+=reader.display_name;reader_labels+='\0';
+        readers.push_back({reader.provider_id,reader.display_name});
     }
-    reader_labels+='\0';int image_reader=0;
-    for(std::size_t i=0;i<reader_names.size();++i) if(options.image_reader==reader_names[i]) image_reader=int(i);
+    int image_reader=0;
+    for(std::size_t i=0;i<readers.size();++i)if(options.image_reader==readers[i].id)image_reader=int(i);
     std::vector<ProjectImage> project_images;
     ui::ProjectBrowser project_browser;
     project_browser.group_key=workspace.projects.group;
     bool project_catalog_dirty=true,project_filter_dirty=true;
-    std::uint64_t pending_image=0;
+    std::optional<std::uint64_t> pending_image;
+    std::optional<ui::SlideSession::EditorLayout> pending_editor_layout;
+    rmlui_visual::Rect last_editor_rect{};
+    bool focus_slide_tabs=false;
+    bool editor_actions_blocked=false;
+    if(desktop_slides) {
+        const auto apply_editor_next=[&](ui::SlideSession::EditorLayout next) {
+            const auto usable=[&](std::uint64_t id) {
+                const auto* row=ui::GuiSlideNavigation::find(project_images,id);
+                return row && row->available;
+            };
+            if(next.active()!=active_image && next.active() && !usable(next.active()) && next.location(active_image))return;
+            while(next.active() && !usable(next.active()) && next.active()!=active_image)next.close(next.active());
+            pending_image=next.active();
+            pending_editor_layout=std::move(next);
+            focus_slide_tabs=true;
+        };
+        const auto add_split=[&](const char* id,const char* title,rmlui_visual::SplitDirection dir,int order) {
+            if(actions.describe(id))return;
+            actions.add({id,title,"View",{},{},{{"palette",3,order}},"editorHasDocument"},
+                [&,dir,apply_editor_next] {
+                    if(editor_actions_blocked || !options.project || !active_image)return;
+                    auto next=slide_session.editors();
+                    if(next.split_with_tab(active_image,next.focused(),dir))apply_editor_next(std::move(next));
+                },
+                [&] {
+                    const auto& eds=slide_session.editors();
+                    const bool can=!editor_actions_blocked && bool(options.project) && active_image &&
+                        eds.group(eds.focused()).tabs.size()>=2;
+                    return rmlui_visual::ActionStatus{true,can,false,
+                        editor_actions_blocked?"Finish the current dialog first.":""};
+                });
+        };
+        add_split("workbench.action.splitEditorRight","View: Split Editor Right",rmlui_visual::SplitDirection::Right,0);
+        add_split("workbench.action.splitEditorLeft","View: Split Editor Left",rmlui_visual::SplitDirection::Left,1);
+        add_split("workbench.action.splitEditorDown","View: Split Editor Down",rmlui_visual::SplitDirection::Down,2);
+        add_split("workbench.action.splitEditorUp","View: Split Editor Up",rmlui_visual::SplitDirection::Up,3);
+        const auto add_focus=[&](const char* id,const char* title,rmlui_visual::SplitDirection dir,int order) {
+            if(actions.describe(id))return;
+            actions.add({id,title,"View",{},{},{{"palette",3,order}},"multipleEditorGroups"},
+                [&,dir,apply_editor_next] {
+                    if(editor_actions_blocked || !options.project ||
+                       last_editor_rect.width<=0 || last_editor_rect.height<=0)return;
+                    auto next=slide_session.editors();
+                    if(next.focus_direction(dir,last_editor_rect,ui_scale.logical))apply_editor_next(std::move(next));
+                },
+                [&] {
+                    const bool can=!editor_actions_blocked && bool(options.project) &&
+                        slide_session.editors().active_groups().size()>1 &&
+                        last_editor_rect.width>0 && last_editor_rect.height>0;
+                    return rmlui_visual::ActionStatus{true,can,false,
+                        editor_actions_blocked?"Finish the current dialog first.":""};
+                });
+        };
+        add_focus("workbench.action.focusLeftGroup","View: Focus Left Editor Group",rmlui_visual::SplitDirection::Left,4);
+        add_focus("workbench.action.focusRightGroup","View: Focus Right Editor Group",rmlui_visual::SplitDirection::Right,5);
+        add_focus("workbench.action.focusAboveGroup","View: Focus Above Editor Group",rmlui_visual::SplitDirection::Up,6);
+        add_focus("workbench.action.focusBelowGroup","View: Focus Below Editor Group",rmlui_visual::SplitDirection::Down,7);
+    }
     bool refresh_active_image=false;
     ImVec2 confirm_export_offset{},confirm_export_size{},cancel_export_offset{},cancel_export_size{};
     std::optional<detail::PendingGuiExport> pending_path_export;ui::PathField* pending_path_field=nullptr;
+    std::optional<detail::ExportOwnerStamp> pending_path_import;
     bool interchange_pixels=options.interchange_assume_pixels,interchange_losses=options.interchange_allow_losses,interchange_selected=false,csv_intensity=false;
     bool interchange_nested=options.interchange_nested_hierarchy;
     bool qupath_ellipse_precision=options.qupath_ellipse_precision;
@@ -674,10 +923,10 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     Rect image_stains_bounds{};
     detail::CalibrationEditor calibration_editor;
     bool image_info_requested=false,image_info_active=false,image_info_analysis=false,image_info_stains=false;
-    const Document* image_info_document=nullptr;std::uint64_t image_info_epoch=0;char image_info_search[257]{};
+    const Document* image_info_document=nullptr;std::uint64_t image_info_epoch=0;ui::FindBarState image_info_find{};int image_info_match_index=0;bool image_info_scroll_match=false;
     bool object_info_requested=false,object_info_active=false;
     const Document* object_info_document=nullptr;std::uint64_t object_info_epoch=0;
-    std::optional<Annotation> object_info_snapshot;char object_info_search[257]{};
+    std::optional<Annotation> object_info_snapshot;ui::FindBarState object_info_find{};int object_info_match_index=0;bool object_info_scroll_match=false;
     std::optional<StainTransform> image_info_transform,active_inputs_transform;
     std::optional<detail::SamplingInputKey> active_inputs_key;std::string active_inputs_error;
     detail::Draft<detail::GeometryDraft> geometry_draft;
@@ -704,7 +953,11 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     std::uint64_t list_revision=std::numeric_limits<std::uint64_t>::max();
     std::uint64_t filtered_selection_revision=~std::uint64_t(0),filtered_document_revision=~std::uint64_t(0);
     std::size_t selection_not_shown=0;
-    bool list_annotations_only=false;auto& objects_visible=workspace.objects_visible;auto& annotations_only=workspace.annotations_only;
+    bool list_annotations_only=false,tree_was_filtering=false;
+    ui::AnnotationTree annotation_tree;
+    ui::CollectionRowMenu annotation_row_menu{"Annotation actions"};
+    ui::CollectionRowMenu project_row_menu{"Image actions"};
+    auto& objects_visible=workspace.objects_visible;auto& annotations_only=workspace.annotations_only;
     int frames = 0;
     std::uint64_t settle_frames=0;
     std::array<int,detail::gui_input_target_count> target_seen;
@@ -734,7 +987,9 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     }
     ImGuiID previous_canvas_window=0;
     ImVec2 previous_canvas{}, previous_canvas_size{}, overview_offset{}, overview_size{250,150},list_offset{},list_size{};
-    std::optional<Point> overview_center;
+    std::optional<Point> canvas_center_request;
+    std::optional<double> canvas_zoom_request;
+    std::optional<Point> hovered_slide_pos;
     int last_width=0,last_height=0;
     int rendered_window_width=0,rendered_window_height=0;
     std::uint64_t suspended_iterations=0;
@@ -749,6 +1004,41 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         std::uint64_t list_anchor=0;
     };
     std::map<std::uint64_t,ImageView> image_views;
+    const auto remember_slide_selection=[&] {
+        if(!desktop_slides || !active_image)return;
+        auto& state=slide_session.state(active_image);
+        state.selected=selection->ids();
+        state.primary=selection->primary();
+    };
+    const auto restore_slide_selection=[](const ui::SlideSession& tabs,std::uint64_t id,Document& owner,
+            ObjectSelection& target) {
+        const auto* state=tabs.find(id);
+        if(!state || state->selected.empty())return;
+        auto ids=state->selected;
+        ids.erase(std::remove_if(ids.begin(),ids.end(),[&](auto object) {
+            return !owner.objects().count(object) || !owner.object_visible(object);
+        }),ids.end());
+        const auto primary=std::find(ids.begin(),ids.end(),state->primary)!=ids.end()?state->primary:0;
+        target.replace(ids,primary);
+    };
+    const auto slide_view=[&](std::uint64_t id)->std::optional<ProjectView> {
+        if(!id)return {};
+        if(desktop_slides)if(const auto* state=slide_session.find(id);state && state->camera)return state->camera;
+        return options.project->view(id);
+    };
+    if(desktop_slides && options.project) {
+        const auto preferred=slide_session.restore(workspace.slide_sessions,*options.project,
+            !options.start_view && !options.startup_image_id);
+        if(active_image) {
+            if(preferred==active_image && !options.start_view) {
+                restore_view=slide_view(active_image);
+                if(restore_view) {display=restore_view->display;fit=false;}
+            }
+            restore_slide_selection(slide_session,active_image,*active_document,*selection);
+            selected=selection->primary();
+        }
+        if(preferred!=active_image)pending_image=preferred;
+    }
     std::uint64_t image_switches=0,previous_uploads=0,previous_generations=0;
     std::size_t previous_peak_bytes=0;
     double max_image_switch_ms=0;
@@ -819,16 +1109,26 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
     auto within_frames=[&] {return !frame_limit || replay.frame()<static_cast<std::uint64_t>(frame_limit) ||
         (startup_requested && (startup_active || replay.frame()<startup_finish_frame+frame_limit));};
     auto editing_is_blocked=[&] {return startup_active || close_dialog_active || recovery_dialog_active || restore_pending || remove_dialog_active || maintenance_dialog_active;};
+    const auto save_navigation=[&] {
+        if(!desktop_slides)return;
+        if(active_image)options.project->set_active_image(active_image);
+        for(const auto& row:project_images)
+            if(const auto* state=slide_session.find(row.id);state && state->camera)
+                options.project->set_view(row.id,*state->camera);
+    };
     auto service_project=[&](bool save_project_requested,bool autosave_requested,bool editing_blocked,bool publish_view) {
         if(options.project) {
             bool recovery_operation=false;
             try {
                 auto inputs=view_inputs(previous_canvas_size.x,previous_canvas_size.y);
                 if(publish_view && canvas_visible && !restore_view && active_image && (!published_view_inputs || *published_view_inputs!=inputs)) {
-                    options.project->set_view(active_image,{viewport.screen_to_image({previous_canvas_size.x/2,previous_canvas_size.y/2}),viewport.zoom,display});
+                    const ProjectView view{viewport.screen_to_image({previous_canvas_size.x/2,previous_canvas_size.y/2}),viewport.zoom,display};
+                    if(desktop_slides)slide_session.state(active_image).camera=view;
+                    else options.project->set_view(active_image,view);
                     published_view_inputs=inputs;
                 }
                 if(save_project_requested) {
+                    save_navigation();
                     if(save_job.request(options.project,forms.destination.state().resolved)) {save_result_pending=true; project_error.clear();}
                 }
                 reconcile_save();
@@ -845,7 +1145,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 }
                 if(close_action==1 && !save_job.busy() && options.project->dirty()) {
                     if(close_wait_only) {close_action=0; close_wait_only=false;}
-                    else save_result_pending=save_job.request(options.project,forms.destination.state().resolved);
+                    else {save_navigation();save_result_pending=save_job.request(options.project,forms.destination.state().resolved);}
                 }
                 if((close_action==1 && !save_job.busy()) || close_action==3) {
                     recovery_operation=true;
@@ -860,12 +1160,14 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                     recovery_operation=true;
                     if(close_keep_started && autosave_stats.state=="error") { autosave_ui_error=autosave_stats.error; close_action=0; }
                     else {
+                        if(options.project->dirty())save_navigation();
                         const bool started=autosave.request(*options.project,paths.autosave.state().resolved); close_keep_started=true;
                         if(started || !options.project->dirty() || autosave.stats().state=="ready") autosave_ui_error.clear();
                         if(!started && (!options.project->dirty() || autosave.stats().state=="ready")) exit_requested=true;
                     }
                 } else if(!editing_blocked && !maintenance_job.valid() && (autosave_requested || (autosave_interval>0 && std::chrono::steady_clock::now()>=next_autosave))) {
                     recovery_operation=true;
+                    if(options.project->dirty() && !save_job.busy())save_navigation();
                     autosave.request(*options.project,paths.autosave.state().resolved); autosave_ui_error.clear();
                     next_autosave=std::chrono::steady_clock::now()+std::chrono::duration<double>(autosave_interval);
                 }
@@ -913,9 +1215,21 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 return CellTableRequest(document,intent.ids,intent.cell_options);
             }
             if(intent.operation==ExportOp::ProjectCells) {return CellTableRequest(*options.project,{},intent.cell_options);}
-            if(intent.operation==ExportOp::ImageMeasurements) {return MeasurementTableRequest(document,intent.measurement_kind,{},intent.measurement_options);}
+            if(intent.operation==ExportOp::ImageMeasurements) {return MeasurementTableRequest(document,intent.measurement_kind,intent.ids,intent.measurement_options);}
             if(intent.operation==ExportOp::ProjectMeasurements) {return MeasurementTableRequest(*options.project,intent.measurement_kind,{},intent.measurement_options);}
             return std::monostate{};
+        };
+        const auto capture_export_activity=[&](const detail::PendingGuiExport& intent) {
+            std::string source;
+            if(options.project)source=options.project->path().empty()?options.project->identity():options.project->path();
+            if(!intent.project_scope()) {
+                const auto image=std::find_if(project_images.begin(),project_images.end(),[&](const auto& row){return row.id==active_image;});
+                if(image!=project_images.end()) {
+                    if(!source.empty())source+=" / ";
+                    source+=image->name+" (#"+std::to_string(image->id)+")";
+                } else source=active_document->server()->source_locator();
+            }
+            return ExportActivity{std::move(source),intent.scope};
         };
         auto dispatch_export=[&](detail::PendingGuiExport intent,ExportWritePolicy policy,PreparedExportRequest prepared={}) {
             const auto& document=*active_document;
@@ -941,18 +1255,20 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 detail::export_annotations(document,request);
                 interchange_status=feedback("Exported measurements to %s",intent.path.c_str());break;
             }
-            case ExportOp::SavedCells:case ExportOp::ImageCells:
+            case ExportOp::SavedCells:case ExportOp::ImageCells:case ExportOp::ProjectCells: {
+                auto activity=capture_export_activity(intent);
                 if(!cell_table_job.request_with_policy(std::get<CellTableRequest>(prepared),intent.path,policy,intent.protected_paths))throw ui::NoticeException<std::runtime_error>("Cell export is busy.");
+                activity.generation=++export_generation;
+                cell_export_activity=std::move(activity);
                 cell_export_destination=intent.path;cell_table_error.clear();cell_table_feedback=ExportFeedback::Error;break;
-            case ExportOp::ProjectCells:
-                if(!cell_table_job.request_with_policy(std::get<CellTableRequest>(prepared),intent.path,policy,intent.protected_paths))throw ui::NoticeException<std::runtime_error>("Cell export is busy.");
-                cell_export_destination=intent.path;cell_table_error.clear();cell_table_feedback=ExportFeedback::Error;break;
-            case ExportOp::ImageMeasurements:
+            }
+            case ExportOp::ImageMeasurements:case ExportOp::ProjectMeasurements: {
+                auto activity=capture_export_activity(intent);
                 if(!measurement_job.request_with_policy(std::get<MeasurementTableRequest>(prepared),intent.path,policy,intent.protected_paths))throw ui::NoticeException<std::runtime_error>("Measurement export is busy.");
+                activity.generation=++export_generation;
+                measurement_export_activity=std::move(activity);
                 measurement_export_destination=intent.path;measurement_error.clear();measurement_feedback=ExportFeedback::Error;break;
-            case ExportOp::ProjectMeasurements:
-                if(!measurement_job.request_with_policy(std::get<MeasurementTableRequest>(prepared),intent.path,policy,intent.protected_paths))throw ui::NoticeException<std::runtime_error>("Measurement export is busy.");
-                measurement_export_destination=intent.path;measurement_error.clear();measurement_feedback=ExportFeedback::Error;break;
+            }
             }
         };
         auto submit_export=[&](detail::PendingGuiExport intent) {
@@ -965,7 +1281,8 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             const auto rows=std::visit([&](const auto& request)->std::uint64_t {if constexpr(std::is_same_v<std::decay_t<decltype(request)>,std::monostate>)return intent.selected_only?intent.ids.size():document.object_count();else return request.row_count();},prepared);
             const bool objects=operation==ExportOp::GeoJson || operation==ExportOp::ObjectCsv;
             const char* kind=operation==ExportOp::GeoJson?"GeoJSON":operation==ExportOp::ObjectCsv?"Object measurements CSV":operation==ExportOp::ImageMeasurements || operation==ExportOp::ProjectMeasurements?(intent.measurement_kind==MeasurementTableKind::Roi?"ROI measurements CSV":"Tissue measurements CSV"):"Cell table CSV";
-            intent.scope=feedback(objects?"Scope: %s / %llu objects":"Scope: %s / %llu rows",ui::i18n::text(intent.project_scope()?"Project":intent.selected_only?"Selected objects":"Current image"),static_cast<unsigned long long>(rows));
+            const auto* scope=intent.scope.empty()?ui::i18n::text(intent.project_scope()?"Project":intent.selected_only?"Selected objects":"Current image"):intent.scope.c_str();
+            intent.scope=feedback(objects?"Scope: %s / %llu objects":"Scope: %s / %llu rows",scope,static_cast<unsigned long long>(rows));
             detail::OutputIntent output{intent.path,intent.scope,intent.protected_paths,intent.owner,false,
                 [&,intent,prepared=std::move(prepared)](ExportWritePolicy policy) mutable {
                     dispatch_export(intent,policy,prepared);
@@ -977,6 +1294,16 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             output.kind=kind;output.source=intent.source;output_gate.submit(std::move(output));
         };
 
+    const auto analysis_origin_document=[&](const detail::AnalysisJobOrigin& origin)->const Document* {
+        if(origin.workspace!=workspace_epoch || origin.document.expired())return nullptr;
+        if(origin.image==active_image)
+            return origin.matches(*active_document,workspace_epoch)?active_document:nullptr;
+        if(!options.project || !origin.image)return nullptr;
+        try {
+            const auto owner=options.project->document(origin.image);
+            return owner && origin.matches(*owner,workspace_epoch)?owner.get():nullptr;
+        } catch(const std::out_of_range&) {return nullptr;}
+    };
     bool finite_run_finished=false;
     while (!exit_requested) {
         if(ui::command_trace && ui::command_trace->end_session)break;
@@ -995,6 +1322,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             max_retirement_ms=std::max(max_retirement_ms,retired_workspace.get());
         poll_maintenance();
         batch.poll();
+        project_density.poll(&notifications);
         auto previous_autosave_state=autosave_stats.state;
         autosave_stats=autosave.poll();
         if(autosave_stats.state=="error" && previous_autosave_state!="error")
@@ -1048,8 +1376,20 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         }
         if(restore_pending && !autosave.busy() && !save_job.busy() && !retired_workspace.valid()) {
             try {
-                auto owner=staged_project->active_image()?staged_project->document(staged_project->active_image()):empty_document;
+                auto next_image=staged_project->active_image();
+                ui::SlideSession next_slide_session;
+                if(desktop_slides) {
+                    remember_slide_selection();
+                    slide_session.remember(workspace.slide_sessions,*options.project,active_image);
+                    next_image=next_slide_session.restore(workspace.slide_sessions,*staged_project,true);
+                    if(startup_active && options.startup_image_id) {
+                        next_image=options.startup_image_id;
+                        next_slide_session.open(next_image);
+                    }
+                }
+                auto owner=next_image?staged_project->document(next_image):empty_document;
                 auto next_selection=std::make_unique<ObjectSelection>(*owner);
+                if(desktop_slides)restore_slide_selection(next_slide_session,next_image,*owner,*next_selection);
                 auto next_tiles=std::make_unique<GuiTiles>(owner->server());
                 const bool native_retirement=options.project->can_retire_on_worker();
                 mean.invalidate();
@@ -1060,12 +1400,14 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 previous_uploads+=tiles->uploads(); previous_generations+=tiles->generations(); previous_peak_bytes=std::max(previous_peak_bytes,tiles->peak_bytes());
                 tiles=std::move(next_tiles); selection=std::move(next_selection); active_owner=std::move(owner); active_document=active_owner.get();
                 overlay_cache.clear();overlay_display.reset();
-                active_image=options.project->active_image(); pending_image=pending_remove=0; refresh_active_image=false;
-                restore_view=active_image?options.project->view(active_image):std::nullopt; viewport={}; display=restore_view?restore_view->display:options.display; fit=!restore_view;
+                slide_session=std::move(next_slide_session);
+                active_image=next_image;pending_image.reset();pending_editor_layout.reset();pending_remove=0;refresh_active_image=false;
+                restore_view=slide_view(active_image); viewport={}; display=restore_view?restore_view->display:options.display; fit=!restore_view;
                 drop_editor();drawing=marquee=vertex_dragging=false; active_vertex.reset(); draft_points.clear(); vertex_paths.clear(); vertex_id=hole_id=selected=list_anchor=0;
+                selected=selection->primary();
                 tool=previous_tool=0; batch_class.clear();  interchange_status.clear(); input_feedback={};
                 list_ids.clear(); list_revision=calibration_revision=std::numeric_limits<std::uint64_t>::max();
-                plan={}; overview.reset(); plan_inputs.reset(); published_view_inputs.reset(); overview_center.reset();
+                plan={}; overview.reset(); plan_inputs.reset(); published_view_inputs.reset(); canvas_center_request.reset(); canvas_zoom_request.reset();
                 project_catalog_dirty=true; forms.destination.set(options.project->path()); project_error.clear();select_project_form(ProjectForm::None);
                 recovery_candidates.clear();
                 if(!same_recovery_file(autosave.stats().path,options.project->recovery_source())) autosave.clear();
@@ -1110,13 +1452,14 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         // Switch only at frame boundaries: no draw commands can retain old GPU
         // texture IDs, document references or partially edited shape state.
         if(options.project && pending_remove && pending_remove!=active_image) {
-                try {options.project->remove_image(pending_remove);image_views.erase(pending_remove);++images_removed;project_catalog_dirty=true;project_error.clear();}
+                try {options.project->remove_image(pending_remove);image_views.erase(pending_remove);slide_session.forget(pending_remove);++images_removed;project_catalog_dirty=true;project_error.clear();}
                 catch(const std::exception& e) {{project_error=e.what();if(!project_error.empty())notifications.post(ui::exception_notice("Project",e,{}));}}
                 pending_remove=0;
         }
         if(options.project && (pending_image || pending_remove)) {
             const bool removing=pending_remove!=0;
-            auto next=pending_image; pending_image=0;
+            auto next=pending_image.value_or(0); pending_image.reset();
+            auto next_editors=std::exchange(pending_editor_layout,std::nullopt);
             if(removing) {
                 next=0;
                 for(const auto& item:project_images) if(item.id!=pending_remove) { next=item.id; break; }
@@ -1128,11 +1471,15 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                     const bool switching=next!=active_image || detail::tool_document_identity(*owner).lock()!=detail::tool_document_identity(*active_document).lock();
                     auto saved=image_views.find(next);
                     std::unique_ptr<ObjectSelection> next_selection;
-                    if(next!=active_image && (saved==image_views.end() || !saved->second.selection)) next_selection=std::make_unique<ObjectSelection>(*owner);
+                    if(next!=active_image && (saved==image_views.end() || !saved->second.selection)) {
+                        next_selection=std::make_unique<ObjectSelection>(*owner);
+                        if(desktop_slides)restore_slide_selection(slide_session,next,*owner,*next_selection);
+                    }
                     auto next_tiles=std::make_unique<GuiTiles>(owner->server());
                     auto* current=active_image && !removing?&image_views.try_emplace(active_image).first->second:nullptr;
-                    if(removing) { options.project->remove_image(active_image); image_views.erase(active_image); ++images_removed; project_catalog_dirty=true; }
-                    else options.project->set_active_image(next);
+                    remember_slide_selection();
+                    if(removing) { options.project->remove_image(active_image); image_views.erase(active_image); slide_session.forget(active_image); ++images_removed; project_catalog_dirty=true; }
+                    else if(!desktop_slides)options.project->set_active_image(next);
                     mean.invalidate();
                     previous_uploads+=tiles->uploads(); previous_generations+=tiles->generations();
                     previous_peak_bytes=std::max(previous_peak_bytes,tiles->peak_bytes());
@@ -1150,22 +1497,41 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                     }
                     active_image=next; selected=selection->primary();
                     project_browser.selected=active_image;
-                    restore_view=next?options.project->view(next):std::nullopt;
+                    restore_view=slide_view(next);
                     if(restore_view) { display=restore_view->display; fit=false; }
                     published_view_inputs.reset();
                     auto info=std::find_if(project_images.begin(),project_images.end(),[&](const auto& item){return item.id==active_image;});
                     if(info!=project_images.end()) std::memcpy(project_image_name,info->name.c_str(),info->name.size()+1);
                     drawing=false; marquee=false; vertex_dragging=false; active_vertex.reset();
-                    if(switching) {drop_editor();draft_points.clear();vertex_paths.clear();vertex_id=hole_id=0;tool=previous_tool=0;}
+                    if(switching) {++editor_target_epoch;drop_editor();draft_points.clear();vertex_paths.clear();vertex_id=hole_id=0;tool=previous_tool=0;}
                     batch_class.clear();  interchange_status.clear(); input_feedback={};
                     list_ids.clear(); list_revision=calibration_revision=std::numeric_limits<std::uint64_t>::max();
-                    plan={}; overview.reset(); plan_inputs.reset(); overview_center.reset();
+                    plan={}; overview.reset(); plan_inputs.reset(); canvas_center_request.reset(); canvas_zoom_request.reset();
                     max_image_switch_ms=std::max(max_image_switch_ms,std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-frame_start).count());
+                }
+                if(desktop_slides) {
+                    if(!removing && next_editors && next_editors->active()==active_image)
+                        slide_session.apply_editor_layout(std::move(*next_editors));
+                    else slide_session.open(active_image);
                 }
                 refresh_active_image=false; project_error.clear();
             } catch(const std::exception& e) { {project_error=e.what();if(!project_error.empty())notifications.post(ui::exception_notice("Project",e,{}));} refresh_active_image=false; }
         }
         auto& document=*active_document;
+        if(linked_result && (linked_result->image!=active_image || !linked_result->matches(document,workspace_epoch)))
+            linked_result.reset();
+        auto analysis_navigation=std::exchange(pending_analysis_navigation,std::nullopt);
+        if(analysis_navigation) {
+            const auto& origin=analysis_navigation->origin;
+            const auto* owner=origin.image==active_image && origin.matches(document,workspace_epoch)?&document:nullptr;
+            if(const auto* reason=detail::analysis_navigation_error(owner,origin,analysis_navigation->show_kept)) {
+                notifications.post({ui::Severity::Warning,"Jobs",reason,{},true});
+                analysis_navigation.reset();
+            } else if(detail::analysis_origin_selectable(document,origin)) {
+                selection->replace({origin.annotation});
+                selected=selection->primary();
+            }
+        }
         if(detail::analysis_inputs_trace && detail::analysis_inputs_trace->before_frame)detail::analysis_inputs_trace->before_frame(inputs);
         if(auto loaded=stain_model_io.poll()) {
             if(detail::analysis_inputs_trace)++detail::analysis_inputs_trace->model_loads;
@@ -1176,24 +1542,34 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 input_feedback.next_editor=InputEditor::Model;inputs.use_stains(loaded->stains(),loaded->white());notifications.resolve("Stain model");
             }
         }
-        input_feedback.observe(InputConsumer::Region,analysis.poll(document,selected).generation);
+        const auto region_run=analysis.poll(document,selected);
+        input_feedback.observe(InputConsumer::Region,region_run.generation);
         input_feedback.observe(InputConsumer::StainEstimation,stain_estimate.poll(document,selected).generation);
         classifier.update(document,*selection);pixel_classifier.update(document,*selection);raw_pixel.update(document);
         input_feedback.observe(InputConsumer::Training,pixel_classifier.training_stats().generation);
-        input_feedback.observe(InputConsumer::Tissue,tissue.poll(document,selected).generation);
-        input_feedback.observe(InputConsumer::Cells,cell_job.poll(document,selected).generation);
+        const auto tissue_run=tissue.poll(document,selected);
+        const auto cell_run=cell_job.poll(document,selected);
+        input_feedback.observe(InputConsumer::Tissue,tissue_run.generation);
+        input_feedback.observe(InputConsumer::Cells,cell_run.generation);
         cell_table_job.poll();measurement_job.poll();
         if(glfwGetWindowAttrib(session.window,GLFW_ICONIFIED))fluorescence.poll(document,true);
-        cell_job.poll(document,selected);if(!cell_job.result()) cell_preview.clear();
-        if(verifying_cells && !cell_job.busy()) {
-            try {if(cell_job.poll(document,selected).state=="ready") {recheck_cell_generation=cell_job.poll(document,selected).generation;recheck_cell_id=verifying_cells;cell_job.verify_record(document,verifying_cells);}} catch(const std::exception& e) {const auto failed=cell_job.poll(document,selected);notice_observers.notice_jobs[7].observe(notifications,ui::workflow_task_labels[3],failed.state,false,false,{}, {},failed.generation);notifications.post(ui::exception_notice(ui::workflow_task_labels[3],e,{}));}
-            verifying_cells=0;
-        }
-        tissue.poll(document,selected);
-        if(verifying_tissue && !tissue.busy()) {
-            try {if(tissue.poll(document,selected).state=="ready") {recheck_tissue_generation=tissue.poll(document,selected).generation;recheck_tissue_id=verifying_tissue;tissue.verify_result(document,verifying_tissue);}} catch(const std::exception& e) {const auto failed=tissue.poll(document,selected);notice_observers.notice_jobs[6].observe(notifications,ui::workflow_task_labels[2],failed.state,false,false,{}, {},failed.generation);notifications.post(ui::exception_notice(ui::workflow_task_labels[2],e,{}));}
-            verifying_tissue=0;
-        }
+        const auto settle_recheck=[&](auto& records,auto& job,const auto& run,auto verify,Task task,std::size_t notice_slot) {
+            if(!records.verifying || job.busy())return;
+            const auto record=std::exchange(records.verifying,0);
+            if(run.state!="ready")return;
+            records.recheck_generation=run.generation;
+            records.recheck_id=record;
+            try {(job.*verify)(document,record);}
+            catch(const std::exception& e) {
+                const auto* source=ui::workflow_task_labels[static_cast<std::size_t>(task)];
+                notice_observers.notice_jobs[notice_slot].observe(notifications,source,run.state,false,false,{}, {},run.generation);
+                notifications.post(ui::exception_notice(source,e,{}));
+            }
+        };
+        settle_recheck(region_records,analysis,region_run,&AnalysisJob::verify_result,Task::Region,5);
+        settle_recheck(tissue_records,tissue,tissue_run,&TissueJob::verify_result,Task::Tissue,6);
+        settle_recheck(cell_records,cell_job,cell_run,&CellJob::verify_record,Task::Cells,7);
+        if(!cell_job.result()) cell_preview.clear();
         if(!tissue.result()) tissue_preview.clear();
         const bool has_image=!options.project || active_image!=0;
         if(glfwGetWindowAttrib(session.window,GLFW_ICONIFIED))genes.update(document,has_image,options.project.get(),active_image);
@@ -1280,7 +1656,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             if(event.wait_for==GuiInputWait::CellsPublished) return !cell_job.busy() && cell_job.published();
             if(event.wait_for==GuiInputWait::CellsArchived || event.wait_for==GuiInputWait::CellsVerified) {
                 const auto record=document.latest_cells(selected);
-                return record && (event.wait_for==GuiInputWait::CellsArchived || (!cell_job.busy() && !verifying_cells && document.cell_status(record->id)=="current"));
+                return record && (event.wait_for==GuiInputWait::CellsArchived || (!cell_job.busy() && !cell_records.verifying && document.cell_status(record->id)=="current"));
             }
             if(event.wait_for==GuiInputWait::SpatialReady) {const auto r=spatial.report();return !r.busy && r.state=="ready" && (bool(r.result) || bool(r.neighborhood_result) || bool(r.density_result));}
             if(event.wait_for==GuiInputWait::SpatialKept) return spatial.report().record_id!=0;
@@ -1289,7 +1665,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             if(event.wait_for==GuiInputWait::StartupFinished) return !startup_active;
             if(event.wait_for==GuiInputWait::TissueArchived || event.wait_for==GuiInputWait::TissueVerified) {
                 const auto record=document.latest_tissue(selected);
-                return record && (event.wait_for==GuiInputWait::TissueArchived || (!tissue.busy() && !verifying_tissue && document.tissue_status(record->id)=="current"));
+                return record && (event.wait_for==GuiInputWait::TissueArchived || (!tissue.busy() && !tissue_records.verifying && document.tissue_status(record->id)=="current"));
             }
             if(event.wait_for==GuiInputWait::TissueReady) return !tissue.busy() && bool(tissue.result());
             if(event.wait_for==GuiInputWait::TissueContoursReady) return !tissue.busy() && bool(tissue.contours());
@@ -1521,9 +1897,10 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
 
         float sx=1,sy=1;glfwGetWindowContentScale(session.window,&sx,&sy);
         const auto next_scale=GuiScale::from(std::max(sx,sy),std::max(input.DisplayFramebufferScale.x,input.DisplayFramebufferScale.y),ui_multiplier);
-        if(const auto next_theme=ui::design::current();next_theme!=applied_theme) {
-            ui::design::apply(base_style,next_theme);style=base_style;style.ScaleAllSizes(next_scale.logical);
-            style.FontSizeBase=ui::design::metrics.font_size*next_scale.logical;applied_theme=next_theme;
+        if(const auto next_appearance=ui::design::read_appearance();next_appearance!=appearance) {
+            appearance=next_appearance;
+            ui::design::apply(base_style,appearance.theme,appearance.contrast);style=base_style;style.ScaleAllSizes(next_scale.logical);
+            style.FontSizeBase=ui::design::metrics.font_size*next_scale.logical;
         }
         if(!fonts_initialized || !font_scale.same_fonts(next_scale)) {
             // Rebuild only between frames, on the GL owner thread. Never scale
@@ -1557,7 +1934,9 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         if(ui::workflow_trace && ui::workflow_trace->before_frame)ui::workflow_trace->before_frame(frames);
         // A key that dismisses a popup or ends text editing still belongs to
         // that owner for this entire frame.
-        const bool popup_owned_keys=ui::drawn_popup_owns_keys(true);
+        const bool popup_owned_keys=ui::drawn_popup_owns_keys(true) ||
+            (shell && shell->workbench().quick_pick_open()) ||
+            (compact_picker && compact_picker->workbench().quick_pick_open());
         const bool text_owned_keys=ImGui::GetIO().WantTextInput;
         ImGui::NewFrame();ui::begin_frame();ui::reset_workflow_trace();
         if(ui::notifications_trace && ui::notifications_trace->before_frame)ui::notifications_trace->before_frame(notifications);
@@ -1597,35 +1976,104 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         bool save_project_requested=false;
         bool autosave_requested=false;
         const bool editing_blocked=calibration_editor.active() || object_info_active || image_info_active || language_dialog_active || output_gate.pending() || bool(source_review) || editing_is_blocked() || ui::DialogOwnsInput();
+        workspace.panel().set_blocked(editing_blocked);
+        workspace.extensions().set_blocked(editing_blocked);
+        if(const auto change=extension_manager.apply(workspace.extensions())) {
+            if(*change)notifications.resolve("UI Extensions");
+            else notifications.post({ui::Severity::Error,"UI Extensions",change->error,{},true});
+        }
         const auto& io = ImGui::GetIO();
         if(ui::command_trace && ui::command_trace->before_context)ui::command_trace->before_context(frames);
-        command_inputs.context=ui::chord_context(popup_owned_keys,previous_canvas_window,command_workspace_windows,shell && shell->keyboard_active());
+        command_inputs.context=ui::chord_context(popup_owned_keys,previous_canvas_window,command_workspace_windows,shell && shell->workbench().keyboard_active());
         command_inputs.context.text_input=command_inputs.context.text_input || text_owned_keys;
         if(ui::command_trace && ui::command_trace->probe_all)
             for(const auto& row:ui::command_table)if(row.chord)ui::chord_pressed(row.id,command_inputs);
         const bool overlay_gesture=drawing || marquee || vertex_dragging || !draft_points.empty();
         auto toggle_objects=[&] {if(has_image && !editing_blocked && !overlay_gesture) {objects_visible=!objects_visible;if(!objects_visible)tool=0;}};
-        if(ui::chord_pressed(ui::CommandId::Header_ShowObjects,ui::frame_commands()))toggle_objects();
         auto history_action=[&](bool redo) { try { if(redo) document.redo(); else document.undo(); notifications.resolve("Annotations"); } catch(const std::exception& e) { notifications.post(ui::exception_notice("Annotations",e,{})); } };
-        auto focus_task=[&](Task task) {workspace.select_task(task);if(workspace.enabled())workspace.select(GuiWorkspace::workflow_pane);};
-        const ui::ToolContext tool_context{has_image,bool(options.project),has_image && detail::GuiRaw::supports(document.server()->reader_id())};
+        const auto show_kept_results=[&] {
+            if(!actions.invoke(ui::action_id(ui::CommandId::Header_ShowResults)))return false;
+            table_export_form=false;
+            reset_results_scroll=true;
+            return true;
+        };
+        auto focus_task=[&](Task task) {
+            if(workspace.enabled() && task==Task::Tables) {
+                if(actions.invoke(ui::action_id(ui::CommandId::Header_ShowResults))) {
+                    reset_results_scroll|=!table_export_form;
+                    table_export_form=true;
+                    linked_result.reset();
+                }
+                return;
+            }
+            workspace.select_task(task);
+            if(workspace.enabled())workspace.select(GuiWorkspace::workflow_pane);
+        };
+        if(analysis_navigation && !editing_blocked) {
+            if(analysis_navigation->show_kept) {
+                if(show_kept_results())
+                    linked_result=std::move(analysis_navigation->origin);
+            } else focus_task(analysis_navigation->origin.task);
+        }
+        const ui::ToolContext tool_context{has_image,bool(options.project),has_image && detail::GuiRaw::supports(document.server()->reader_id()),editing_blocked};
         auto focus_tables=[&](int kind) {
+            linked_result.reset();
             table_kind=kind;table_scope=0;
             if(kind>0)measurement_kind=kind-1;
-            focus_task(Task::Tables);
+            if(workspace.enabled())show_kept_results();
+            else focus_task(Task::Tables);
         };
+        const auto analysis_origin_context=[&] {
+            const auto image_row=std::find_if(project_images.begin(),project_images.end(),[&](const auto& image){return image.id==active_image;});
+            return detail::AnalysisOriginContext{workspace_epoch,active_image,
+                image_row!=project_images.end()?std::string_view(image_row->name):std::string_view{}};
+        };
+        const detail::ArchivedResultExtension::Scope extension_scope(archived_extension,has_image?&document:nullptr,
+            kept_results,workspace_epoch,analysis_origin_context,[&](detail::AnalysisJobOrigin target) {
+                if(show_kept_results())linked_result=std::move(target);
+            });
+        if(workspace.enabled()) {
+            if(has_image)workspace.extensions().set_editor_target(
+                std::to_string(workspace_epoch)+"/"+std::to_string(editor_target_epoch),
+                active_image?std::to_string(active_image):"standalone");
+            else workspace.extensions().set_editor_target();
+            if(!popup_owned_keys) {
+                palette_view=workspace.focused_action_view(shell.get());
+                if(!palette_view.empty())command_center_view=palette_view;
+            }
+        }
+        if(restore_result && has_image && options.project && !startup_active) {
+            if(!restore_result->matches(*options.project))restore_result.reset();
+            else if(restore_result->image==active_image) {
+                if(!linked_result)
+                    linked_result=kept_results.restore(document,analysis_origin_context(),restore_result->record);
+                restore_result.reset();
+            }
+        }
         auto open_image_information=[&](bool analysis,std::optional<StainTransform> transform=std::nullopt,bool separate_stains=false) {
             image_info_document=active_document;image_info_epoch=workspace_epoch;image_info_requested=image_info_active=true;
-            image_info_search[0]=0;image_info_analysis=analysis;image_info_transform=std::move(transform);image_info_stains=separate_stains;
+            image_info_find={};image_info_match_index=0;image_info_scroll_match=false;image_info_analysis=analysis;image_info_transform=std::move(transform);image_info_stains=separate_stains;
         };
+        if(const auto request=std::exchange(inspect_document,{});request && has_image && !editing_blocked) {
+            const auto editor=workspace.extensions().action_context(rmlui_visual::editor_action_view);
+            if(request->document_scope==editor.scope && request->document_item==editor.item)
+                open_image_information(false);
+        }
 
 
-        auto build_tissue_request=[&] {
-            return make_tissue_request(document,selected,tissue_parameters,tissue_feature,tissue_connectivity,
+        const std::function<AnalysisRequest(std::uint64_t)> build_region_request=[&](std::uint64_t target) {
+            const auto transform=make_transform(inputs.kind==1);
+            const auto kind=inputs.kind==0?AnalysisKind::OpticalDensityMeans:AnalysisKind::StainMeans;
+            return inputs.intensity_statistics?
+                AnalysisRequest::with_intensity_statistics(document,target,transform,kind,inputs.nucleus,256,inputs.roi_sampling):
+                AnalysisRequest(document,target,transform,kind,inputs.nucleus,256,inputs.roi_sampling);
+        };
+        const std::function<TissueRequest(std::uint64_t)> build_tissue_request=[&](std::uint64_t target) {
+            return make_tissue_request(document,target,tissue_parameters,tissue_feature,tissue_connectivity,
                 tissue_grid.get(),inputs.nucleus,tissue_min_area,tissue_max_area,make_transform);
         };
-        auto build_cell_request=[&] {
-            return make_cell_request(document,selected,cell_parameters,cell_feature,cell_connectivity,
+        const std::function<CellRequest(std::uint64_t)> build_cell_request=[&](std::uint64_t target) {
+            return make_cell_request(document,target,cell_parameters,cell_feature,cell_connectivity,
                 cell_nominal,cell_grid,grid_cells,cell_min_area,cell_max_area,make_transform);
         };
         auto sampling_key=[&] {
@@ -1636,7 +2084,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             key.add(bool(inputs.estimated_basis));if(inputs.estimated_basis)for(const auto& vector:*inputs.estimated_basis)for(const auto v:vector)key.add(v);
             for(const auto v:inputs.estimated_white)key.add(v);return key;
         };
-        cell_table_job.poll();const auto measurement_export_status=measurement_job.poll();fingerprint_job.poll();
+        cell_table_job.poll();measurement_job.poll();fingerprint_job.poll();
         bool export_submitted=false;
         if(pending_path_export) {
             const auto operation=pending_path_export->operation;
@@ -1646,14 +2094,22 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 try{submit_export(std::move(intent));}catch(const std::exception& e){export_failure(operation,e.what(),true,&e,source);}
             }else if(!pending_path_field->picker_active())pending_path_export.reset();
         }
-        auto begin_export=[&](ExportOp operation,std::vector<std::uint64_t> ids=std::vector<std::uint64_t>{},bool all_kept_runs=false,const char* source=nullptr) {
+        auto begin_export=[&](ExportOp operation,std::vector<std::uint64_t> ids=std::vector<std::uint64_t>{},bool archived_cells=false,
+                const char* source=nullptr,const detail::AnalysisJobOrigin* linked=nullptr) {
             if(!source)source=operation==ExportOp::GeoJson || operation==ExportOp::ObjectCsv?"Annotations":ui::workflow_task_labels[4];
             try {
                 if(export_submitted)return;export_submitted=true;
                 if(output_gate.pending() || pending_path_export || export_busy())throw ui::NoticeException<std::runtime_error>("Finish or cancel the current export first.");
                 detail::PendingGuiExport intent;intent.operation=operation;intent.ids=std::move(ids);intent.source=source;
-                intent.cell_options=cell_table_options;if(all_kept_runs)intent.cell_options.published_objects=false;intent.measurement_options=measurement_options;
-                intent.measurement_kind=measurement_kind==0?MeasurementTableKind::Roi:MeasurementTableKind::Tissue;
+                intent.cell_options=cell_table_options;
+                if(archived_cells || linked)intent.cell_options.published_objects=false;
+                intent.measurement_options=measurement_options;
+                const int export_kind=linked?int(linked->task==Task::Tissue):measurement_kind;
+                intent.measurement_kind=export_kind==0?MeasurementTableKind::Roi:MeasurementTableKind::Tissue;
+                if(linked) {
+                    intent.ids={linked->kept};
+                    intent.scope=feedback("Result ID: %llu",static_cast<unsigned long long>(linked->kept));
+                }
                 intent.allow_losses=interchange_losses;intent.nested=interchange_nested;intent.intensity=csv_intensity;
                 if(operation==ExportOp::GeoJson || operation==ExportOp::ObjectCsv) {
                     intent.selected_only=interchange_selected;
@@ -1661,28 +2117,23 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 }
                 if(intent.project_scope() && !options.project)throw ui::NoticeException<std::invalid_argument>("Open a project before exporting project tables.");
                 if(!intent.project_scope() && !has_image)throw ui::NoticeException<std::invalid_argument>("Select an image before exporting.");
-                auto& field=paths.output(operation,measurement_kind);intent.owner=export_owner(intent);
+                auto& field=paths.output(operation,export_kind);intent.owner=export_owner(intent);
                 if(!*field.text()) {
-                    field.open_picker(path_context,detail::suggested_export_name(options.project?options.project->path():std::string{},document.server()->source_locator(),operation,measurement_kind));
+                    field.open_picker(path_context,detail::suggested_export_name(options.project?options.project->path():std::string{},document.server()->source_locator(),operation,export_kind));
                     pending_path_export=std::move(intent);pending_path_field=&field;return;
                 }
                 field.sync(path_context);intent.path=field.state().resolved;submit_export(std::move(intent));
             }catch(const std::exception& e){export_failure(operation,e.what(),true,&e,source);}
         };
 
-        const auto tables_availability=[&](int kind,int scope,bool for_cells=false)->ui::Availability {
-            if(editing_blocked)return ui::WorkflowBlocked();
-            if(kind<0)return {};
-            if(cell_table_job.busy() || measurement_job.busy())return {false,"Wait for the current work to finish."};
-            if(scope==1 && !options.project)return {false,"Open a project first."};
-            if(scope!=1 && !has_image)return {false,"Open an image first."};
-            if(kind==0 && scope==0)return detail::analysis_tasks::kept_cells_export_availability(document,selected,cell_table_options,cell_table_job.busy(),editing_blocked,for_cells);
-            if(kind==0 && scope==2 && !document.cell_record_count())return {false,"Keep a cell run before exporting."};
+        const auto tables_availability=[&](const ui::TableExportAction& action)->ui::Availability {
+            if(action.scope==1 && !options.project)return {false,"Open a project first."};
+            if(action.scope!=1 && !has_image)return {false,"Open an image first."};
+            if(!action.measurements && action.scope==0)
+                return detail::analysis_tasks::kept_cells_export_availability(document,selection->primary(),cell_table_options,action.kept_cell_run());
+            if(!action.measurements && action.scope==2 && !document.cell_record_count())
+                return {false,"Keep a cell run before exporting."};
             return {};
-        };
-        auto export_image_cells=[&](const char* source=nullptr) {
-            if(cell_table_options.published_objects)begin_export(ExportOp::ImageCells,{},false,source);
-            else if(const auto saved=document.latest_cells(selected))begin_export(ExportOp::SavedCells,{saved->id},false,source);
         };
         auto import_objects=[&] {
             // Immediate import names the file and advertises Undo so the user
@@ -1699,31 +2150,84 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 notifications.resolve("Annotations");
             } catch(const std::exception& e) {interchange_status=e.what();notifications.post(ui::exception_notice("Annotations",e,paths.import_source.state().resolved));}
         };
-        if(has_image && annotation_geojson_available && !editing_blocked && ui::chord_pressed(ui::CommandId::Action_Export_GeoJSON_F6,ui::frame_commands()))begin_export(ExportOp::GeoJson);
-        if(has_image && annotation_geojson_available && !editing_blocked && ui::chord_pressed(ui::CommandId::Action_Import_GeoJSON_F7,ui::frame_commands()))import_objects();
-        // Cancellation belongs beside progress, where its job is visible.
-        // These rows still accept replay requests without a physical chord.
-        if(!editing_blocked && ui::chord_pressed(ui::CommandId::Action_Cancel_table_Ctrl_Alt_Shift_X,ui::frame_commands()))cell_table_job.cancel();
-        const bool project_cells_key=ui::chord_pressed(ui::CommandId::Action_Export_project_cells_Ctrl_Shift_X,ui::frame_commands());
-        const bool image_cells_key=ui::chord_pressed(ui::CommandId::Action_Export_image_cells_Ctrl_Alt_X,ui::frame_commands());
-        const auto refused_export=[&](ui::Availability available,bool cells,bool cells_rule=false) {
-            if(available.enabled || editing_blocked)return false;
-            auto& message=cells?cell_table_error:measurement_error;
-            message=available.reason?ui::i18n::text(available.reason):"";
-            (cells?cell_table_feedback:measurement_feedback)=cells_rule?ExportFeedback::CellsRefused:ExportFeedback::Refused;
-            if(cells_rule)notifications.post({ui::Severity::Warning,ui::workflow_task_labels[3],available.reason,{},true});
-            return true;
+        if(pending_path_import) {
+            if(paths.import_source.take_picked()) {
+                if(has_image && *pending_path_import==capture_export_owner(false,false))import_objects();
+                else {
+                    interchange_status=ui::i18n::text("Import context changed. Select the source again.");
+                    notifications.post({ui::Severity::Warning,"Annotations","Import context changed. Select the source again.",{},true});
+                }
+                pending_path_import.reset();
+            } else if(!paths.import_source.picker_active())pending_path_import.reset();
+        }
+        bool exchange_requested=false;
+        using Id=ui::CommandId;
+        const auto commands_blocked=[&]{return editing_blocked || ui::DialogOwnsInput() || output_gate.pending();};
+        const auto exchange_status=[&](Id id)->rmlui_visual::ActionStatus {
+            const auto status=[](ui::Availability available)->rmlui_visual::ActionStatus {
+                return {true,available.enabled,false,available.reason?available.reason:""};
+            };
+            if(id==Id::Action_Cancel_table_Ctrl_Alt_Shift_X || id==Id::Action_Cancel_export_Ctrl_Alt_Shift_Q) {
+                const bool busy=id==Id::Action_Cancel_table_Ctrl_Alt_Shift_X?cell_table_job.busy():measurement_job.busy();
+                if(!busy)return {false,false,false,{}};
+                return status(commands_blocked()?ui::WorkflowBlocked():ui::Availability{});
+            }
+            const auto* table=ui::table_export_action(id);
+            const bool linked=id==Id::Action_Export_linked_result;
+            if((linked && !linked_result) || (!linked && !table && !annotation_geojson_available))return {false,false,false,{}};
+            if(commands_blocked())return status(ui::WorkflowBlocked());
+            if(pending_path_import || pending_path_export || (id!=Id::Action_Import_GeoJSON_F7 && (export_submitted || export_busy())))
+                return status({false,"Wait for the current work to finish."});
+            if(linked) {
+                const auto state=detail::analysis_kept_status(document,*linked_result);
+                if(!state)return status({false,"This kept result is unavailable."});
+                const bool required=linked_result->task==Task::Cells?cell_table_options.require_current:measurement_options.require_current;
+                if(required && *state!="current")return status({false,"Recheck the kept result first."});
+                return status({});
+            }
+            if(table)return status(tables_availability(*table));
+            if(!has_image)return status({false,"Open an image first."});
+            if(id==Id::Action_Import_GeoJSON_F7)return status({});
+            if(interchange_selected && !selection->size())return status({false,"Select objects before exporting a subset"});
+            return status({});
         };
-        const bool image_key_for_cells=workspace.enabled() && workspace.workflow_task()==Task::Cells;
-        const bool project_cells_refused=project_cells_key && refused_export(tables_availability(0,1),true);
-        const bool image_cells_refused=image_cells_key && refused_export(tables_availability(0,0,image_key_for_cells),true,image_key_for_cells);
-        if(project_cells_key && !project_cells_refused && !editing_blocked)begin_export(ExportOp::ProjectCells);
-        if(image_cells_key && !image_cells_refused && !editing_blocked)export_image_cells(image_key_for_cells?ui::workflow_task_labels[3]:ui::workflow_task_labels[4]);
-        if(!editing_blocked && ui::chord_pressed(ui::CommandId::Action_Cancel_export_Ctrl_Alt_Shift_Q,ui::frame_commands()))measurement_job.cancel();
-        const bool project_measurements_key=ui::chord_pressed(ui::CommandId::Action_Export_project_Ctrl_Shift_Q,ui::frame_commands());
-        const bool image_measurements_key=ui::chord_pressed(ui::CommandId::Action_Export_image_Ctrl_Alt_Q,ui::frame_commands());
-        if(project_measurements_key && !refused_export(tables_availability(1+measurement_kind,1),false) && !editing_blocked)begin_export(ExportOp::ProjectMeasurements);
-        if(image_measurements_key && !refused_export(tables_availability(1+measurement_kind,0),false) && !editing_blocked)begin_export(ExportOp::ImageMeasurements);
+        const auto reveal_table_export=[&](const ui::TableExportAction& table) {
+            if(table.kept_cell_run()) {
+                if(workspace.workflow_task()!=Task::Cells || !workspace.pane_presented(GuiWorkspace::workflow_pane))focus_task(Task::Cells);
+                return;
+            }
+            table_kind=table.measurements?1+measurement_kind:0;
+            table_scope=table.scope;
+            focus_task(Task::Tables);
+        };
+        const auto exchange_dispatch=[&](Id id) {
+            if(id==Id::Action_Export_linked_result) {
+                actions.invoke(ui::action_id(Id::Header_ShowResults));
+                const auto operation=linked_result->task==Task::Cells?ExportOp::SavedCells:ExportOp::ImageMeasurements;
+                begin_export(operation,{},false,nullptr,&*linked_result);
+                return;
+            }
+            if(id==Id::Action_Cancel_table_Ctrl_Alt_Shift_X){cell_table_job.cancel();return;}
+            if(id==Id::Action_Cancel_export_Ctrl_Alt_Shift_Q){measurement_job.cancel();return;}
+            if(const auto* table=ui::table_export_action(id)) {
+                reveal_table_export(*table);
+                if(table->measurements)begin_export(table->scope==0?ExportOp::ImageMeasurements:ExportOp::ProjectMeasurements);
+                else if(table->scope==1)begin_export(ExportOp::ProjectCells);
+                else if(table->scope==2)begin_export(ExportOp::ImageCells,{},true);
+                else if(cell_table_options.published_objects)begin_export(ExportOp::ImageCells);
+                else if(const auto saved=document.latest_cells(selection->primary()))
+                    begin_export(ExportOp::SavedCells,{saved->id},false,table->kept_cell_run()?ui::workflow_task_labels[3]:ui::workflow_task_labels[4]);
+                return;
+            }
+            exchange_requested=true;
+            if(workspace.enabled() && !workspace.pane_presented(GuiWorkspace::objects_pane))workspace.select(GuiWorkspace::objects_pane);
+            if(id==Id::Action_Import_GeoJSON_F7) {
+                if(paths.import_source.state().resolved.empty()) {
+                    pending_path_import=capture_export_owner(false,false);
+                    paths.import_source.open_picker(path_context);
+                } else import_objects();
+            } else begin_export(id==Id::Action_Export_GeoJSON_F6?ExportOp::GeoJson:ExportOp::ObjectCsv);
+        };
         const auto files_availability=[&](ui::CommandId action)->ui::Availability {
             if(editing_blocked)return ui::WorkflowBlocked();
             if(fingerprint_job.busy())return {false,"Wait for the current work to finish."};
@@ -1739,59 +2243,21 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         const bool hash_key=ui::chord_pressed(ui::CommandId::Action_Hash_file_Ctrl_Shift_F,ui::frame_commands());
         const bool review_key=ui::chord_pressed(ui::CommandId::Action_Review_for_project_Ctrl_Alt_F,ui::frame_commands());
         if(review_key && !review_available.enabled && !editing_blocked){fingerprint_error=ui::i18n::text(review_available.reason);fingerprint_refused=true;notifications.post({ui::Severity::Warning,ui::workflow_task_labels[6],review_available.reason,{},true});}
-        const bool open_project_key=options.project && !editing_blocked && ui::chord_pressed(ui::CommandId::Header_OpenProject,ui::frame_commands());
-        if(open_project_key) {select_project_form(ProjectForm::Open);focus_open_project=!project_open_path[0];if(workspace.enabled())workspace.select(GuiWorkspace::project_pane);}
-        if(!editing_blocked) {
-            if(has_image && annotation_geojson_available && (ui::chord_pressed(ui::CommandId::Action_Export_GeoJSON_F6,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Import_GeoJSON_F7,ui::frame_commands())) && workspace.enabled())workspace.select(GuiWorkspace::objects_pane);
-            if(ui::chord_pressed(ui::CommandId::Action_Estimate_stains_F3,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Use_estimated_stains_Shift_F3,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Cancel_estimate_Ctrl_F3,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Analyze_region_Ctrl_M,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Cancel_analysis,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Keep_result_Ctrl_K,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Recheck_saved_Ctrl_Shift_K,ui::frame_commands()))focus_task(Task::Region);
-            if(ui::chord_pressed(ui::CommandId::Action_Detect_tissue_Ctrl_D,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Cancel_tissue,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Trace_contours_Ctrl_J,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Add_annotations_Ctrl_Shift_J,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Keep_tissue_mask_Ctrl_U,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Recheck_saved_mask_Ctrl_Shift_U,ui::frame_commands()))focus_task(Task::Tissue);
-            if(ui::chord_pressed(ui::CommandId::Action_Detect_cells_Ctrl_G,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Add_cells_Ctrl_Shift_G,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Cancel_cells_Ctrl_Alt_G,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Keep_cell_run_Ctrl_Shift_C,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Recheck_cells_Ctrl_Alt_C,ui::frame_commands()))focus_task(Task::Cells);
-            if(hash_key || review_key || ui::chord_pressed(ui::CommandId::Key_CancelFingerprint,ui::frame_commands()))focus_task(Task::Files);
-            const bool project_cells=project_cells_key;
-            const bool cancel_cells_table=ui::chord_pressed(ui::CommandId::Action_Cancel_table_Ctrl_Alt_Shift_X,ui::frame_commands());
-            if(project_cells || cancel_cells_table || image_cells_key) {
-                table_kind=0;table_scope=project_cells || cancel_cells_table?1:0;
-                focus_task(image_key_for_cells && !project_cells && !cancel_cells_table?Task::Cells:Task::Tables);
-            }
-            const bool project_measurements=project_measurements_key;
-            const bool cancel_measurements=ui::chord_pressed(ui::CommandId::Action_Cancel_export_Ctrl_Alt_Shift_Q,ui::frame_commands());
-            if(project_measurements || cancel_measurements || image_measurements_key) {table_kind=1+measurement_kind;table_scope=project_measurements || cancel_measurements?1:0;focus_task(Task::Tables);}
-        }
+        if(!editing_blocked && (hash_key || review_key || ui::chord_pressed(Id::Key_CancelFingerprint,ui::frame_commands())))
+            focus_task(Task::Files);
         ImDrawList* shell_draw_list=nullptr;
         bool shell_toolbar_placed=false;
+        std::set<std::size_t> slide_tabs_placed;
         bool settings_requested=workspace.take_settings_request();
-        if(shell) {
-            const auto& labels=ui::shell_labels();
-            ui::ShellSnapshot snapshot{workspace.active_pane(),tool,has_image,document.can_undo(),document.can_redo(),detail::GuiRaw::supports(document.server()->reader_id()),editing_blocked || ImGui::IsPopupOpen("",ImGuiPopupFlags_AnyPopupId)};
-            snapshot.objects_visible=objects_visible;snapshot.gesture_active=overlay_gesture;
-            shell->update(static_cast<int>(io.DisplaySize.x),static_cast<int>(io.DisplaySize.y),ui_scale.logical,applied_theme==ui::design::Theme::Light,snapshot,labels,std::max(io.DisplayFramebufferScale.x,io.DisplayFramebufferScale.y));
-            const auto* hovered=ImGui::GetCurrentContext()->HoveredWindow;
-            const bool native_overlay=io.WantTextInput || (hovered && hovered->RootWindow->ID!=ImHashStr("Workspace") && hovered->RootWindow->ID!=ImHashStr("Slide"));
-            shell->input({native_overlay?-10000.f:io.MousePos.x,native_overlay?-10000.f:io.MousePos.y,io.MouseWheel,ImGui::IsMouseClicked(0),ImGui::IsMouseReleased(0),
-                !native_overlay && ImGui::IsKeyPressed(ImGuiKey_Tab),!native_overlay && ImGui::IsKeyPressed(ImGuiKey_Enter),!native_overlay && ImGui::IsKeyPressed(ImGuiKey_Space),io.KeyShift,io.KeyCtrl});
-            // One keyboard focus owner: native widgets must not also activate
-            // when Tab/Enter/Space operate a retained shell control.
-            if(shell->keyboard_active()) {
-                input.ConfigFlags&=~ImGuiConfigFlags_NavEnableKeyboard;
-                for(auto key:{ImGuiKey_Tab,ImGuiKey_Enter,ImGuiKey_Space}) ImGui::SetKeyOwner(key,ImHashStr("RmlUi shell input"),ImGuiInputFlags_LockThisFrame);
-                ImGui::NavMoveRequestCancel();ImGui::GetCurrentContext()->NavActivateId=0;
-            } else input.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard;
-            if(ui::chord_pressed(ui::CommandId::Header_ReloadUi,ui::frame_commands())) shell->reload();
-            for(auto command:shell->take_commands()) {
-                const int value=static_cast<int>(command);
-                if(!snapshot.enabled(command)) continue;
-                if(value<4) workspace.activate(GuiWorkspace::panes[value]);
-                else if(value<12) tool=value-4;
-                else if(command==ui::ShellCommand::Fit) fit=true;
-                else if(command==ui::ShellCommand::Undo) history_action(false);
-                else if(command==ui::ShellCommand::Redo) history_action(true);
-                else if(command==ui::ShellCommand::Spatial) tools.open(Tool::Spatial,tool_context);
-                else if(command==ui::ShellCommand::Channels) tools.open(Tool::Channels,tool_context);
-                else if(command==ui::ShellCommand::Objects) toggle_objects();
-                else if(command==ui::ShellCommand::ResetLayout) workspace.reset();
-                else if(command==ui::ShellCommand::Settings) settings_requested=true;
-            }
-        }
+        const bool shell_blocked=editing_blocked || command_inputs.context.dialog_open || ImGui::IsPopupOpen("",ImGuiPopupFlags_AnyPopupId);
+        editor_actions_blocked=shell_blocked;
+        ui::GuiAccessibility accessibility;
+        const bool can_route_focus=!shell_blocked && !command_inputs.context.text_input;
+        const auto apply_focus_cycle=[&] {
+            if(!can_route_focus || !focus_cycle)return;
+            workspace.cycle_keyboard_focus(shell.get(),focus_cycle);
+            focus_cycle=0;
+        };
         auto clipboard_status=[&](const InterchangeReport& report,const char* action) {
             interchange_status=std::string(action)+" "+std::to_string(report.features)+" objects";
             for(const auto& issue:report.issues)interchange_status+="\n"+issue.message+" ("+std::to_string(issue.count)+")";
@@ -1824,32 +2290,204 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 if(visible.size()!=report.imported_ids.size())interchange_status+="\nSwitch Z/time or channels to view objects on other planes.";
             } catch(const std::exception& e) {clipboard_error=e.what();interchange_status=clipboard_error;notifications.post(ui::exception_notice("Annotations",e,{}));}
         };
-        if(has_image && annotation_geojson_available && !editing_blocked) {
-            if(ui::chord_pressed(ui::CommandId::Header_CopyObjects,ui::frame_commands()))copy_selection();
-            if(ui::chord_pressed(ui::CommandId::Header_PasteObjects,ui::frame_commands()))paste_clipboard(false);
-            if(ui::chord_pressed(ui::CommandId::Key_PasteCurrentPlane,ui::frame_commands()))paste_clipboard(true);
-        }
-
-        ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize(io.DisplaySize);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(0,0));
-        ImGui::Begin("Workspace", nullptr, ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoDocking);ImGui::PopStyleVar();
-        if(shell)shell_draw_list=ImGui::GetWindowDrawList();
         auto focus_pane=[&](const char* name) {if(workspace.enabled()) workspace.select(name);};
+        detail::ProjectFormRequests project_requests;
+        bool remove_image=false,recover_requested=false,review_checkpoint=false,find_recoveries=false;
+        std::uint64_t project_row_target=0;
+        const auto image_command_target=[&] {
+            if(project_row_target)return project_row_target;
+            if(workspace.enabled() && workspace.active_pane()==0 && project_browser.selected)return project_browser.selected;
+            return active_image;
+        };
+        const auto relink_target=[&] {
+            return project_form==ProjectForm::Relink && relink_image_id?relink_image_id:image_command_target();
+        };
+        const auto project_busy=[&]{return project_load.valid() || save_job.busy() || maintenance_job.valid();};
+        const auto open_busy=[&]{return project_busy() || qupath_review.valid();};
+        const auto image_busy=[&]{return project_busy() || forms.adding();};
+        const auto disabled_action=[](const char* reason) {return rmlui_visual::ActionStatus{true,false,false,reason};};
+        const auto project_status=[&](Id id)->rmlui_visual::ActionStatus {
+            if(!options.project)return disabled_action("Open a project first.");
+            if(editing_blocked || editing_is_blocked())return disabled_action("Finish the current dialog first.");
+            constexpr auto wait="Wait for the current work to finish.";
+            switch(id) {
+            case Id::Header_OpenProject:
+            case Id::Project_SubmitOpen:
+            case Id::Project_RefreshReview:
+                if(open_busy())return disabled_action(wait);
+                if(id!=Id::Header_OpenProject && !*forms.open_path.text())return disabled_action("Choose a path");
+                break;
+            case Id::Header_SaveProject:
+            case Id::Header_SaveProjectAs:
+            case Id::Project_SubmitSaveAs:
+                if(project_busy())return disabled_action(wait);
+                if(id==Id::Header_SaveProject && !options.project->path().empty() && !options.project->dirty() &&
+                    project_form!=ProjectForm::Save)return disabled_action("There are no project changes to save.");
+                if(id==Id::Project_SubmitSaveAs && !*forms.destination.text())return disabled_action("Choose a path");
+                break;
+            case Id::Key_NewProject:
+                if(project_busy())return disabled_action(wait);
+                break;
+            case Id::Header_AddImages:
+            case Id::Project_SubmitAdd:
+                if(image_busy())return disabled_action(wait);
+                if(id==Id::Project_SubmitAdd && !*forms.image.text())return disabled_action("Choose a path");
+                break;
+            case Id::Key_RelinkImage:
+            case Id::Project_SubmitRelink:
+            case Id::Key_RemoveImage: {
+                if(image_busy())return disabled_action(wait);
+                const auto target=id==Id::Project_SubmitRelink?relink_target():image_command_target();
+                const auto item=std::find_if(project_images.begin(),project_images.end(),[&](const auto& entry){return entry.id==target;});
+                if(item==project_images.end())return disabled_action("Open an image first.");
+                if(id!=Id::Key_RemoveImage && item->embedded)return disabled_action("This image is embedded in the project.");
+                if(id==Id::Project_SubmitRelink && !*forms.image.text())return disabled_action("Choose a path");
+                break;
+            }
+            case Id::Key_NextImage:
+            case Id::Key_PreviousImage:
+                if(project_images.size()<2)return disabled_action("Add another image to this project.");
+                break;
+            case Id::Key_Autosave:
+                if(autosave.busy())return disabled_action("Wait for the current recovery save to finish.");
+                break;
+            case Id::Key_Recover:
+            case Id::Key_ReviewCheckpoint:
+                if(project_busy() || autosave.busy())return disabled_action(wait);
+                if(!*recovery_path)return disabled_action("Select a checkpoint or choose a checkpoint file.");
+                break;
+            case Id::Key_FindRecoveries:
+                if(recovery_scan.valid())return disabled_action(wait);
+                break;
+            case Id::Key_StopRecoveryMaintenance:
+                if(!autosave.busy() || !autosave_stats.checkpoint_published || autosave_stats.cancel_requested)
+                    return disabled_action("Recovery maintenance is idle.");
+                break;
+            default:break;
+            }
+            return {};
+        };
+        const auto show_project_form=[&](ProjectForm form) {
+            select_project_form(form);
+            focus_pane(GuiWorkspace::project_pane);
+            focus_open_project=form==ProjectForm::Open;
+            focus_save_project=form==ProjectForm::Save;
+            focus_add_image=form==ProjectForm::Add || form==ProjectForm::Relink;
+        };
+        const auto project_dispatch=[&](Id id) {
+            switch(id) {
+            case Id::Header_OpenProject:show_project_form(ProjectForm::Open);break;
+            case Id::Header_AddImages:show_project_form(ProjectForm::Add);break;
+            case Id::Header_SaveProject:
+                if(*forms.destination.text())save_project_requested=true;
+                else show_project_form(ProjectForm::Save);
+                break;
+            case Id::Header_SaveProjectAs:show_project_form(ProjectForm::Save);break;
+            case Id::Project_SubmitOpen:
+                if(project_form!=ProjectForm::Open)select_project_form(ProjectForm::Open);
+                focus_pane(GuiWorkspace::project_pane);project_requests.open=true;break;
+            case Id::Project_SubmitSaveAs:save_project_requested=true;break;
+            case Id::Project_SubmitAdd:project_requests.add=true;break;
+            case Id::Project_SubmitRelink:project_requests.relink=relink_target();break;
+            case Id::Project_RefreshReview:project_requests.refresh_review=true;break;
+            case Id::Project_RefreshCatalog:project_catalog_dirty=true;break;
+            case Id::Project_Settings:project_settings_visible=true;break;
+            case Id::Key_NewProject:
+                staged_project=std::make_shared<Project>();staged_is_recovery=false;
+                drawing=marquee=vertex_dragging=false;active_vertex.reset();draft_points.clear();tool=previous_tool=0;
+                if(options.project->dirty())recovery_popup_requested=recovery_dialog_active=true;
+                else {autosave.cancel();restore_pending=true;}
+                project_error.clear();
+                break;
+            case Id::Key_RelinkImage:
+                relink_image_id=image_command_target();show_project_form(ProjectForm::Relink);break;
+            case Id::Key_RemoveImage:
+                remove_image_id=image_command_target();remove_image=true;break;
+            case Id::Key_NextImage:
+            case Id::Key_PreviousImage: {
+                const bool next=id==Id::Key_NextImage;
+                const auto it=std::find_if(project_images.begin(),project_images.end(),[&](const auto& item){return item.id==active_image;});
+                const auto size=project_images.size();
+                const auto index=static_cast<std::size_t>(it-project_images.begin());
+                pending_image=it==project_images.end()?project_images[next?0:size-1].id:
+                    project_images[(index+size+(next?1:-1))%size].id;
+                break;
+            }
+            case Id::Key_Autosave:autosave_requested=true;break;
+            case Id::Key_Recover:recover_requested=true;break;
+            case Id::Key_ReviewCheckpoint:review_checkpoint=true;break;
+            case Id::Key_FindRecoveries:find_recoveries=true;break;
+            case Id::Key_StopRecoveryMaintenance:autosave.cancel();break;
+            default:break;
+            }
+        };
+        const auto viewer_status=[&](Id id)->rmlui_visual::ActionStatus {
+            if(editing_blocked || editing_is_blocked())return disabled_action("Finish the current dialog first.");
+            if(id>=Id::Shell_Project && id<=Id::Shell_Workflow)
+                return workspace.enabled()?rmlui_visual::ActionStatus{}:disabled_action("Workspace layout is unavailable in this view.");
+            if(id==Id::Shell_Settings)return {};
+            if(!has_image)return disabled_action("Open an image first.");
+            if(id==Id::Key_PasteCurrentPlane && !annotation_geojson_available)return disabled_action("File interchange is unavailable in this build.");
+            if(id>=Id::Shell_Select && id<=Id::Shell_Hole)return {true,true,tool==static_cast<int>(id)-static_cast<int>(Id::Shell_Select),{}};
+            if(id==Id::Viewer_ShowAnnotations || id==Id::Viewer_ShowAllObjects)
+                return {true,true,annotations_only==(id==Id::Viewer_ShowAnnotations),{}};
+            return {};
+        };
+        const auto viewer_dispatch=[&](Id id) {
+            if(id>=Id::Shell_Project && id<=Id::Shell_Workflow) {
+                workspace.activate(GuiWorkspace::panes[static_cast<int>(id)-static_cast<int>(Id::Shell_Project)]);
+            } else if(id>=Id::Shell_Select && id<=Id::Shell_Hole) {
+                tool=static_cast<int>(id)-static_cast<int>(Id::Shell_Select);
+            } else switch(id) {
+            case Id::Shell_Settings:settings_requested=true;break;
+            case Id::Key_PasteCurrentPlane:paste_clipboard(true);break;
+            case Id::Viewer_ResetDisplay:display=DisplaySettings{};break;
+            case Id::Viewer_ShowAnnotations:annotations_only=true;break;
+            case Id::Viewer_ShowAllObjects:annotations_only=false;break;
+            default:break;
+            }
+        };
         ui::HeaderSnapshot header;
         header.editing_blocked=editing_blocked;header.image=has_image;header.project=bool(options.project);
-        header.project_dirty=options.project && options.project->dirty();header.save_busy=save_job.busy();
-        header.can_undo=document.can_undo();header.can_redo=document.can_redo();
-        header.can_copy=has_image && annotation_geojson_available && !selection->ids().empty();
-        header.can_paste=has_image && annotation_geojson_available;header.objects_visible=objects_visible;
+        header.save_busy=save_job.busy();
+        header.can_paste=has_image && annotation_geojson_available;
         header.overlay_gesture=overlay_gesture;header.workspace=workspace.enabled();header.reload_ui=bool(shell);header.desktop=ui::desktop_application;
-        header.ui_size=ui_multiplier;header.theme=ui::design::state.choice;
+        const auto usable_slide=[&](std::uint64_t id) {
+            const auto* row=ui::GuiSlideNavigation::find(project_images,id);
+            return row && row->available;
+        };
+        const auto closed_slide=std::find_if(slide_session.closed().begin(),slide_session.closed().end(),usable_slide);
+        header.slide_navigation=desktop_slides;
+        header.slide_tab=slide_session.contains(active_image);
+        header.closed_slide_tab=closed_slide!=slide_session.closed().end();
+        const auto navigate_slide=[&](std::uint64_t id) {
+            pending_image=id;
+            pending_editor_layout.reset();
+            focus_slide_tabs=true;
+        };
+        const auto stage_editor_layout=[&](ui::SlideSession::EditorLayout next) {
+            if(next.active()!=active_image && next.active() && !usable_slide(next.active()) && next.location(active_image))return;
+            while(next.active() && !usable_slide(next.active()) && next.active()!=active_image)next.close(next.active());
+            pending_image=next.active();
+            pending_editor_layout=std::move(next);
+            focus_slide_tabs=true;
+        };
+        const auto edit_tabs=[&](std::uint64_t image,std::size_t group,std::string_view action) {
+            auto next=slide_session.editors();
+            if(rmlui_visual::apply_editor_tab_action(next,image,group,action))stage_editor_layout(std::move(next));
+        };
+        const auto close_slide=[&] {
+            edit_tabs(active_image,slide_session.editors().focused(),"close");
+        };
+        using Area=rmlui_visual::ViewArea;
+        using Command=ui::HeaderCommand;
+        bool launching_from_center=false;
         const ui::HeaderDispatch header_dispatch=[&](ui::HeaderCommand command) {
-            using Command=ui::HeaderCommand;
             switch(command) {
-            case Command::OpenProject:focus_pane(GuiWorkspace::project_pane);focus_open_project=true;break;
-            case Command::AddImages:focus_pane(GuiWorkspace::project_pane);focus_add_image=true;break;
-            case Command::SaveProject:save_project_requested=true;break;
-            case Command::SaveProjectAs:focus_pane(GuiWorkspace::project_pane);select_project_form(ProjectForm::Save);focus_save_project=true;break;
+            case Command::OpenProject:project_dispatch(Id::Header_OpenProject);break;
+            case Command::AddImages:project_dispatch(Id::Header_AddImages);break;
+            case Command::SaveProject:project_dispatch(Id::Header_SaveProject);break;
+            case Command::SaveProjectAs:project_dispatch(Id::Header_SaveProjectAs);break;
             case Command::Close:glfwSetWindowShouldClose(session.window,true);break;
             case Command::Undo:history_action(false);break;
             case Command::Redo:history_action(true);break;
@@ -1862,34 +2500,549 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             case Command::AnnotationsPanel:focus_pane(GuiWorkspace::objects_pane);break;
             case Command::WorkflowPanel:focus_pane(GuiWorkspace::workflow_pane);break;
             case Command::ResetLayout:workspace.reset();break;
-            case Command::ReloadUi:if(shell)shell->reload();break;
-            case Command::IncreaseUiSize:ui_multiplier=std::min(3.,ui_multiplier+.25);break;
-            case Command::DecreaseUiSize:ui_multiplier=std::max(.5,ui_multiplier-.25);break;
-            case Command::AutomaticUiSize:ui_multiplier=1;break;
-            case Command::ThemeDark:ui::design::state.choice=ui::design::Theme::Dark;break;
-            case Command::ThemeLight:ui::design::state.choice=ui::design::Theme::Light;break;
-            case Command::ThemeSystem:ui::design::state.choice=ui::design::Theme::System;break;
+            case Command::ReloadUi:if(shell)shell->workbench().reload();break;
+            case Command::IncreaseUiSize:workspace_setting(rmlui_visual::scale_setting,std::min(3.,ui_multiplier+.25));break;
+            case Command::DecreaseUiSize:workspace_setting(rmlui_visual::scale_setting,std::max(.5,ui_multiplier-.25));break;
+            case Command::AutomaticUiSize:workspace_setting(rmlui_visual::scale_setting,1.);break;
+            case Command::ThemeDark:workspace_setting(rmlui_visual::theme_setting,std::string("dark"));break;
+            case Command::ThemeLight:workspace_setting(rmlui_visual::theme_setting,std::string("light"));break;
+            case Command::ThemeSystem:workspace_setting(rmlui_visual::theme_setting,std::string("system"));break;
             case Command::ChooseLanguage:language_requested=true;break;
             case Command::QuickReference:help_window.request(detail::HelpPage::QuickReference);break;
             case Command::Documentation:help_window.request(detail::HelpPage::Documentation);break;
             case Command::About:help_window.request(detail::HelpPage::About);break;
+            case Command::PrimarySideBar:workspace.toggle_sidebar(Area::PrimarySideBar);break;
+            case Command::SecondarySideBar:workspace.toggle_sidebar(Area::SecondarySideBar);break;
+            case Command::CommandPalette: {
+                const bool center=launching_from_center || (shell && shell->workbench().view_header_focused(rmlui_visual::command_center_mount));
+                const auto& view=center?command_center_view:palette_view;
+                command_palette.request(actions.capture_actions("palette",workspace.extensions().action_context(view)));
+                break;
+            }
+            case Command::TogglePanel:
+            case Command::ShowResults:
+            case Command::ShowJobs:
+            case Command::MaximizePanel:break; // These actions are owned by the bottom panel.
+            case Command::FocusNextRegion:focus_cycle=1;break;
+            case Command::FocusPreviousRegion:focus_cycle=-1;break;
+            case Command::MoveView:view_placement.request(false);break;
+            case Command::ResetViewLocation:view_placement.request(true);break;
+            case Command::QuickOpen:
+                slide_navigation.request(workspace_epoch,project_images,slide_session);
+                break;
+            case Command::OpenSeveralSlides:
+                slide_navigation.request(workspace_epoch,project_images,slide_session,{},ui::GuiSlideNavigation::Selection::Multiple);
+                break;
+            case Command::CloseSlideTab:close_slide();break;
+            case Command::ReopenSlideTab:
+                if(closed_slide!=slide_session.closed().end())navigate_slide(*closed_slide);
+                break;
+            case Command::OpenSettings:settings_dialog.request(false);break;
+            case Command::KeyboardShortcuts:settings_dialog.request(true);break;
+            case Command::ManageUiExtensions:extension_manager.request();break;
             }
         };
-        ui::draw_header(header,header_dispatch,[&] {
-            for(std::size_t i=0;i<ui::workflow_task_labels.size();++i)
-                if(ui::MenuItem(ui::workflow_task_labels[i]))focus_task(static_cast<Task>(i));
-            ui::Separator();ui::ToolMenus(tools,tool_context);
-        });
+        detail::AnalysisTaskActions<AnalysisJob,AnalysisRequest> region_actions{
+            ui::region_commands,analysis,document,*selection,build_region_request,notifications,region_records};
+        detail::AnalysisTaskActions<TissueJob,TissueRequest> tissue_actions{
+            ui::tissue_commands,tissue,document,*selection,build_tissue_request,notifications,tissue_records};
+        detail::AnalysisTaskActions<CellJob,CellRequest> cell_actions{
+            ui::cell_commands,cell_job,document,*selection,build_cell_request,notifications,cell_records};
+        detail::StainEstimateActions stain_actions{stain_estimate,document,*selection,stain_estimate_parameters,
+            inputs,input_feedback,notifications,stain_estimate_applied,stain_estimate_error};
+        detail::AnalysisPublicationActions publication_actions{document,*selection,tissue,cell_job,
+            tissue_records,cell_records,notifications,tissue_annotations_added,cell_annotations_added};
+        const auto focus_analysis=[&](Task task) {
+            if(workspace.workflow_task()!=task || !workspace.pane_presented(GuiWorkspace::workflow_pane))focus_task(task);
+        };
+        const auto with_analysis=[&](Id id,auto&& fn)->decltype(auto) {
+            if(ui::region_commands.contains(id))return fn(region_actions);
+            if(ui::tissue_commands.contains(id))return fn(tissue_actions);
+            return fn(cell_actions);
+        };
+        const auto selection_analysis_context=[&] {
+            auto context=workspace.extensions().action_context(rmlui_visual::editor_action_view);
+            context.view=ui::selection_analysis_actions;
+            const auto object=document.objects().find(selection->primary());
+            context.item=object==document.objects().end()?std::string{}:std::to_string(object->first);
+            context.scope=object==document.objects().end()?std::string{}:
+                std::to_string(selection->revision())+"/"+std::to_string(object->second.revision);
+            return context;
+        };
+        const auto invoke_analysis=[&](Id id,const rmlui_visual::ActionContext& context) {
+            with_analysis(id,[&](auto& binding) {
+                const bool contextual=context.view==ui::selection_analysis_actions;
+                if(!contextual && id!=binding.commands.stop)focus_analysis(binding.commands.task);
+                if(!binding.invoke(id,analysis_origin_context()))return;
+                if(id==binding.commands.run) {
+                    binding.records.preview_in_results=contextual;
+                    if(contextual && show_kept_results())linked_result.reset();
+                }
+                if(contextual && id==binding.commands.keep && binding.records.origin) {
+                    linked_result=binding.records.origin;
+                    reset_results_scroll=focus_kept_export=true;
+                }
+            });
+        };
+        const auto analysis_command_status=[&](Id id,const rmlui_visual::ActionContext& context) -> rmlui_visual::ActionStatus {
+            return with_analysis(id,[&](const auto& binding) {
+                const bool contextual=context.view==ui::selection_analysis_actions;
+                const auto state=binding.status(id,has_image,commands_blocked() || (contextual && overlay_gesture));
+                if(!contextual || !state.enabled)return state;
+                if(context!=selection_analysis_context())return detail::analysis_action_status(
+                    {false,"The selected item changed. Cancel and choose it again."});
+                if(id==binding.commands.run) {
+                    const auto& object=document.annotation(selection->primary());
+                    const bool nucleus=inputs.nucleus && binding.commands.task!=Task::Cells;
+                    if(nucleus && (!object.nucleus || !object.nucleus->is_area()))return detail::analysis_action_status(
+                        {false,"This task needs an area nucleus when Use nucleus is on."});
+                    if(!nucleus && !object.geometry.is_area())return detail::analysis_action_status({false,"Select an area annotation."});
+                }
+                return state;
+            });
+        };
+        const ui::GuiWorkbenchActions::Frame action_frame{
+            tool_context,header_dispatch,
+            [&](Command id) {
+                auto current=header;
+                switch(id) {
+                case Command::OpenProject:
+                case Command::AddImages:
+                case Command::SaveProject:
+                case Command::SaveProjectAs:return project_status(ui::command_id(id));
+                case Command::Undo:current.can_undo=document.can_undo();break;
+                case Command::Redo:current.can_redo=document.can_redo();break;
+                case Command::CopyObjects:current.can_copy=header.can_paste && selection->size()!=0;break;
+                case Command::ShowObjects:current.objects_visible=objects_visible;break;
+                case Command::PrimarySideBar:
+                    current.primary_sidebar=workspace.can_toggle_sidebar(Area::PrimarySideBar);
+                    current.primary_sidebar_visible=workspace.sidebar_visible(Area::PrimarySideBar);break;
+                case Command::SecondarySideBar:
+                    current.secondary_sidebar=workspace.can_toggle_sidebar(Area::SecondarySideBar);
+                    current.secondary_sidebar_visible=workspace.sidebar_visible(Area::SecondarySideBar);break;
+                default:break;
+                }
+                current.ui_size=ui_multiplier;current.theme=ui::design::state.choice;
+                return ui::header_status(id,current);
+            },
+            focus_task,
+            {project_dispatch,project_status},{viewer_dispatch,viewer_status},{exchange_dispatch,exchange_status},
+            {invoke_analysis,analysis_command_status},
+            {[&](Id id){
+                if(id!=detail::StainEstimateActions::stop)focus_analysis(Task::Region);
+                stain_actions.invoke(id);
+            },[&](Id id){return stain_actions.status(id,has_image,commands_blocked());}},
+            {[&](Id id){focus_analysis(ui::publication_task(id));publication_actions.invoke(id);},
+             [&](Id id){return detail::analysis_action_status(publication_actions.availability(id,has_image,commands_blocked()));}}
+        };
+        const ui::GuiWorkbenchActions::Scope action_scope(workbench_actions,action_frame);
+        const auto draw_selection_analysis=[&](bool show) {
+            constexpr auto popup="Selection analysis";
+            const bool blocked=commands_blocked() || overlay_gesture;
+            if(show && ui::AvailableButton("Analyze selection",blocked?ui::WorkflowBlocked():ui::Availability{})) {
+                selection_analysis_targets=actions.capture_actions(ui::selection_analysis_actions,selection_analysis_context());
+                const auto lo=ImGui::GetItemRectMin(),hi=ImGui::GetItemRectMax();
+                const bool above=(lo.y+hi.y)*.5f>ImGui::GetMainViewport()->GetCenter().y;
+                ImGui::SetNextWindowPos({lo.x,above?lo.y:hi.y},ImGuiCond_Appearing,{0,above?1.f:0.f});
+                ImGui::OpenPopup(popup);
+            }
+            if(ui::BeginPopupMenu(popup)) {
+                ui::LayoutSurface surface(popup);
+                if(!show || blocked)ui::ClosePopupMenu();
+                else {
+                    ui::TextWrapped("Uses current analysis settings.");
+                    for(const auto& action:actions.present(selection_analysis_targets)) {
+                        const char* caption=action.definition.id==ui::action_id(ui::region_commands.run)?"Region analysis":nullptr;
+                        if(!ui::action_menu_item(action,caption))continue;
+                        const auto target=std::find_if(selection_analysis_targets.begin(),selection_analysis_targets.end(),
+                            [&](const auto& candidate){return candidate.id()==action.definition.id;});
+                        if(target!=selection_analysis_targets.end())actions.invoke(*target);
+                    }
+                }
+                ImGui::EndPopup();
+            }
+        };
+        const auto command_icon=[&](const char* label,ui::Icon icon,ui::CommandId presentation,ui::CommandId id) {
+            const auto key=ui::action_id(id);
+            const auto status=actions.status(key);
+            if(ui::icon_action(label,icon,presentation,ui::action_availability(status)))actions.invoke(key);
+        };
+        const auto menu_command=[&](Id id,const char* caption=nullptr) {
+            const auto action=actions.describe(ui::action_id(id));
+            if(action && action->status.visible && ui::action_menu_item(*action,caption))actions.invoke(action->definition.id);
+        };
+        ui::action_shortcut(actions,Id::Header_OpenProject,*forms.open_path.text()?Id::Project_SubmitOpen:Id::Header_OpenProject);
+        ui::action_shortcut(actions,Id::Header_SaveProject,
+            project_form==ProjectForm::Save && *forms.destination.text()?Id::Project_SubmitSaveAs:Id::Header_SaveProject);
+        ui::action_shortcut(actions,Id::Header_AddImages,*forms.image.text()?Id::Project_SubmitAdd:Id::Header_AddImages);
+        ui::action_shortcut(actions,Id::Key_RelinkImage,*forms.image.text()?Id::Project_SubmitRelink:Id::Key_RelinkImage);
+        for(const auto id:{Id::Key_NewProject,Id::Key_RemoveImage,Id::Key_Autosave,Id::Key_Recover,
+                Id::Key_ReviewCheckpoint,Id::Key_FindRecoveries,Id::Key_StopRecoveryMaintenance})
+            ui::action_shortcut(actions,id);
+        for(const auto id:ui::unbound_action_shortcuts)ui::action_shortcut(actions,id);
+        ui::action_shortcut(actions,ui::CommandId::Header_ShowObjects);
+        ui::action_shortcut(actions,ui::CommandId::Header_CopyObjects);
+        ui::action_shortcut(actions,ui::CommandId::Header_PasteObjects);
+        ui::action_shortcut(actions,Id::Key_PasteCurrentPlane);
+        ui::action_shortcut(actions,ui::CommandId::Header_ReloadUi);
+        for(const auto id:{Id::Action_Import_GeoJSON_F7,Id::Action_Export_GeoJSON_F6,
+                Id::Action_Cancel_table_Ctrl_Alt_Shift_X,Id::Action_Cancel_export_Ctrl_Alt_Shift_Q})
+            ui::action_shortcut(actions,id);
+        for(const auto& chord:ui::table_export_actions) {
+            if(!ui::command(chord.id).chord || !ui::chord_pressed(chord.id,ui::frame_commands()))continue;
+            const bool from_cells=chord.id==Id::Action_Export_image_cells_Ctrl_Alt_X &&
+                workspace.enabled() && workspace.workflow_task()==Task::Cells;
+            const auto& target=from_cells?*ui::table_export_action(Id::Action_Export_cell_table_Ctrl_Alt_X):chord;
+            const auto key=ui::action_id(target.id);
+            if(actions.invoke(key) || commands_blocked())continue;
+            const auto status=actions.status(key);
+            if(!status.visible || status.disabled_reason.empty())continue;
+            auto& message=target.measurements?measurement_error:cell_table_error;
+            message=ui::i18n::text(status.disabled_reason.c_str());
+            (target.measurements?measurement_feedback:cell_table_feedback)=from_cells?ExportFeedback::CellsRefused:ExportFeedback::Refused;
+            if(from_cells)notifications.post({ui::Severity::Warning,ui::workflow_task_labels[3],status.disabled_reason,{},true});
+            reveal_table_export(target);
+        }
+        bool focus_results_export=false,focus_annotations_filter=false;
+        if(shell) {
+            auto& wb=shell->workbench();
+            workspace.sync_context_keys(shell.get(),slide_session.editors().active_groups().size(),has_image,shell_blocked);
+            const auto& labels=ui::shell_labels();
+            const auto snapshot=ui::shell_snapshot(actions,tool_context.quantitative,shell_blocked);
+            if(shell_blocked && wb.keyboard_active()) {
+                popup_return_focus=wb.focused_control();
+                wb.clear_focus();
+            }
+            shell->update(static_cast<int>(io.DisplaySize.x),static_cast<int>(io.DisplaySize.y),ui_scale.logical,
+                appearance.theme==ui::design::Theme::Light,snapshot,labels,
+                std::max(io.DisplayFramebufferScale.x,io.DisplayFramebufferScale.y),appearance.contrast);
+            accessibility.begin(*shell,shell_blocked);
+            if(can_route_focus && !popup_return_focus.empty()) {
+                wb.focus_control(popup_return_focus);
+                popup_return_focus.clear();
+            }
+            apply_focus_cycle();
+            const auto* hovered=ImGui::GetCurrentContext()->HoveredWindow;
+            const bool over_shell_overlay=!ImGui::GetTopMostPopupModal() && !wb.quick_pick_open() &&
+                wb.overlay_contains(io.MousePos.x,io.MousePos.y);
+            const bool retained_target=over_shell_overlay || (hovered && workspace.sidebar_pointer_target(*shell,hovered,io.MousePos));
+            const bool dragging_view=wb.view_drag_active();
+            const bool resizing_sash=wb.sash_active();
+            const bool cancel_view_drag=(dragging_view || resizing_sash || workspace.stack_resizing()) && (ImGui::IsKeyPressed(ImGuiKey_Escape,false) ||
+                (!frame_limit && !glfwGetWindowAttrib(session.window,GLFW_FOCUSED)));
+            const bool native_overlay=!dragging_view && !resizing_sash && !retained_target && (io.WantTextInput || (hovered &&
+                hovered->RootWindow->ID!=ImHashStr("Workspace") && hovered->RootWindow->ID!=ImHashStr("Slide")));
+            const bool retained_keyboard=can_route_focus && !dragging_view && wb.keyboard_active();
+            using CollectionNavigation=rmlui_visual::CollectionNavigation;
+            auto navigation=CollectionNavigation::None;
+            const bool collection_keyboard=retained_keyboard && wb.collection_focused();
+            const bool tree_keyboard=collection_keyboard && wb.collection_focused(ui::annotation_tree_mount);
+            const bool horizontal_keyboard=tree_keyboard || (retained_keyboard && wb.status_bar_focused());
+            const bool editor_tab_keyboard=retained_keyboard && [&] {
+                const auto groups=slide_session.editors().active_groups();
+                return std::any_of(groups.begin(),groups.end(),[&](auto group) {
+                    return wb.view_header_focused(ui::GuiSlideNavigation::mount(group));
+                });
+            }();
+            const bool context_key=(collection_keyboard || editor_tab_keyboard) && ui::collection_menu_key();
+            if((collection_keyboard || horizontal_keyboard) && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt && !io.KeySuper) {
+                if(ImGui::IsKeyPressed(ImGuiKey_UpArrow))navigation=CollectionNavigation::Previous;
+                else if(ImGui::IsKeyPressed(ImGuiKey_DownArrow))navigation=CollectionNavigation::Next;
+                else if(ImGui::IsKeyPressed(ImGuiKey_Home))navigation=CollectionNavigation::First;
+                else if(ImGui::IsKeyPressed(ImGuiKey_End))navigation=CollectionNavigation::Last;
+                else if(horizontal_keyboard && ImGui::IsKeyPressed(ImGuiKey_LeftArrow))navigation=CollectionNavigation::Left;
+                else if(horizontal_keyboard && ImGui::IsKeyPressed(ImGuiKey_RightArrow))navigation=CollectionNavigation::Right;
+            }
+            const bool tab=retained_keyboard && ImGui::IsKeyPressed(ImGuiKey_Tab);
+            const bool forward_tab=tab && !io.KeyShift && !io.KeyCtrl && !io.KeyAlt && !io.KeySuper;
+            focus_results_export=forward_tab && wb.collection_focused(ui::BottomPanel::results);
+            focus_annotations_filter=forward_tab && tree_keyboard;
+            const bool focus_path=tab && !io.KeyShift && !io.KeyCtrl &&
+                (focus_results_export || focus_annotations_filter || (wb.collection_focused(std::string_view{}) &&
+                  workspace.panel().selected()==ui::BottomPanel::activity &&
+                  activity_collection.focus_path_actions(*shell,notifications)) ||
+                 (!io.KeyAlt && !io.KeySuper && workspace.focus_sidebar_content(*shell)));
+            if(focus_path) {
+                if(collection_keyboard || !wb.collection_focused())wb.clear_focus();
+                ImGui::SetKeyOwner(ImGuiKey_Tab,ImHashStr("RmlUi shell input"),ImGuiInputFlags_LockThisFrame);
+            }
+            const ui::ShellInput shell_input{native_overlay?-10000.f:io.MousePos.x,native_overlay?-10000.f:io.MousePos.y,io.MouseWheel,ImGui::IsMouseClicked(0),ImGui::IsMouseReleased(0),
+                tab && !focus_path,retained_keyboard && !focus_path && ImGui::IsKeyPressed(ImGuiKey_Enter),retained_keyboard && !focus_path && ImGui::IsKeyPressed(ImGuiKey_Space),io.KeyShift,io.KeyCtrl,
+                 navigation,ImGui::IsMouseReleased(ImGuiMouseButton_Right),context_key,cancel_view_drag,
+                 ImGui::IsMouseClicked(ImGuiMouseButton_Middle),ImGui::IsMouseReleased(ImGuiMouseButton_Middle)};
+            if(over_shell_overlay) {
+                ImGui::SetKeyOwner(ImGuiKey_MouseLeft,ImHashStr("RmlUi shell input"),ImGuiInputFlags_LockThisFrame);
+                ImGui::SetKeyOwner(ImGuiKey_MouseRight,ImHashStr("RmlUi shell input"),ImGuiInputFlags_LockThisFrame);
+                ImGui::SetKeyOwner(ImGuiKey_MouseWheelY,ImHashStr("RmlUi shell input"),ImGuiInputFlags_LockThisFrame);
+            }
+            int stack_resize=0;
+            if(retained_keyboard && workspace.stack_keyboard_target(*shell) && io.KeyCtrl && !io.KeyShift && !io.KeyAlt && !io.KeySuper) {
+                if(ImGui::IsKeyPressed(ImGuiKey_UpArrow))stack_resize=-1;
+                else if(ImGui::IsKeyPressed(ImGuiKey_DownArrow))stack_resize=1;
+            }
+            rmlui_visual::Input stack_input{shell_input.x,shell_input.y,0,shell_input.down,shell_input.up};
+            stack_input.cancel_view_drag=shell_blocked || cancel_view_drag;
+            if(!over_shell_overlay && workspace.input_stack(*shell,stack_input,stack_resize,shell_blocked || dragging_view || resizing_sash)) {
+                if(stack_resize)ImGui::SetKeyOwner(stack_resize<0?ImGuiKey_UpArrow:ImGuiKey_DownArrow,
+                    ImHashStr("RmlUi shell input"),ImGuiInputFlags_LockThisFrame);
+            } else shell->input(shell_input,&workspace.view_layout());
+            if(auto moved=wb.take_view_placement();moved && !shell_blocked)workspace.place_workbench_view(*moved);
+            if(auto moved_container=wb.take_container_placement();moved_container && !shell_blocked)
+                workspace.place_workbench_container(*moved_container);
+            for(const auto& delta:wb.take_sash_deltas()) {
+                if(shell_blocked || overlay_gesture || !desktop_slides || delta.id.rfind("editor-grid",0)!=0)continue;
+                if(delta.reset)slide_session.reset_editor_sash(delta.id);
+                else if(last_editor_rect.width>0 && last_editor_rect.height>0)
+                    slide_session.resize_editor_sash(delta.id,delta.delta,last_editor_rect,ui_scale.logical);
+            }
+            if(const auto cursor=wb.sash_cursor();cursor==rmlui_visual::SashCursor::ResizeNS)
+                ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+            else if(cursor==rmlui_visual::SashCursor::ResizeEW)
+                ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+            if(const auto crumb=slide_breadcrumbs.handle_activation(*shell,shell_blocked || overlay_gesture,
+                    project_images.size(),has_image?document.object_count():std::size_t{0})) {
+                using Activation=ui::SlideBreadcrumbs::Activation;
+                if(*crumb==Activation::Project)focus_pane(GuiWorkspace::project_pane);
+                else if(*crumb==Activation::Image)focus_pane(GuiWorkspace::image_pane);
+                else if(*crumb==Activation::Annotations)focus_pane(GuiWorkspace::objects_pane);
+            }
+            notice_overlay.handle_event(*shell,notifications,shell_blocked,[&]{workspace.panel().show_activity();});
+            if(collection_keyboard)for(auto key:{ImGuiKey_UpArrow,ImGuiKey_DownArrow,ImGuiKey_Home,ImGuiKey_End})
+                ImGui::SetKeyOwner(key,ImHashStr("RmlUi shell input"),ImGuiInputFlags_LockThisFrame);
+            if(horizontal_keyboard)for(auto key:{ImGuiKey_LeftArrow,ImGuiKey_RightArrow})
+                ImGui::SetKeyOwner(key,ImHashStr("RmlUi shell input"),ImGuiInputFlags_LockThisFrame);
+            workspace.dispatch_view_commands(*shell);
+            for(const auto group:slide_session.editors().active_groups()) {
+                for(const auto& id:wb.take_view_commands(ui::GuiSlideNavigation::mount(group))) {
+                    if(shell_blocked || overlay_gesture || !desktop_slides)continue;
+                    if(id==ui::GuiSlideNavigation::more_command())
+                        slide_navigation.request(workspace_epoch,project_images,slide_session,group);
+                    else for(const auto image:slide_session.editors().group(group).tabs) {
+                        if(id==ui::GuiSlideNavigation::close_command(workspace_epoch,image)) {
+                            edit_tabs(image,group,"close");
+                            break;
+                        }
+                        if(usable_slide(image) && id==ui::GuiSlideNavigation::tab_command(workspace_epoch,image)) {
+                            navigate_slide(image);
+                            break;
+                        }
+                    }
+                }
+            }
+            for(const auto& gesture:shell->workbench().take_editor_tab_gestures()) {
+                if(shell_blocked || overlay_gesture || !desktop_slides)continue;
+                const auto active_groups=slide_session.editors().active_groups();
+                std::optional<std::size_t> source_group;
+                for(const auto g:active_groups)if(gesture.mount==ui::GuiSlideNavigation::mount(g)) {source_group=g;break;}
+                if(!source_group)continue;
+                const auto& current=slide_session.editors().group(*source_group);
+                const auto image=ui::GuiSlideNavigation::gesture_image(workspace_epoch,current,gesture.tab);
+                if(!image)continue;
+                std::size_t target_group=*source_group;
+                if(!gesture.target_mount.empty()) {
+                    for(const auto g:active_groups)if(gesture.target_mount==ui::GuiSlideNavigation::mount(g)) {target_group=g;break;}
+                }
+                if(gesture.split_direction) {
+                    auto next=slide_session.editors();
+                    if(next.split_with_tab(image,target_group,*gesture.split_direction))stage_editor_layout(std::move(next));
+                } else if(!gesture.target_mount.empty() && target_group!=*source_group) {
+                    const auto anchor=gesture.anchor.empty()?std::uint64_t{0}:
+                        ui::GuiSlideNavigation::gesture_image(workspace_epoch,slide_session.editors().group(target_group),gesture.anchor);
+                    auto next=slide_session.editors();
+                    if(next.move_tab(image,target_group,anchor,gesture.after))stage_editor_layout(std::move(next));
+                } else if(gesture.anchor.empty()) {
+                    slide_navigation.request_menu(*shell,workspace_epoch,*source_group,image);
+                } else {
+                    const auto anchor=ui::GuiSlideNavigation::gesture_image(workspace_epoch,current,gesture.anchor);
+                    auto next=slide_session.editors();
+                    if(anchor && next.reorder(image,anchor,gesture.after))stage_editor_layout(std::move(next));
+                }
+            }
+            // One keyboard focus owner: native widgets must not also activate
+            // when Tab/Enter/Space operate a retained shell control.
+            if(can_route_focus && shell->workbench().keyboard_active()) {
+                input.ConfigFlags&=~ImGuiConfigFlags_NavEnableKeyboard;
+                for(auto key:{ImGuiKey_Tab,ImGuiKey_Enter,ImGuiKey_Space}) ImGui::SetKeyOwner(key,ImHashStr("RmlUi shell input"),ImGuiInputFlags_LockThisFrame);
+                ImGui::NavMoveRequestCancel();ImGui::GetCurrentContext()->NavActivateId=0;
+            } else input.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard;
+            if(can_route_focus && !overlay_gesture && !dragging_view && !shell->workbench().quick_pick_open())
+                ui::extension_shortcut(workspace.extensions(),workspace.focused_action_view(shell.get()));
+            for(const auto command:shell->take_commands([&](auto id) {
+                if(!shell_blocked)workspace.activate_extension_container(id);
+            }))
+                if(!shell_blocked)actions.invoke(ui::action_id(ui::shell_action(command)));
+            for(const auto route:shell->workbench().take_command_center_actions()) {
+                if(shell_blocked || overlay_gesture)continue;
+                launching_from_center=true;
+                const auto command=route==rmlui_visual::CommandCenterAction::QuickOpen?Id::Header_QuickOpen:Id::Header_CommandPalette;
+                actions.invoke(ui::action_id(command));
+                launching_from_center=false;
+            }
+            if(shell->take_toolbar_overflow_request() && !shell_blocked) {
+                std::vector<rmlui_visual::ActionTarget> targets;
+                for(const auto command:shell->toolbar_overflow())
+                    if(command!=ui::ShellCommand::Channels || tool_context.quantitative)
+                        if(auto item=actions.capture_action(ui::action_id(ui::shell_action(command))))
+                            targets.push_back(std::move(*item));
+                targets.insert(targets.end(),editor_toolbar_actions.begin(),editor_toolbar_actions.end());
+                if(!targets.empty())toolbar_menu.request(std::move(targets));
+            }
+        } else apply_focus_cycle();
+        ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(0,0));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,0.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0.f);
+        ImGui::Begin("Workspace", nullptr, ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoDocking);ImGui::PopStyleVar(3);
+        if(shell)shell_draw_list=ImGui::GetWindowDrawList();
+        ui::draw_header(header,actions,[&] {
+            ui::header_detail::items("analyze.run",actions,nullptr);
+            for(const auto* commands:ui::analysis_tasks) {
+                if(ui::BeginMenu(commands==&ui::region_commands?"Region":commands->title)) {
+                    ui::header_detail::items(commands->menu,actions,nullptr);
+                    ImGui::EndMenu();
+                }
+            }
+            if(ui::BeginMenu("Stain estimation")) {
+                ui::header_detail::items("analyze.stains",actions,nullptr);
+                ImGui::EndMenu();
+            }
+            ui::Separator();
+            ui::header_detail::items("analyze.workflow",actions,nullptr);
+            ui::Separator();
+            ui::ToolMenus(actions);
+        },nullptr,shell?&shell->workbench():nullptr);
         if(settings_requested && !editing_blocked) {
             const float activity=ui::design::metrics.activity_row*ui_scale.logical;
             const auto anchor=shell?shell->bounds(ui::ShellCommand::Settings):ui::ShellRect{0,io.DisplaySize.y-activity,ui::design::metrics.activity_width*ui_scale.logical,activity};
             ImGui::SetNextWindowPos({anchor.x+anchor.width,anchor.y+anchor.height},ImGuiCond_Appearing,{0,1});
             ImGui::OpenPopup("Workspace settings");
         }
-        if(ui::BeginPopupMenu("Workspace settings")) {ui::draw_header_settings(header,header_dispatch);ImGui::EndPopup();}
-        const auto header_keys=ui::header_shortcuts(editing_blocked);
-        if(header_keys.language)language_requested=true;
-        if(header_keys.help)help_window.request(detail::HelpPage::QuickReference);
+        if(ui::BeginPopupMenu("Workspace settings")) {
+            ui::draw_header_settings(header,actions);
+            ImGui::EndPopup();
+        }
+        for(const auto id:{Command::ChooseLanguage,Command::QuickReference,Command::PrimarySideBar,Command::SecondarySideBar,
+                Command::CommandPalette,Command::TogglePanel,Command::FocusNextRegion,Command::FocusPreviousRegion,
+                Command::QuickOpen,Command::CloseSlideTab,Command::ReopenSlideTab,Command::OpenSettings})
+            ui::action_shortcut(actions,ui::command_id(id));
+        if(shell)forms.draw_reader_picker(*shell,workspace_epoch,editing_blocked || overlay_gesture || image_busy() ||
+            !options.project || !workspace.visible(GuiWorkspace::project_pane),readers,image_reader);
+        if(shell)if(const auto choices=slide_navigation.draw_picker(*shell,workspace_epoch,
+                !options.project || editing_blocked || overlay_gesture,project_images);!choices.empty()) {
+            const auto current=options.project->images();
+            if(std::all_of(choices.begin(),choices.end(),[&](std::uint64_t id) {
+                const auto* row=ui::GuiSlideNavigation::find(current,id);
+                return row && row->available;
+            })) {
+                popup_return_focus.clear();
+                if(choices.size()==1)navigate_slide(choices.front());
+                else {
+                    auto next=slide_session.editors();
+                    for(const auto id:choices)next.open_background(id);
+                    next.open(choices.front());
+                    stage_editor_layout(std::move(next));
+                }
+            } else {
+                project_catalog_dirty=true;
+                notifications.post({ui::Severity::Warning,"Project","Missing file",{},false});
+            }
+        }
+        if(shell)if(auto next=slide_navigation.draw_menu(*shell,workspace_epoch,slide_session,editing_blocked || overlay_gesture)) {
+            popup_return_focus.clear();
+            stage_editor_layout(std::move(*next));
+        }
+        if(shell) {
+            std::vector<ui::SlideBreadcrumbs::AnnotationChoice> breadcrumb_annotations;
+            if(slide_breadcrumbs.annotations_menu_active() && has_image) {
+                const auto push_choice=[&](std::uint64_t id,const Annotation& object) {
+                    const std::string title=!object.name.empty()
+                        ?object.name+" (#"+std::to_string(id)+")"
+                        :std::string(ui::i18n::text("Annotation"))+" #"+std::to_string(id);
+                    const std::string detail=!object.class_name.empty()
+                        ?object.class_name
+                        :std::string(ui::i18n::text(object.kind==ObjectKind::Cell?"Cells":"Unclassified"));
+                    breadcrumb_annotations.push_back({id,title,detail,id==selected});
+                };
+                for(const auto& [id,object]:document.objects())if(object.kind==ObjectKind::Annotation) {
+                    push_choice(id,object);
+                    if(breadcrumb_annotations.size()>=500)break;
+                }
+                if(breadcrumb_annotations.size()<500) {
+                    for(const auto& [id,object]:document.objects())if(object.kind!=ObjectKind::Annotation) {
+                        push_choice(id,object);
+                        if(breadcrumb_annotations.size()>=500)break;
+                    }
+                }
+            }
+            if(const auto action=slide_breadcrumbs.draw_menu(*shell,project_images,active_image,slide_session,
+                    breadcrumb_annotations,!desktop_slides || !has_image || editing_blocked || overlay_gesture)) {
+                using Kind=ui::SlideBreadcrumbs::MenuAction::Kind;
+                popup_return_focus.clear();
+                if(action->kind==Kind::OpenImagePane)
+                    focus_pane(GuiWorkspace::image_pane);
+                else if(action->kind==Kind::SelectSlide && usable_slide(action->target_id))
+                    navigate_slide(action->target_id);
+                else if(action->kind==Kind::OpenAnnotationsPane)
+                    focus_pane(GuiWorkspace::objects_pane);
+                else if(action->kind==Kind::SelectAnnotation && has_image) {
+                    const auto found=document.objects().find(action->target_id);
+                    if(found!=document.objects().end()) {
+                        objects_visible=true;
+                        selection->replace({action->target_id},action->target_id);
+                        selected=selection->primary();
+                        const auto b=found->second.geometry.bounds();
+                        canvas_center_request=Point{b.x+b.width*0.5,b.y+b.height*0.5};
+                    }
+                }
+            }
+            if(const auto action=slide_zoom_menu.draw(*shell,viewport.zoom,selected!=0,
+                    !has_image || editing_blocked || overlay_gesture)) {
+                using Kind=ui::SlideZoomMenu::Action::Kind;
+                popup_return_focus.clear();
+                if(action->kind==Kind::Fit)
+                    fit=true;
+                else if(action->kind==Kind::SetZoom)
+                    canvas_zoom_request=action->zoom;
+                else if(action->kind==Kind::CenterOnSelection && has_image && selected) {
+                    const auto found=document.objects().find(selected);
+                    if(found!=document.objects().end()) {
+                        objects_visible=true;
+                        const auto b=found->second.geometry.bounds();
+                        canvas_center_request=Point{b.x+b.width*0.5,b.y+b.height*0.5};
+                    }
+                }
+            }
+        }
+        if(command_palette.active() || view_placement.active()) {
+            if(!shell) {
+                if(!compact_picker)compact_picker=std::make_unique<ui::RmlShell>(session.window);
+                compact_picker->update(static_cast<int>(io.DisplaySize.x),static_cast<int>(io.DisplaySize.y),
+                    ui_scale.logical,appearance.theme==ui::design::Theme::Light,{},ui::shell_labels(),
+                    std::max(io.DisplayFramebufferScale.x,io.DisplayFramebufferScale.y),appearance.contrast);
+            }
+            auto& picker_shell=shell?*shell:*compact_picker;
+            if(const auto choice=command_palette.draw(picker_shell,actions,editing_blocked)) {
+                const auto restore_focus=std::any_of(std::begin(ui::header_placements),std::end(ui::header_placements),
+                    [&](const auto& placement){return choice->id()==ui::action_id(ui::command_id(placement.id));});
+                if(!restore_focus) {
+                    popup_return_focus.clear();
+                    if(shell)shell->workbench().clear_focus();
+                }
+                actions.invoke(*choice);
+            }
+            if(view_placement.draw(picker_shell,workspace,editing_blocked)) {
+                popup_return_focus.clear();
+                if(shell)shell->workbench().clear_focus();
+                input.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard;
+            }
+        }
+        if(shell && extension_row_actions.draw(*shell,workspace.extensions(),editing_blocked)) {
+            popup_return_focus.clear();
+            shell->workbench().clear_focus();
+        }
+        if(shell)extension_manager.draw(*shell,workspace.extensions(),editing_blocked || overlay_gesture);
+        if(shell)if(const auto choice=toolbar_menu.draw(*shell,actions,editing_blocked,"More tools","No matches"))
+            actions.invoke(*choice);
         if(startup_active) {
             ++startup_frames;
             const auto phase=startup_progress->phase.load();
@@ -1918,24 +3071,77 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             else ui::TextDisabled("Ready");
         }
         ImGui::BeginDisabled(!has_image);
-        if(!editing_blocked && has_image) {
-            if(ui::chord_pressed(ui::CommandId::Shell_Rectangle,ui::frame_commands()))tool=tool==1?0:1;
-            if(ui::chord_pressed(ui::CommandId::Shell_Ellipse,ui::frame_commands()))tool=2;
-            if(ui::chord_pressed(ui::CommandId::Shell_Polygon,ui::frame_commands()))tool=3;
-            if(ui::chord_pressed(ui::CommandId::Shell_Polyline,ui::frame_commands()))tool=4;
-            if(ui::chord_pressed(ui::CommandId::Shell_Points,ui::frame_commands()))tool=5;
-            if(ui::chord_pressed(ui::CommandId::Shell_Vertices,ui::frame_commands()))tool=6;
-            if(ui::chord_pressed(ui::CommandId::Shell_Hole,ui::frame_commands()))tool=7;
-            if(ui::chord_pressed(ui::CommandId::Header_Undo,ui::frame_commands()))history_action(false);
-            if(ui::chord_pressed(ui::CommandId::Header_Redo,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Key_RedoAlternate,ui::frame_commands()))history_action(true);
-        }
+        ui::action_shortcut(actions,Id::Shell_Rectangle,tool==1?Id::Shell_Select:Id::Shell_Rectangle);
+        for(const auto id:{Id::Shell_Ellipse,Id::Shell_Polygon,Id::Shell_Polyline,Id::Shell_Points,Id::Shell_Vertices,Id::Shell_Hole,Id::Header_Undo})
+            ui::action_shortcut(actions,id);
+        if(!ui::action_shortcut(actions,Id::Header_Redo))ui::action_shortcut(actions,Id::Key_RedoAlternate,Id::Header_Redo);
+        std::string accessible_slide_title;
         auto draw_toolbar=[&] {
             ui::ToolPalette palette;
             ui::IconReason toolbar_reason(has_image?"Finish the current gesture first.":"Open an image first.");
             if(shell) {
-                const auto p=ImGui::GetCursorScreenPos();
-                const float height=shell->place_toolbar(p.x,p.y,ImGui::GetContentRegionAvail().x);
+                auto p=ImGui::GetCursorScreenPos();
+                const auto name=analysis_origin_context().image_name;
+                const auto locator=name.empty()?document.server()->source_locator():std::string{};
+                const auto fallback=name.empty() && !locator.empty()?std::filesystem::u8path(locator).filename().u8string():std::string{};
+                const auto title=!has_image?std::string_view{}:!name.empty()?name:
+                    !fallback.empty()?std::string_view(fallback):ui::i18n::text("Current image");
+                if(accessibility)accessible_slide_title=title;
+                const auto& editors=slide_session.editors();
+                const auto group=editors.focused();
+                const auto dirty_slide=options.project->dirty()?active_image:0;
+                if(desktop_slides && options.project && active_image) {
+                    const auto width=ui::available();
+                    float tabs=0;
+                    if(editors.is_canonical_two_column()) {
+                        const auto columns=rmlui_visual::workbench_editor_columns({p.x,p.y,width,0},
+                            editors.visible(0),editors.visible(1),ui_scale.logical);
+                        for(std::size_t i=0;i<columns.size();++i)if(columns[i].width>0) {
+                            const auto height=slide_navigation.place_tabs(*shell,workspace_epoch,i,slide_session,
+                                project_images,columns[i].x,p.y,columns[i].width,editing_blocked || overlay_gesture,dirty_slide);
+                            if(height>0)slide_tabs_placed.insert(i);
+                            tabs=std::max(tabs,height);
+                        }
+                    } else {
+                        const float layout_h=last_editor_rect.height>0?last_editor_rect.height:width;
+                        const auto group_rects=editors.layout_groups({p.x,p.y,width,layout_h},ui_scale.logical);
+                        for(const auto& [g_idx,g_rect]:group_rects) {
+                            if(g_rect.y>p.y+4.f || !editors.visible(g_idx))continue;
+                            const auto height=slide_navigation.place_tabs(*shell,workspace_epoch,g_idx,slide_session,
+                                project_images,g_rect.x,p.y,g_rect.width,editing_blocked || overlay_gesture,dirty_slide);
+                            if(height>0)slide_tabs_placed.insert(g_idx);
+                            tabs=std::max(tabs,height);
+                        }
+                    }
+                    if(tabs>0) {
+                        ImGui::Dummy({width,tabs});
+                        ImGui::SetCursorPosY(ImGui::GetCursorPosY()-ImGui::GetStyle().ItemSpacing.y);
+                        p=ImGui::GetCursorScreenPos();
+                        if(focus_slide_tabs && !pending_image && !shell_blocked &&
+                                !shell->workbench().focus_control(ui::GuiSlideNavigation::tab_control(workspace_epoch,active_image,group)))
+                            shell->workbench().focus_view_header(ui::GuiSlideNavigation::mount(group));
+                    }
+                }
+                const auto* more=ui::i18n::text("More tools");
+                editor_toolbar_actions=actions.capture_actions(rmlui_visual::editor_title_actions,
+                    workspace.extensions().action_context(rmlui_visual::editor_action_view));
+                const bool more_actions=!actions.present(editor_toolbar_actions).empty();
+                const float height=shell->workbench().place_toolbar(p.x,p.y,ImGui::GetContentRegionAvail().x,
+                    slide_tabs_placed.count(group)?std::string_view{}:title,more,more_actions);
                 shell_toolbar_placed=true;
+                if(ui::layout_trace) {
+                    ui::LayoutSurface surface("slide/header");
+                    const auto record=[&](const char* id,const char* caption,ui::LayoutKind kind) {
+                        const auto b=shell->workbench().bounds(id);
+                        if(b.width<=0 || b.height<=0)return;
+                        const ImRect rect{{b.x,b.y},{b.x+b.width,b.y+b.height}};
+                        const auto before=ui::layout_trace->items.size();
+                        ui::trace_layout(kind,caption,ui::Icon::Info,&rect);
+                        if(ui::layout_trace->items.size()>before)ui::layout_trace->items.back().command=id;
+                    };
+                    record(rmlui_visual::toolbar_title_id,title.data(),ui::LayoutKind::Caption);
+                    record(rmlui_visual::toolbar_overflow_id,more,ui::LayoutKind::TextButton);
+                }
                 if(ui::workflow_trace) {
                     const auto eye=shell->bounds(ui::ShellCommand::Objects);
                     ui::workflow_trace->actions["Show objects (O)"]={{eye.x,eye.y,eye.width,eye.height},ui::command(ui::CommandId::Shell_Objects).caption,has_image && !editing_blocked && !overlay_gesture && eye.width>0 && eye.height>0};
@@ -1945,10 +3151,10 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 const auto reset=shell->bounds(ui::ShellCommand::ResetLayout);
                 layout_reset_offset={reset.x,reset.y};layout_reset_size={reset.width,reset.height};
                 const bool ready=!editing_blocked && !ImGui::GetTopMostPopupModal();
-                target_seen[static_cast<std::size_t>(GuiInputTarget::ResetLayout)]=ready?frames:-2;
+                target_seen[static_cast<std::size_t>(GuiInputTarget::ResetLayout)]=ready && reset.width>0?frames:-2;
                 const auto spatial_button=shell->bounds(ui::ShellCommand::Spatial);
                 spatial.shell_button({spatial_button.x,spatial_button.y,spatial_button.width,spatial_button.height},ready && has_image);
-                target_seen[static_cast<std::size_t>(GuiInputTarget::SpatialOpen)]=ready && has_image?frames:-2;
+                target_seen[static_cast<std::size_t>(GuiInputTarget::SpatialOpen)]=ready && has_image && spatial_button.width>0?frames:-2;
                 return;
             }
             const float scale=ui::design::scale(),side=ui::design::metrics.icon_size*scale,gap=ui::design::spacing.xs*scale;
@@ -1960,29 +3166,41 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 const int rows=ui::toolbar_rows(width,utility_controls);
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(ui::design::spacing.md*scale,ui::design::spacing.sm*scale));
                 ImGui::BeginChild("Slide toolbar",{0,rows*(side+gap)-gap+2*ui::design::spacing.sm*scale},ImGuiChildFlags_AlwaysUseWindowPadding,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+                workspace.set_native_toolbar_window(ImGui::GetCurrentWindow()->ID);
                 ImGui::PopStyleVar();
             }
             ImGui::BeginDisabled(!has_image);
         for(int i=0;i<8;++i) {
             if(i && ui::available()<ui::design::metrics.icon_size*ui::design::scale()) ImGui::NewLine();
-            if(ui::tool_button(i,tool,ui::shell_commands[4+i])) tool=i;
+            const auto id=ui::shell_commands[4+i];
+            if(ui::tool_button(i,tool,id))actions.invoke(ui::action_id(id));
             ImGui::SameLine();
         }
         if(tool!=previous_tool) { if(tool!=0)objects_visible=true;vertex_dragging=false; active_vertex.reset(); marquee=false; drawing=false; draft_points.clear(); previous_tool=tool; }
         ui::toolbar_separator(2);
-        ImGui::BeginDisabled(!document.can_undo()); if (ui::icon_action("##Undo",ui::ActionIcon::Undo,ui::CommandId::Shell_Undo,{has_image && document.can_undo(),has_image?"There are no edits to undo.":"Open an image first."})) history_action(false); ImGui::EndDisabled();
-        ImGui::SameLine(); ImGui::BeginDisabled(!document.can_redo()); if (ui::icon_action("##Redo",ui::ActionIcon::Redo,ui::CommandId::Shell_Redo,{has_image && document.can_redo(),has_image?"There are no edits to redo.":"Open an image first."})) history_action(true); ImGui::EndDisabled();
+        command_icon("##Undo",ui::Icon::Undo,ui::CommandId::Shell_Undo,ui::CommandId::Header_Undo);
+        ImGui::SameLine();command_icon("##Redo",ui::Icon::Redo,ui::CommandId::Shell_Redo,ui::CommandId::Header_Redo);
         ImGui::SameLine();ui::toolbar_separator(utility_controls);
-        if (ui::icon_action("##Fit image",ui::ActionIcon::Fit,ui::CommandId::Shell_Fit)) fit = true;
-        ImGui::SameLine();spatial.open_icon(mark_target);
-        if(detail::GuiRaw::supports(document.server()->reader_id())) {ImGui::SameLine();if(ui::icon_action("Raw channels (F2)",ui::Icon::Channels,ui::CommandId::Shell_Channels)) tools.open(Tool::Channels,tool_context);}
-            ImGui::SameLine();ImGui::BeginDisabled(overlay_gesture);{ui::IconReason gesture_reason(overlay_gesture?"Finish the current gesture first.":ui::icon_availability.reason);if(ui::IconButton(ui::presentation_label(ui::CommandId::Shell_Objects,"Show objects (O)"),ui::Icon::Eye,ui::design::Action::Ghost,ui::command_chord(ui::CommandId::Shell_Objects),objects_visible))toggle_objects();}ImGui::EndDisabled();
+        command_icon("##Fit image",ui::Icon::Fit,ui::CommandId::Shell_Fit,ui::CommandId::Header_FitImage);
+        const auto spatial_key=ui::action_id(ui::CommandId::Tool_Spatial);
+        const auto spatial_status=actions.status(spatial_key);
+        ImGui::SameLine();spatial.open_icon(mark_target,ui::action_availability(spatial_status),[&]{actions.invoke(spatial_key);});
+        if(tool_context.quantitative) {
+            ImGui::SameLine();
+            command_icon("Raw channels (F2)",ui::Icon::Channels,ui::CommandId::Shell_Channels,ui::CommandId::Tool_Channels);
+        }
+            const auto objects_key=ui::action_id(ui::CommandId::Header_ShowObjects);
+            const auto objects_status=actions.status(objects_key);
+            const auto objects_availability=ui::action_availability(objects_status);
+            ImGui::SameLine();ImGui::BeginDisabled(!objects_availability.enabled);
+            {ui::IconReason reason(objects_availability.reason);if(ui::IconButton(ui::presentation_label(ui::CommandId::Shell_Objects,"Show objects (O)"),ui::Icon::Eye,ui::design::Action::Ghost,ui::command_chord(ui::CommandId::Shell_Objects),objects_visible))actions.invoke(objects_key);}
+            ImGui::EndDisabled();
             ui::trace_workflow_action("Show objects (O)",ui::command(ui::CommandId::Shell_Objects).caption);
             ui::trace_layout_command(ui::command(ui::CommandId::Shell_Objects).legacy_id);
             ImGui::EndDisabled();
             if(docked) {
             ImGui::SameLine();
-            if(ui::icon_action("##Reset layout",ui::ActionIcon::Reset,ui::CommandId::Shell_ResetLayout)) workspace.reset();
+            command_icon("##Reset layout",ui::Icon::Reset,ui::CommandId::Shell_ResetLayout,ui::CommandId::Header_ResetLayout);
             layout_reset_offset=ImGui::GetItemRectMin();auto lr=ImGui::GetItemRectMax();layout_reset_size={lr.x-layout_reset_offset.x,lr.y-layout_reset_offset.y};mark_target(GuiInputTarget::ResetLayout);
                 ImGui::EndChild();
                 ImGui::SetCursorPosY(ImGui::GetCursorPosY()-gap);
@@ -2003,6 +3221,11 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         };
         if (selected && tool!=6 && !editing_blocked && has_image && ui::chord_pressed(ui::CommandId::Key_Delete,ui::frame_commands())) delete_selection();
         ImGui::EndDisabled();
+        for(const auto* commands:ui::analysis_tasks)
+            for(const auto id:commands->all())ui::action_shortcut(actions,id);
+        for(const auto id:ui::stain_commands)ui::action_shortcut(actions,id);
+        for(const auto id:ui::tissue_publication_commands)ui::action_shortcut(actions,id);
+        for(const auto id:ui::cell_publication_commands)ui::action_shortcut(actions,id);
         auto workflow_task=workspace.workflow_task();
         bool workflow_body=false,project_browser_enter=false;
         auto workflow_navigation=[&] {
@@ -2010,10 +3233,14 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             workspace.title("Workflow");
             ui::SetNextItemWidth(-1);
             if(ui::ComboScope combo{"##Task",ui::i18n::text(ui::workflow_task_labels[static_cast<std::size_t>(workflow_task)])};combo) {
-                for(std::size_t i=0;i<ui::workflow_task_labels.size();++i)
-                    if(ui::Selectable(ui::i18n::label(ui::workflow_task_labels[i]).c_str(),workflow_task==static_cast<Task>(i))) {
-                        workflow_task=static_cast<Task>(i);workspace.select_task(workflow_task);
+                for(std::size_t i=0;i<ui::workflow_task_labels.size();++i) {
+                    const auto task=static_cast<Task>(i);
+                    if(task==Task::Tables)continue;
+                    if(ui::Selectable(ui::i18n::label(ui::workflow_task_labels[i]).c_str(),workflow_task==task)) {
+                        actions.invoke(ui::workflow_action_id(task));
+                        workflow_task=workspace.workflow_task();
                     }
+                }
             }
             if(has_image && selected && workflow_task<=Task::Cells)
                 ui::TextDisabled("%s",document.annotation(selected).name.c_str());
@@ -2026,70 +3253,72 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         };
         if(workspace.enabled()) {
             if(!workspace.error().empty()) ui::TextWrapped("Layout preferences: %s",workspace.error().c_str());
-            if(shell && !shell->error().empty()) ui::TextWrapped("UI resources: %s",shell->error().c_str());
+            if(shell && !shell->workbench().error().empty()) ui::TextWrapped("UI resources: %s",shell->workbench().error().c_str());
+            if(has_image && document.object_count()>0)
+                workspace.set_activity_badge(GuiWorkspace::keys[2],
+                    document.object_count()>99?"99+":std::to_string(document.object_count()),false);
+            else workspace.set_activity_badge(GuiWorkspace::keys[2],{});
+            if(options.project && project_browser.missing>0)
+                workspace.set_activity_badge(GuiWorkspace::keys[0],std::to_string(project_browser.missing),true);
+            else workspace.set_activity_badge(GuiWorkspace::keys[0],{});
             workspace.dockspace(editing_blocked,shell.get());
+            if(shell)
+                if(const auto choice=workspace.panel().pick_header_control(*shell,editing_blocked,popup_return_focus)) {
+                    if(*choice==rmlui_visual::view_header_id(rmlui_visual::ViewHeaderAction::Command,
+                            ui::BottomPanel::focus_content_command))popup_return_focus.clear();
+                    workspace.invoke_panel_control(*choice);
+                }
             workspace.begin(GuiWorkspace::project_pane,workspace.browser);
         } else ImGui::BeginChild("Inspector", {std::min(285*ui_scale.logical,io.DisplaySize.x*.45f),-ImGui::GetFrameHeightWithSpacing()-2*ui::design::spacing.sm*ui_scale.logical}, ImGuiChildFlags_Borders);
         ui::i18n::SurfaceTrace pane_translation("pane/Project");
         if(options.project) {
             // The table registers these chords' routing claims once per frame,
             // keeping ImGui's PageUp/PageDown navigation out of the inspector.
-            const bool next_image=ui::chord_pressed(ui::CommandId::Key_NextImage,ui::frame_commands());
-            const bool previous_image=ui::chord_pressed(ui::CommandId::Key_PreviousImage,ui::frame_commands());
-            if(focus_open_project) select_project_form(ProjectForm::Open);
-            if(focus_add_image && project_form!=ProjectForm::Relink) select_project_form(ProjectForm::Add);
+            const bool next_image=ui::action_shortcut(actions,Id::Key_NextImage);
+            const bool previous_image=!next_image && ui::action_shortcut(actions,Id::Key_PreviousImage);
+            if(next_image || previous_image)
+                ImGui::SetKeyOwner(next_image?ImGuiKey_PageDown:ImGuiKey_PageUp,ImGui::GetID("Project image switch"),ImGuiInputFlags_LockUntilRelease);
             auto mark_save_button=[&] {
                 save_project_offset=ImGui::GetItemRectMin();const auto hi=ImGui::GetItemRectMax();
                 save_project_size={hi.x-save_project_offset.x,hi.y-save_project_offset.y};mark_target(GuiInputTarget::SaveProject);
             };
-            auto new_project=[&] {
-                staged_project=std::make_shared<Project>(); staged_is_recovery=false;
-                drawing=marquee=vertex_dragging=false; active_vertex.reset(); draft_points.clear(); tool=previous_tool=0;
-                if(options.project->dirty()) recovery_popup_requested=recovery_dialog_active=true;
-                else { autosave.cancel(); restore_pending=true; }
-                project_error.clear();
-            };
-            if(!editing_blocked && !project_load.valid() && !save_job.busy() && !maintenance_job.valid() && ui::chord_pressed(ui::CommandId::Key_NewProject,ui::frame_commands()))new_project();
-            bool switch_project_requested=false;
             if(workspace.enabled())workspace.title("Project");else ui::PaneTitle("Project");
             const auto identity_path=options.project->path();
             std::string identity=identity_path.empty()?ui::i18n::text("Project - unsaved"):std::filesystem::u8path(identity_path).stem().u8string();
             if(!identity_path.empty() && options.project->dirty()) identity+=" *";
             {ui::ActionRow project_path(1);
             if(ui::ComboScope combo{"##Project switcher",identity.c_str()};combo) {
-                const bool busy=project_load.valid() || save_job.busy() || maintenance_job.valid();
+                const bool can_open=actions.status(ui::action_id(Id::Header_OpenProject)).enabled;
                 for(std::size_t i=0;i<workspace.projects.recent.size();++i) {
                     const auto& path=workspace.projects.recent[i];const auto file=std::filesystem::u8path(path);
                     std::string label=file.stem().u8string();
                     for(const auto& other:workspace.projects.recent)if(other!=path && std::filesystem::u8path(other).stem()==file.stem()) {label+=" ("+file.parent_path().filename().u8string()+")";break;}
                     ImGui::PushID(static_cast<int>(i));std::error_code error;const bool available=std::filesystem::is_regular_file(file,error);
-                    if(ui::MenuItem(ui::data_label(label,"recent-project").c_str(),nullptr,path==identity_path,!busy && available && !qupath_review.valid(),true) && path!=identity_path) {
-                        forms.open_path.set(path);select_project_form(ProjectForm::Open);switch_project_requested=true;
+                    if(ui::MenuItem(ui::data_label(label,"recent-project").c_str(),nullptr,path==identity_path,can_open && available,true) && path!=identity_path) {
+                        forms.open_path.set(path);actions.invoke(ui::action_id(Id::Project_SubmitOpen));
                     }
-                    if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))ImGui::SetTooltip("%s",path.c_str());ImGui::PopID();
+                    if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))ui::SetTooltip("%s",path.c_str());ImGui::PopID();
                 }
                 if(!workspace.projects.recent.empty())ui::Separator();
-                if(ui::MenuItem(ui::presentation_label(ui::CommandId::Key_NewProject,"New project (Ctrl+N)"),ui::command_chord(ui::CommandId::Key_NewProject),false,!busy))new_project();
-                if(ui::MenuItem("Open project...",nullptr,false,!busy && !qupath_review.valid())) {select_project_form(ProjectForm::Open);focus_open_project=true;}
-                if(ui::MenuItem("Save project as...",nullptr,false,!save_job.busy())) {select_project_form(ProjectForm::Save);focus_save_project=true;}
+                menu_command(Id::Key_NewProject,ui::presentation_label(Id::Key_NewProject,"New project (Ctrl+N)"));
+                menu_command(Id::Header_OpenProject);
+                menu_command(Id::Header_SaveProjectAs);
                 ui::Separator();
                 if(ui::project_browser_menu(project_browser))project_filter_dirty=true;
-                if(ui::MenuItem("Refresh"))project_catalog_dirty=true;
-                if(ui::MenuItem("Project settings"))project_settings_visible=true;
+                menu_command(Id::Project_RefreshCatalog,"Refresh");
+                menu_command(Id::Project_Settings);
             }
-            if(ImGui::IsItemHovered() && !identity_path.empty()) ImGui::SetTooltip("%s",identity_path.c_str());
-            project_path.next();ImGui::BeginDisabled(save_job.busy() || !options.project->dirty());
-            if(ui::icon_action("Save project (Ctrl+S)",ui::Icon::Save,ui::CommandId::Header_SaveProject,{!save_job.busy() && options.project->dirty(),save_job.busy()?"Wait for the current work to finish.":"There are no project changes to save."})) save_project_requested=true;
-            mark_save_button();ImGui::EndDisabled();}
-            if(!editing_blocked && !save_job.busy() && ui::chord_pressed(ui::CommandId::Header_SaveProject,ui::frame_commands())) save_project_requested=true;
+            if(ImGui::IsItemHovered() && !identity_path.empty()) ui::SetTooltip("%s",identity_path.c_str());
+            project_path.next();command_icon("Save project (Ctrl+S)",ui::Icon::Save,ui::CommandId::Header_SaveProject,ui::CommandId::Header_SaveProject);
+            mark_save_button();}
             if(save_job.busy()) ui::TextDisabled("Saving project...");
-            if(forms.draw_save(path_context,save_job.busy(),mark_save_button).save)save_project_requested=true;
+            forms.draw_save(path_context,actions,project_busy(),mark_save_button);
             if(qupath_preview && qupath_review_input!=forms.open_path.state().resolved){qupath_preview.reset();qupath_losses=false;}
-            const auto open_request=forms.draw_open(path_context,project_load.valid() || qupath_review.valid() || save_job.busy() || maintenance_job.valid(),!editing_blocked && (open_project_key || switch_project_requested),qupath_review.valid(),qupath_preview,qupath_losses);
+            forms.draw_open(path_context,actions,open_busy(),qupath_review.valid(),qupath_preview,qupath_losses);
             const auto import_path=forms.open_path.state().resolved;
             auto import_extension=std::filesystem::u8path(import_path).extension().u8string();detail::ascii_lower_in_place(import_extension);
-            if(open_request.refresh_review){qupath_preview.reset();qupath_losses=false;review_qupath(import_path);}
-            if(open_request.open) {
+            if(project_requests.refresh_review){qupath_preview.reset();qupath_losses=false;review_qupath(import_path);}
+            if(project_requests.open) {
                 project_load_cancelled=false;loading_recovery=false;project_error.clear();
                 if(import_extension==".qpproj" && !qupath_preview)review_qupath(import_path);
                 else if(import_extension==".qpproj") {
@@ -2104,21 +3333,6 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 cancel_load_offset=ImGui::GetItemRectMin(); auto cl=ImGui::GetItemRectMax(); cancel_load_size={cl.x-cancel_load_offset.x,cl.y-cancel_load_offset.y}; mark_target(GuiInputTarget::CancelProjectLoad);
                 ImGui::EndDisabled();
             }
-            bool add_image=!editing_blocked && ui::chord_pressed(ui::CommandId::Header_AddImages,ui::frame_commands());
-            bool relink_image=has_image && !editing_blocked && ui::chord_pressed(ui::CommandId::Key_RelinkImage,ui::frame_commands());
-            bool remove_image=has_image && !project_load.valid() && !editing_blocked && ui::chord_pressed(ui::CommandId::Key_RemoveImage,ui::frame_commands());
-            if(relink_image)relink_image_id=workspace.enabled() && workspace.active_pane()==0?project_browser.selected:active_image;
-            if(remove_image)remove_image_id=workspace.enabled() && workspace.active_pane()==0?project_browser.selected:active_image;
-            if(add_image && !project_image_path[0]) {select_project_form(ProjectForm::Add);focus_add_image=true;add_image=false;}
-            if(relink_image && !project_image_path[0]) {select_project_form(ProjectForm::Relink);focus_add_image=true;relink_image=false;}
-            if(!io.WantTextInput && !editing_blocked && (next_image || previous_image) && project_images.size()>1) {
-                // Keep ownership through key-up even if Ctrl is released first;
-                // otherwise the still-held Page key resumes ImGui navigation.
-                ImGui::SetKeyOwner(next_image?ImGuiKey_PageDown:ImGuiKey_PageUp,ImGui::GetID("Project image switch"),ImGuiInputFlags_LockUntilRelease);
-                auto it=std::find_if(project_images.begin(),project_images.end(),[&](const auto& item){return item.id==active_image;});
-                auto index=static_cast<std::size_t>(it-project_images.begin());
-                pending_image=it==project_images.end()?project_images[next_image?0:project_images.size()-1].id:project_images[(index+project_images.size()+(next_image?1:-1))%project_images.size()].id;
-            }
             auto choose_entry=[&](std::uint64_t id) {
                 if(project_browser.selected!=id)rename_project_image=focus_project_rename=false;
                 project_browser.selected=id;
@@ -2127,16 +3341,22 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 if(project_form==ProjectForm::Relink && id!=relink_image_id)select_project_form(ProjectForm::None);
             };
             auto entry_menu=[&](const ProjectImage& item) {
+                const bool can_open=item.available && !image_busy();
+                if(ui::MenuItem("Open image",nullptr,false,can_open))pending_image=item.id;
+                ui::WorkflowTooltip("Open image",nullptr,{can_open,item.available?"Wait for the current work to finish.":"Missing file"});
                 if(ui::MenuItem("Rename image",nullptr,false,!project_load.valid())) {choose_entry(item.id);rename_project_image=focus_project_rename=true;}
-                if(!item.embedded && ui::MenuItem(item.available?ui::presentation_label(ui::CommandId::Key_RelinkImage,"Relink image (F9)"):"Locate file...",item.available?ui::command_chord(ui::CommandId::Key_RelinkImage):nullptr,false,!project_load.valid())) {choose_entry(item.id);relink_image_id=item.id;select_project_form(ProjectForm::Relink);focus_add_image=true;}
+                project_row_target=item.id;
+                if(!item.embedded)menu_command(Id::Key_RelinkImage,item.available?ui::presentation_label(Id::Key_RelinkImage,"Relink image (F9)"):"Locate file...");
                 ui::Separator();
-                if(ui::MenuItem(ui::presentation_label(ui::CommandId::Key_RemoveImage,"Remove image (F12)"),ui::command_chord(ui::CommandId::Key_RemoveImage),false,!project_load.valid())) {remove_image_id=item.id;remove_image=true;}
+                menu_command(Id::Key_RemoveImage,ui::presentation_label(Id::Key_RemoveImage,"Remove image (F12)"));
+                project_row_target=0;
             };
-            const auto image_request=forms.draw_image(path_context,project_load.valid() || save_job.busy(),has_image,project_images,image_reader,reader_labels);
-            add_image=add_image || image_request.add;relink_image=relink_image || image_request.relink;
+            const detail::ProjectReaderAccess reader_access{accessibility,workspace_epoch,editing_blocked || overlay_gesture};
+            forms.draw_image(path_context,actions,image_busy(),project_images,image_reader,readers,shell?&reader_access:nullptr);
 
-            ui::SetNextItemWidth(-1);
-            if(ui::InputTextWithHint("##Image filter","Find images, metadata or tags",project_filter,sizeof(project_filter)))project_filter_dirty=true;
+            const auto filter=ui::collection_filter("##Image filter","Find images, metadata or tags",project_filter);
+            project_filter_dirty|=filter.changed;
+            project_browser_enter=filter.accepted;
             if(ui::project_browser_filters(project_browser))project_filter_dirty=true;
             workspace.projects.group=project_browser.group_key;
             if(!project_error.empty())ui::TextWrapped("%s",project_error.c_str());
@@ -2153,18 +3373,31 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,0);
             {ui::LayoutRegion image_list_region("Project images");
             {ui::CaptionedStrip images("Images",1,list_scrolls?ImGui::GetStyle().ScrollbarSize:0);images.next();
-            if(ui::IconButton(ui::command(ui::CommandId::Header_AddImages).caption,ui::Icon::Plus,ui::design::Action::Ghost,ui::command_chord(ui::CommandId::Header_AddImages))) {select_project_form(ProjectForm::Add);focus_add_image=true;}
-            ui::trace_layout_command(ui::command(ui::CommandId::Header_AddImages).legacy_id);}
+            command_icon(ui::command(Id::Header_AddImages).caption,ui::Icon::Plus,Id::Header_AddImages,Id::Header_AddImages);}
             ImGui::BeginChild("Project image list",{0,list_height},ImGuiChildFlags_None,ImGuiWindowFlags_NoBackground|list_scroll_flags);
             ImGui::PopStyleVar(2);
+            const auto accessible_project=accessibility?"host/project/"+std::to_string(workspace_epoch):std::string{};
+            const bool describe_project=accessibility && accessibility.group(accessible_project,ui::i18n::text("Images"),ui::GuiAccessibility::Role::List);
             const float pitch=row_height+ImGui::GetStyle().ItemSpacing.y;
             project_list_offset=ImGui::GetCursorScreenPos();project_list_size={ui::available(),std::min(ImGui::GetContentRegionAvail().y,pitch*project_browser.rows.size())};
             if(project_browser.rows.empty()) {
                 if(project_images.empty())ui::TextDisabled("No images. Use Add images to fill this list.");
-                if(project_images.empty()) {if(ui::Button(ui::command(ui::CommandId::Header_AddImages).caption,{ui::available(),0})) {select_project_form(ProjectForm::Add);focus_add_image=true;}}
+                if(project_images.empty()) {
+                    ImGui::BeginDisabled(!actions.status(ui::action_id(Id::Header_AddImages)).enabled);
+                    if(ui::Button(ui::command(Id::Header_AddImages).caption,{ui::available(),0}))actions.invoke(ui::action_id(Id::Header_AddImages));
+                    ImGui::EndDisabled();
+                }
                 else ui::TextDisabled("No images match this filter.");
             }
+            int focus_image_row=-1;
+            if(filter.accepted)for(std::size_t i=0;i<project_browser.rows.size();++i) {
+                const auto index=project_browser.rows[i].image;
+                if(index==ui::ProjectBrowser::group_row)continue;
+                if(focus_image_row<0)focus_image_row=static_cast<int>(i);
+                if(project_images[index].id==project_browser.selected) {focus_image_row=static_cast<int>(i);break;}
+            }
             ImGuiListClipper image_clipper;image_clipper.Begin(static_cast<int>(project_browser.rows.size()),pitch);
+            if(focus_image_row>=0)image_clipper.IncludeItemByIndex(focus_image_row);
             while(image_clipper.Step())for(int row=image_clipper.DisplayStart;row<image_clipper.DisplayEnd;++row) {
                 const auto& entry=project_browser.rows[row];
                 if(entry.image==ui::ProjectBrowser::group_row) {
@@ -2179,36 +3412,70 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 ImGui::PushID(static_cast<int>(item.id>>32));ImGui::PushID(static_cast<int>(item.id));
                 const char* status=!item.available?ui::i18n::text("Missing file"):nullptr;
                 const float gap=ui::design::spacing.sm*ui_scale.logical,side=ui::design::metrics.icon_size*ui_scale.logical;
-                const float actions=(item.available?1:2)*(side+gap);
+                const float action_width=(item.available?1:2)*(side+gap);
                 const auto at=ImGui::GetCursorScreenPos();const float width=ui::available();
                 const bool row_hovered=ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(at,{at.x+width,at.y+row_height});
                 const float leading=(ui::design::metrics.project_thumbnail_width+ui::design::spacing.sm+ui::design::spacing.md)*ui_scale.logical;
-                const bool picked=ui::CatalogEntry(item.name.c_str(),item.id==active_image,status,ImGuiSelectableFlags_SelectOnNav,actions,leading,row_height);
+                if(row==focus_image_row)ImGui::SetKeyboardFocusHere();
+                const bool picked=ui::CatalogEntry(item.name.c_str(),item.id==active_image,status,ImGuiSelectableFlags_SelectOnNav,action_width,leading,row_height);
+                if(ui::layout_trace)ui::trace_layout_command(("project.image/"+std::to_string(item.id)).c_str());
+                if(row==focus_image_row)ImGui::SetScrollHereY();
                 const bool row_focused=ImGui::IsItemFocused();
-                if(picked)choose_entry(item.id);
-                const bool open_key=ImGui::IsItemFocused() && !io.WantTextInput && !editing_blocked && ImGui::IsKeyPressed(ImGuiKey_Enter);
-                if(item.available && ((item.id!=active_image && picked && ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) || open_key)) {
+                bool accessible_select=false,accessible_open=false;
+                if(describe_project) {
+                    using Access=ui::GuiAccessibility;
+                    const auto id=accessible_project+"/image/"+std::to_string(item.id);
+                    const auto title=item.name+" (#"+std::to_string(item.id)+")";
+                    if(auto* node=accessibility.item(id,accessible_project,title,Access::Role::ListItem,!editing_blocked,true,item.available)) {
+                        if(status)node->help=status;
+                        accessible_select=accessibility.take(id,Access::Action::Select);
+                        accessible_open=item.available && accessibility.take(id,Access::Action::Invoke);
+                        node->selected=project_browser.selected==item.id || accessible_select || accessible_open;
+                    }
+                }
+                if(picked || accessible_select || accessible_open)choose_entry(item.id);
+                const bool open_key=ImGui::IsItemFocused() && !project_browser_enter && !io.WantTextInput && !editing_blocked && ImGui::IsKeyPressed(ImGuiKey_Enter);
+                if(item.available && ((item.id!=active_image && picked && ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) || open_key || accessible_open)) {
                     pending_image=item.id;
                     project_browser_enter=open_key;
                     if(open_key)ImGui::SetKeyOwner(ImGuiKey_Enter,ImGui::GetID("##Catalog entry"),ImGuiInputFlags_LockThisFrame);
                 }
-                if(ImGui::IsItemHovered())ImGui::SetTooltip("%s\n%lld x %lld\n%s",item.name.c_str(),static_cast<long long>(item.width),static_cast<long long>(item.height),item.embedded?"Embedded RGB":item.source_path.c_str());
-                if(ui::BeginContextMenu("Image actions")) {choose_entry(item.id);entry_menu(item);ImGui::EndPopup();}
+                if(ImGui::IsItemHovered())ui::SetTooltip("%s\n%lld x %lld\n%s",item.name.c_str(),static_cast<long long>(item.width),static_cast<long long>(item.height),item.embedded?"Embedded RGB":item.source_path.c_str());
+                if(!editing_blocked && !overlay_gesture && ui::collection_menu_on_item()) {
+                    choose_entry(item.id);
+                    project_row_menu.request_for_item(workspace_epoch,item.id);
+                }
                 DisplaySettings preview_display;
                 if(item.id==active_image)preview_display=display;else if(const auto view=options.project->view(item.id))preview_display=view->display;
                 const float inset=(row_height-ui::design::metrics.project_thumbnail_height*ui_scale.logical)*.5f;
                 project_thumbnails.draw(item.id,item.available?options.project->document(item.id)->server():nullptr,preview_display,{at.x+gap,at.y+inset},{at.x+gap+ui::design::metrics.project_thumbnail_width*ui_scale.logical,at.y+row_height-inset});
                 if(!item.available) {
-                    ImGui::SameLine(0,gap);ImGui::BeginDisabled(project_load.valid());ui::IconReason locate_reason(project_load.valid()?"Wait for the current work to finish.":ui::icon_availability.reason);
-                    if(ui::RowIconButton("Locate file...",ui::Icon::Link,true,row_height)) {choose_entry(item.id);relink_image_id=item.id;select_project_form(ProjectForm::Relink);focus_add_image=true;}
+                    project_row_target=item.id;
+                    const auto locate=actions.status(ui::action_id(Id::Key_RelinkImage));
+                    ImGui::SameLine(0,gap);ImGui::BeginDisabled(!locate.enabled);
+                    ui::IconReason locate_reason(locate.enabled?ui::icon_availability.reason:locate.disabled_reason.c_str());
+                    if(ui::RowIconButton("Locate file...",ui::Icon::Link,true,row_height)) {
+                        choose_entry(item.id);
+                        actions.invoke(ui::action_id(Id::Key_RelinkImage));
+                    }
                     ImGui::EndDisabled();
+                    project_row_target=0;
                 }
                 ImGui::SameLine(0,gap);
-                if(ui::RowIconButton("Image actions",ui::Icon::More,row_hovered || row_focused || ImGui::IsPopupOpen("Entry actions"),row_height)) {choose_entry(item.id);ImGui::OpenPopup("Entry actions");}
-                if(ui::BeginPopupMenu("Entry actions")) {entry_menu(item);ImGui::EndPopup();}
+                if(ui::RowIconButton("Image actions",ui::Icon::More,row_hovered || row_focused || project_row_menu.open_for(workspace_epoch,item.id),row_height)) {
+                    choose_entry(item.id);
+                    project_row_menu.request_for_item(workspace_epoch,item.id);
+                }
                 ImGui::PopID();ImGui::PopID();
             }
             ImGui::EndChild();}
+            project_row_menu.draw(workspace_epoch,editing_blocked || editing_is_blocked() || overlay_gesture ||
+                    ImGui::GetCurrentWindow()->SkipItems,[&](std::uint64_t id) {
+                const auto* item=ui::GuiSlideNavigation::find(project_images,id);
+                if(!item || !options.project->entries_.count(id))return false;
+                entry_menu(*item);
+                return true;
+            });
             const auto browsed=std::find_if(project_images.begin(),project_images.end(),[&](const auto& item){return item.id==project_browser.selected;});
             // Start a manual resize at the visible divider, not the unused
             // preferred fraction, so its first drag never jumps.
@@ -2218,8 +3485,14 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             }
             {
                 ui::ActionRow row(1);ui::PaneTitle("Image metadata");row.next();
-                ImGui::BeginDisabled(browsed==project_images.end() || project_load.valid());
-                if(ui::IconButton("Edit image metadata",ui::Icon::Edit,ui::Availability{browsed!=project_images.end() && !project_load.valid(),project_load.valid()?"Wait for the current work to finish.":"Select an image to see its metadata."})) {
+                const bool metadata_available=browsed!=project_images.end() && !project_load.valid();
+                ImGui::BeginDisabled(!metadata_available);
+                bool edit_metadata=ui::IconButton("Edit image metadata",ui::Icon::Edit,ui::Availability{metadata_available,project_load.valid()?"Wait for the current work to finish.":"Select an image to see its metadata."});
+                if(accessibility && metadata_available) {
+                    const auto id="host/project-metadata/"+std::to_string(workspace_epoch)+"/"+std::to_string(browsed->id);
+                    edit_metadata|=accessibility.host_button(id,"Edit image metadata");
+                }
+                if(edit_metadata) {
                     try {entry_editor.open(options.project,project_browser.selected);}
                     catch(const std::exception& e){{project_error=e.what();if(!project_error.empty())notifications.post(ui::exception_notice("Project",e,{}));}}
                 }
@@ -2260,40 +3533,35 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             ImGui::EndChild();ImGui::PopStyleVar(2);
             if(remove_image) {
                 remove_project=options.project;
-                remove_popup_requested=remove_dialog_active=true; pending_image=0;
+                remove_popup_requested=remove_dialog_active=true;pending_image.reset();pending_editor_layout.reset();
                 drawing=marquee=vertex_dragging=false; active_vertex.reset(); draft_points.clear(); tool=previous_tool=0;
             }
             auto add_source=[&](const std::string& path) {
-                const auto route=detail::desktop_add_selection(path,reader_names[image_reader]);
+                const auto route=detail::desktop_add_selection(path,readers[image_reader].id);
                 if(route.raw_route)raw.open_image(*options.project,path,options.tiff_options?*options.tiff_options:TiffOpenOptions{},route.selection);
                 else {pending_image=options.project->add_image(path,route.selection.provider_id);forms.image.set("");}
                 project_catalog_dirty=true;project_error.clear();
             };
             if(forms.adding() && !editing_blocked && !project_load.valid() && !save_job.busy() && queued_raw_path.empty())forms.process_one([&](const std::string& path) {
-                const auto route=detail::desktop_add_selection(path,reader_names[image_reader]);
+                const auto route=detail::desktop_add_selection(path,readers[image_reader].id);
                 if(route.raw_route){raw.open_image(*options.project,path,options.tiff_options?*options.tiff_options:TiffOpenOptions{},route.selection);queued_raw_path=path;return false;}
                 add_source(path);return true;
             });
-            else if(add_image) {
+            else if(project_requests.add) {
                 try{add_source(forms.image.state().resolved);select_project_form(ProjectForm::None);}
                 catch(const std::exception& e){{project_error=e.what();if(!project_error.empty())notifications.post(ui::exception_notice("Project",e,{}));}}
             }
-            if(relink_image) {
-                try {const auto target=relink_image_id?relink_image_id:active_image;options.project->relink(target,forms.image.state().resolved);if(target==active_image){mean.invalidate();pending_image=active_image;refresh_active_image=true;}project_catalog_dirty=true;project_error.clear();select_project_form(ProjectForm::None);relink_image_id=0;}
+            if(project_requests.relink) {
+                try {const auto target=project_requests.relink;options.project->relink(target,forms.image.state().resolved);if(target==active_image){mean.invalidate();pending_image=active_image;refresh_active_image=true;}project_catalog_dirty=true;project_error.clear();select_project_form(ProjectForm::None);relink_image_id=0;}
                 catch(const std::exception& e) { {project_error=e.what();if(!project_error.empty())notifications.post(ui::exception_notice("Project",e,{}));} }
             }
-            bool recover_requested=!editing_blocked && ui::chord_pressed(ui::CommandId::Key_Recover,ui::frame_commands());
-            bool review_checkpoint=!editing_blocked && ui::chord_pressed(ui::CommandId::Key_ReviewCheckpoint,ui::frame_commands());
-            bool find_recoveries=!editing_blocked && ui::chord_pressed(ui::CommandId::Key_FindRecoveries,ui::frame_commands());
-            autosave_requested=!editing_blocked && ui::chord_pressed(ui::CommandId::Key_Autosave,ui::frame_commands());
-            if(!editing_blocked && ui::chord_pressed(ui::CommandId::Key_StopRecoveryMaintenance,ui::frame_commands()) && autosave.busy() && autosave_stats.checkpoint_published) autosave.cancel();
             if(reveal_recoveries) {project_settings_visible=true;project_settings_section=2;reveal_recoveries=false;}
             if(ui::layout_trace && ui::layout_trace->project_settings)ui::layout_trace->project_settings(project_settings_visible,project_settings_section);
             if(project_settings_visible) {
                 ui::LayoutSurface settings_surface(project_settings_section==0?"settings/Metadata":project_settings_section==1?"settings/Classes":"settings/Recovery");
                 ui::SetNextToolWindow("Project settings",{480,640});
                 if(ImGui::Begin(ui::i18n::label("Project settings").c_str(),&project_settings_visible,ImGuiWindowFlags_NoCollapse)) {
-            ui::SetNextItemWidth(-1);ui::Combo("Section",&project_settings_section,"Metadata\0Classes and defaults\0Recovery\0");
+            if(ui::SegmentedControl("project-settings-section",{ui::i18n::text("Metadata"),ui::i18n::text("Classes and defaults"),ui::i18n::text("Recovery")},&project_settings_section)) {}
             if(project_settings_section==0) {
             ui::TextWrapped("Project metadata describes the study. Image metadata belongs to each image entry.");
             ImGui::BeginDisabled(project_load.valid());
@@ -2313,10 +3581,9 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                     next_autosave=std::chrono::steady_clock::now()+std::chrono::duration<double>(autosave_interval);
                 }
                 ui::FieldHelp("0 disables periodic recovery.");
-                paths.autosave.draw(path_context,false,{},[&](bool){
-                ImGui::BeginDisabled(autosave.busy());
-                if(ui::icon_action("Save recovery now (F10)",ui::Icon::Save,ui::CommandId::Key_Autosave,{!autosave.busy(),"Wait for the current recovery save to finish."})) autosave_requested=true;
-                ImGui::EndDisabled();},"Recovery file");
+                paths.autosave.draw(path_context,false,{},[&](bool) {
+                    command_icon("Save recovery now (F10)",ui::Icon::Save,Id::Key_Autosave,Id::Key_Autosave);
+                },"Recovery file");
                 bool retention_changed=ui::Checkbox("Remove old inactive checkpoints",&retention.enabled);
                 if(retention.enabled) {
                     int keep=static_cast<int>(retention.keep_latest);
@@ -2330,13 +3597,10 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                     ui::TextWrapped("After recovery saves, keep recent checkpoints and active sessions; collect at most 32 old inactive files.");
                 }
                 if(retention_changed) autosave.set_retention(retention);
-                const ui::Availability checkpoint_available=(autosave.busy() || project_load.valid() || save_job.busy() || maintenance_job.valid())?
-                    ui::Availability{false,"Wait for the current work to finish."}:!*recovery_path?
-                    ui::Availability{false,"Select a checkpoint or choose a checkpoint file."}:ui::Availability{};
                 {ui::CaptionedStrip checkpoints("Recovery checkpoints",3,0,true);
-                checkpoints.next();if(ui::icon_action("Find recovery files (Ctrl+Shift+F5)",ui::Icon::Refresh,ui::CommandId::Key_FindRecoveries)) find_recoveries=true;
-                checkpoints.next();if(ui::icon_action("Open recovery (F11)",ui::Icon::Open,ui::CommandId::Key_Recover,checkpoint_available)) recover_requested=true;
-                checkpoints.destructive();if(ui::icon_action("Delete selected checkpoint...",ui::Icon::Trash,ui::CommandId::Key_ReviewCheckpoint,checkpoint_available)) review_checkpoint=true;}
+                checkpoints.next();command_icon("Find recovery files (Ctrl+Shift+F5)",ui::Icon::Refresh,Id::Key_FindRecoveries,Id::Key_FindRecoveries);
+                checkpoints.next();command_icon("Open recovery (F11)",ui::Icon::Open,Id::Key_Recover,Id::Key_Recover);
+                checkpoints.destructive();command_icon("Delete selected checkpoint...",ui::Icon::Trash,Id::Key_ReviewCheckpoint,Id::Key_ReviewCheckpoint);}
                 if(recovery_candidates.empty())ui::TextDisabled("No recovery checkpoints. Use %s.",ui::i18n::text(ui::command(ui::CommandId::Key_FindRecoveries).caption));
                 for(const auto& item:recovery_candidates) {
                     ImGui::PushID(item.path.c_str());
@@ -2344,7 +3608,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                     if(ui::Selectable(ui::data_label(label,"candidate").c_str(),item.path==recovery_path)) {
                         paths.recovery.set(item.path); paths.recovery_primary.set(item.associated_base_path);
                     }
-                    if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s",item.path.c_str());
+                    if(ImGui::IsItemHovered()) ui::SetTooltip("%s",item.path.c_str());
                     if(item.base_status=="changed") ui::TextWrapped("Saved project changed; recovered work needs a new destination.");
                     if(item.base_status=="relocated") ui::TextWrapped("Checkpoint found by project identity at this location.");
                     if(!item.error.empty()) ui::TextWrapped("%s",item.error.c_str());
@@ -2357,8 +3621,9 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                     else if(autosave_stats.maintenance_phase=="scanning") {ui::TextDisabled("Recovery saved."); ui::TextDisabled("Checked %zu checkpoint headers...",autosave_stats.retention_inspected);}
                     else if(autosave_stats.maintenance_phase=="collecting") {ui::TextDisabled("Recovery saved."); ui::TextDisabled("Removed %zu old checkpoints...",autosave_stats.retention_removed);}
                     else ui::TextDisabled("Recovery saved. Finishing maintenance...");
-                    ImGui::BeginDisabled(autosave_stats.cancel_requested);
-                    if(ui::Button(ui::presentation_label(ui::CommandId::Key_StopRecoveryMaintenance,"Stop maintenance (Ctrl+F10)"))) autosave.cancel();
+                    const auto stop=ui::action_id(Id::Key_StopRecoveryMaintenance);
+                    ImGui::BeginDisabled(!actions.status(stop).enabled);
+                    if(ui::Button(ui::presentation_label(Id::Key_StopRecoveryMaintenance,"Stop maintenance (Ctrl+F10)"))) actions.invoke(stop);
                     ui::trace_workflow_action("Stop maintenance (Ctrl+F10)",ui::command(ui::CommandId::Key_StopRecoveryMaintenance).caption);
                     ImGui::EndDisabled();
                 }
@@ -2397,7 +3662,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 });
             }
         }
-        if(workspace.enabled()) {ImGui::End();workspace.begin(GuiWorkspace::image_pane,workspace.display);pane_translation.select("pane/Image");workspace.title("Image");}
+        if(workspace.enabled()) {workspace.end();workspace.begin(GuiWorkspace::image_pane,workspace.display);pane_translation.select("pane/Image");workspace.title("Image");}
         ImDrawList* overview_draw=nullptr;
         ImVec2 overview_clip_min{},overview_clip_max{};
         auto overview_navigation=[&](float width) {
@@ -2405,13 +3670,13 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             overview_size.x=width;overview_size.y=width*.6f;
             overview_offset=ImGui::GetCursorScreenPos();
             ImGui::InvisibleButton("overview navigation",overview_size);
-            if(overview.state()=="failed" && ImGui::IsItemHovered()) ImGui::SetTooltip("%s",overview.error().c_str());
+            if(overview.state()=="failed" && ImGui::IsItemHovered()) ui::SetTooltip("%s",overview.error().c_str());
             overview_draw=ImGui::GetWindowDrawList();
             overview_clip_min=overview_draw->GetClipRectMin();overview_clip_max=overview_draw->GetClipRectMax();
             overview_view.fit(image.width,image.height,overview_size.x,overview_size.y);
             if(overview.ready() && ImGui::IsItemActive() && ImGui::IsMouseDown(0)) {
                 auto center=overview_view.screen_to_image({io.MousePos.x-overview_offset.x,io.MousePos.y-overview_offset.y});
-                overview_center=Point{std::clamp(center.x,0.,static_cast<double>(image.width)),std::clamp(center.y,0.,static_cast<double>(image.height))};
+                canvas_center_request=Point{std::clamp(center.x,0.,static_cast<double>(image.width)),std::clamp(center.y,0.,static_cast<double>(image.height))};
             }
         };
         if(has_image) {
@@ -2425,7 +3690,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         ui::TextDisabled("%lld x %lld pixels",static_cast<long long>(image.width),static_cast<long long>(image.height));
         ImGui::Spacing();
         {ui::ActionRow row(1);ui::PaneTitle("Display");row.next();
-        if(ui::IconButton("Reset display",ui::Icon::Reset))display=DisplaySettings{};
+        command_icon("Reset display",ui::Icon::Reset,Id::Viewer_ResetDisplay,Id::Viewer_ResetDisplay);
         display_reset_offset=ImGui::GetItemRectMin();const auto hi=ImGui::GetItemRectMax();display_reset_size={hi.x-display_reset_offset.x,hi.y-display_reset_offset.y};mark_target(GuiInputTarget::DisplayReset);}
         int mode=static_cast<int>(display.mode);
         if (ui::Combo("Display mode###Channels",&mode,"RGB\0Grayscale\0Red\0Green\0Blue\0")) display.mode=static_cast<DisplayMode>(mode);
@@ -2436,7 +3701,13 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         tiles->set_display(display);overview.update(active_document->server(),display);
         ImGui::Spacing();
         {ui::ActionRow row(1);ui::PaneTitle("Calibration");row.next();
-        if(ui::IconButton("Edit calibration",ui::Icon::Edit))calibration_editor.open(document,active_image,workspace_epoch);}
+        bool edit_calibration=ui::IconButton("Edit calibration",ui::Icon::Edit);
+        if(accessibility) {
+            const auto id="host/calibration/"+std::to_string(workspace_epoch)+"/"+
+                std::to_string(active_image)+"/"+std::to_string(editor_target_epoch);
+            edit_calibration|=accessibility.host_button(id,"Edit calibration");
+        }
+        if(edit_calibration)calibration_editor.open(document,active_image,workspace_epoch);}
         if(document.pixel_width_um() && document.pixel_height_um())ui::TextWrapped("%.6g x %.6g %s",*document.pixel_width_um(),*document.pixel_height_um(),ui::unit::um_per_px);
         else ui::TextDisabled("Physical calibration unknown");
         if(const auto& settings=document.image_analysis_settings();settings) {
@@ -2449,7 +3720,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             ui::SeparatorText("Overview unavailable");
             ui::TextWrapped("%s",overview.error().c_str());
             {ui::ActionRow limits(2);ui::TextDisabled("Source buffer limit: %.3g MiB",overview.source_pixel_limit()*4./(1024*1024));
-            if(ImGui::IsItemHovered())ImGui::SetTooltip("Decoder buffers and output use additional memory.");
+            if(ImGui::IsItemHovered())ui::SetTooltip("Decoder buffers and output use additional memory.");
             limits.next();ImGui::BeginDisabled(overview.source_pixel_limit()>=64ULL*1024*1024);
             if(ui::IconButton("Increase limit",ui::Icon::Plus,ui::Availability{overview.source_pixel_limit()<64ULL*1024*1024,"The maximum source buffer limit is selected."}))overview.set_source_pixel_limit(std::min<std::uint64_t>(64ULL*1024*1024,std::max<std::uint64_t>(4ULL*1024*1024,overview.source_pixel_limit()*2)));
             overview_more_offset=ImGui::GetItemRectMin();auto hi=ImGui::GetItemRectMax();overview_more_size={hi.x-overview_more_offset.x,hi.y-overview_more_offset.y};mark_target(GuiInputTarget::OverviewBudgetIncrease);ImGui::EndDisabled();
@@ -2458,21 +3729,56 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             overview_less_offset=ImGui::GetItemRectMin();hi=ImGui::GetItemRectMax();overview_less_size={hi.x-overview_less_offset.x,hi.y-overview_less_offset.y};mark_target(GuiInputTarget::OverviewBudgetDecrease);ImGui::EndDisabled();}
         }
         if(!workspace.enabled()) overview_navigation(std::min(250.f*ui_scale.logical,ui::available()));
-        if(workspace.enabled()) {ImGui::End();workspace.begin(GuiWorkspace::objects_pane,workspace.objects);pane_translation.select("pane/Annotations");}
+        if(workspace.enabled()) {workspace.end();workspace.begin(GuiWorkspace::objects_pane,workspace.objects);pane_translation.select("pane/Annotations");}
         if(workspace.enabled()) workspace.title("Annotations");else ui::SeparatorText("Objects");
-        int list_filter=annotations_only?0:1;if(ui::Combo("Show",&list_filter,"Annotations\0All objects\0"))annotations_only=list_filter==0;
+        const auto* annotations_window=ImGui::GetCurrentWindow();
+        const bool workbench_annotations=shell && workspace.enabled() && !annotations_window->SkipItems;
+        const bool retained_annotations=workbench_annotations && (workspace.stacked_body() ||
+            (annotations_window->DockNode && annotations_window->DockTabIsVisible));
+        int list_filter=annotations_only?0:1;
+        if(ui::Combo("Show",&list_filter,"Annotations\0All objects\0"))
+            actions.invoke(ui::action_id(list_filter==0?Id::Viewer_ShowAnnotations:Id::Viewer_ShowAllObjects));
         if (list_revision!=document.object_visibility_revision() || list_annotations_only!=annotations_only) {
             list_ids.clear(); list_ids.reserve(document.object_count());
             for (const auto& [id,a]:document.objects()) if(document.object_visible(id) && (!annotations_only || a.kind==ObjectKind::Annotation))list_ids.push_back(id);
             list_revision=document.object_visibility_revision();list_annotations_only=annotations_only;filtered_selection_revision=~std::uint64_t(0);
         }
+        bool focus_tree=false;
+        if(workbench_annotations) {
+            if(focus_annotations_filter) {
+                ImGui::FocusWindow(ImGui::GetCurrentWindow(),ImGuiFocusRequestFlags_UnlessBelowModal);
+                ImGui::SetNavCursorVisible(true);
+                ImGui::SetKeyboardFocusHere();
+            }
+            focus_tree=ui::collection_filter("##Object filter","Filter objects",annotation_tree.filter).accepted;
+            if(annotation_tree.refresh(document,list_ids,annotations_only) && annotation_tree.filtering())
+                filtered_selection_revision=~std::uint64_t(0);
+        }
+        const bool tree_filtering=workbench_annotations && annotation_tree.filtering();
+        if(tree_was_filtering!=tree_filtering)filtered_selection_revision=~std::uint64_t(0);
+        tree_was_filtering=tree_filtering;
         if(filtered_selection_revision!=selection->revision() || filtered_document_revision!=document.revision()) {
-            selection_not_shown=0;for(auto id:selection->ids())if(!std::binary_search(list_ids.begin(),list_ids.end(),id))++selection_not_shown;
+            const auto& shown=tree_filtering?annotation_tree.displayed_ids():list_ids;
+            selection_not_shown=0;for(auto id:selection->ids())if(!std::binary_search(shown.begin(),shown.end(),id))++selection_not_shown;
             filtered_selection_revision=selection->revision();filtered_document_revision=document.revision();
         }
-        if(selection_not_shown) {ui::TextWrapped("%zu selected / %zu not shown by filter",selection->size(),selection_not_shown);if(ui::Button("Show all objects"))annotations_only=false;}
+        if(selection_not_shown) {
+            ui::TextWrapped("%zu selected / %zu not shown by filter",selection->size(),selection_not_shown);
+            if((!tree_filtering || annotations_only) && ui::Button("Show all objects"))
+                actions.invoke(ui::action_id(Id::Viewer_ShowAllObjects));
+        }
+        const bool annotation_menu_blocked=editing_blocked || editing_is_blocked() || overlay_gesture;
         {ui::LayoutRegion object_list_region("Objects");ui::PaneTitle("Objects");
-        ui::BeginCollection("Object list",list_ids.size());
+        const auto rows=workbench_annotations?annotation_tree.displayed_ids().size():list_ids.size();
+        const bool list_visible=ui::BeginCollection("Object list",rows,
+            retained_annotations?ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse:0);
+        if(retained_annotations && list_visible) {
+            annotation_tree.draw(*shell,list_offset,list_size,*selection,list_anchor,focus_tree,annotation_row_menu);
+            selected=selection->primary();
+        } else if(workbench_annotations && list_visible) {
+            annotation_tree.draw_native(list_offset,list_size,*selection,list_anchor,focus_tree,annotation_menu_blocked,annotation_row_menu);
+            selected=selection->primary();
+        } else if(!workbench_annotations && list_visible) {
         if(list_ids.empty())ui::TextDisabled("No objects. Draw an annotation to fill this list.");
         list_offset=ImGui::GetCursorScreenPos(); list_size=ImGui::GetContentRegionAvail();
         ImGuiListClipper clipper; clipper.Begin(static_cast<int>(list_ids.size()));
@@ -2480,11 +3786,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             const auto& a=document.objects().at(list_ids[row]);
             auto label = std::string("###Object/")+std::to_string(a.id);
             if (ui::Selectable(label.c_str(), selection->contains(a.id),0,{0,ImGui::GetTextLineHeight()})) {
-                if(io.KeyShift) {const bool anchor_shown=std::find(list_ids.begin(),list_ids.end(),list_anchor)!=list_ids.end();detail::select_ordered_range(*selection,list_ids,list_anchor,a.id,io.KeyCtrl);if(!anchor_shown)list_anchor=a.id;}
-                else {
-                    if(io.KeyCtrl) selection->toggle(a.id); else selection->replace({a.id});
-                    list_anchor=a.id;
-                }
+                ui::select_object_row(*selection,list_ids,list_anchor,a.id,io.KeyShift,io.KeyCtrl);
                 selected=selection->primary();
             }
             const auto lo=ImGui::GetItemRectMin(),hi=ImGui::GetItemRectMax();const float side=ImGui::GetFontSize();
@@ -2495,17 +3797,46 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             ImGui::GetWindowDrawList()->AddRectFilled({lo.x+side,lo.y+side*.3f},{lo.x+side*1.4f,lo.y+side*.7f},IM_COL32((rgb>>16)&255,(rgb>>8)&255,rgb&255,255),1);
             if(ImGui::IsItemHovered()) {ImGui::BeginTooltip();ui::DataText(a.name.c_str());ui::TextUnformatted(a.kind==ObjectKind::Cell?"Cell":a.kind==ObjectKind::Detection?"Detection":"Annotation");ui::DataTextWrapped("Class: %s",a.class_name.empty()?ui::i18n::text("Unclassified"):a.class_name.c_str());ui::TextUnformatted(a.color_rgb()?"Appearance: object override":"Appearance: class or default");ImGui::EndTooltip();}
         }
+        }
         ImGui::EndChild();}
+        bool focus_object_name=false;
+        const auto closed_annotation_menu=annotation_row_menu.draw(annotation_tree.scope(),
+            !workbench_annotations || annotation_menu_blocked,[&](std::uint64_t id) {
+                if(!annotation_tree.contains(id) || !document.objects().count(id))return false;
+                const bool center=ui::MenuItem("Center on object");
+                focus_object_name=ui::MenuItem("Rename object");
+                if(center || focus_object_name) {
+                    selection->replace({id});
+                    selected=list_anchor=id;
+                }
+                if(center) {
+                    const auto bounds=document.annotation(id).geometry.bounds();
+                    canvas_center_request=Point{bounds.x+bounds.width/2,bounds.y+bounds.height/2};
+                    objects_visible=true;
+                }
+                return true;
+            });
+        if(focus_object_name)popup_return_focus.clear();
+        else if(retained_annotations && closed_annotation_menu && annotation_tree.contains(closed_annotation_menu))
+            popup_return_focus=rmlui_visual::collection_control_id(ui::annotation_tree_mount,
+                std::to_string(closed_annotation_menu),ui::annotation_tree_mount);
         {
-            ui::ActionRow row(selected?2:0,0,bool(selected));ImGui::AlignTextToFramePadding();
+            ui::ActionRow row(selected?3:0,0,bool(selected));ImGui::AlignTextToFramePadding();
             ui::Text("Selected: %zu",selection->size());
             if(selected) {
+                row.next();
+                if(ui::IconButton("Center on object",ui::Icon::Fit)) {
+                    const auto b=document.annotation(selected).geometry.bounds();
+                    canvas_center_request=Point{b.x+b.width*0.5,b.y+b.height*0.5};
+                    objects_visible=true;
+                }
                 row.next();const bool clear_selection_requested=ui::IconButton("Clear selection",ui::Icon::Deselect);
                 row.destructive();if(ui::icon_action("Delete selected",ui::Icon::Trash,ui::CommandId::Key_Delete)) delete_selection();
                 if(clear_selection_requested) { selection->clear(); selected=0; }
             }
         }
         if(!selected) ui::TextWrapped("Select an annotation, or draw a region on the image.");
+        if(workspace.enabled())draw_selection_analysis(selected!=0);
         if(selection->size()>1) {
             if(ui::ComboScope combo{"Batch class",batch_class.empty()?"Unclassified":batch_class.c_str()};combo) {
                 if(ui::Selectable("Unclassified",batch_class.empty())) batch_class.clear();
@@ -2579,6 +3910,10 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             ui::SeparatorText("Selected object");
             if(workspace.enabled()) {detail::draw_shape_measurements(document,selected,selection->size());ui::Separator();}
             const auto name_input_id=ui::field_input_id("Name");
+            if(focus_object_name) {
+                ImGui::FocusWindow(ImGui::GetCurrentWindow(),ImGuiFocusRequestFlags_UnlessBelowModal);
+                ImGui::SetKeyboardFocusHere();
+            }
             if(ImGui::GetActiveID()==name_input_id)if(auto* state=ImGui::GetInputTextState(name_input_id)) {
                 // Escape restores the current native name, including a rename
                 // made elsewhere while this field still owns focus.
@@ -2635,7 +3970,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             mark_state(GuiInputTarget::ToggleObjectLock,0);
             if(ui::WorkflowAction("Object information")) {
                 object_info_snapshot=object;object_info_document=active_document;object_info_epoch=workspace_epoch;
-                object_info_search[0]=0;object_info_requested=object_info_active=true;
+                object_info_find={};object_info_match_index=0;object_info_scroll_match=false;object_info_requested=object_info_active=true;
             }
             ui::SeparatorText("Color and reported probability");
             const auto before_appearance=appearance_draft.value;
@@ -2679,20 +4014,18 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         if(detail::draft_editor_trace && detail::draft_editor_trace->after_editor)
             detail::draft_editor_trace->after_editor(geometry_draft,appearance_draft,*selection,draft_name,geometry_discarded,appearance_discarded);
         if(ui::CollapsingHeader("Classes"))image_class_editor->draw(options.project,&document,active_image);
-        const bool exchange_shortcut=!editing_blocked && (ui::chord_pressed(ui::CommandId::Action_Export_GeoJSON_F6,ui::frame_commands()) || ui::chord_pressed(ui::CommandId::Action_Import_GeoJSON_F7,ui::frame_commands()));
-        if(annotation_geojson_available && exchange_shortcut) ImGui::SetNextItemOpen(true);
+        if(annotation_geojson_available && exchange_requested) ImGui::SetNextItemOpen(true);
         if(annotation_geojson_available && ui::CollapsingHeader("Import / export",options.interchange_path.empty()?0:ImGuiTreeNodeFlags_DefaultOpen)) {
-            if(exchange_shortcut) ImGui::SetScrollHereY(0);
+            if(exchange_requested) ImGui::SetScrollHereY(0);
             ui::Checkbox("Copy descendants",&clipboard_descendants);
             {ui::CaptionedStrip clipboard("Clipboard",3);
             auto mark_clipboard=[&](GuiInputTarget target,std::size_t i) {
                 const auto a=ImGui::GetItemRectMin(),b=ImGui::GetItemRectMax();
                 clipboard_bounds[i]={a.x,a.y,b.x-a.x,b.y-a.y};mark_target(target);
             };
-            clipboard.next();ImGui::BeginDisabled(selection->ids().empty());
-            if(ui::icon_action("Copy selected objects (Ctrl+C)",ui::Icon::Copy,ui::CommandId::Header_CopyObjects,{!selection->ids().empty(),"Select one or more objects first."}))copy_selection();
-            mark_clipboard(GuiInputTarget::CopyObjects,0);ImGui::EndDisabled();
-            clipboard.next();if(ui::icon_action("Paste objects (Ctrl+V)",ui::Icon::Paste,ui::CommandId::Header_PasteObjects))paste_clipboard(false);
+            clipboard.next();command_icon("Copy selected objects (Ctrl+C)",ui::Icon::Copy,ui::CommandId::Header_CopyObjects,ui::CommandId::Header_CopyObjects);
+            mark_clipboard(GuiInputTarget::CopyObjects,0);
+            clipboard.next();command_icon("Paste objects (Ctrl+V)",ui::Icon::Paste,ui::CommandId::Header_PasteObjects,ui::CommandId::Header_PasteObjects);
             mark_clipboard(GuiInputTarget::PasteObjects,1);
             clipboard.next();if(ui::icon_action("Paste to displayed plane (Ctrl+Shift+V)",ui::Icon::Paste,ui::CommandId::Key_PasteCurrentPlane))paste_clipboard(true);
             mark_clipboard(GuiInputTarget::PasteCurrentPlane,2);}
@@ -2702,7 +4035,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             ui::TextWrapped("Full-resolution image pixels, top-left origin.");
             ui::Checkbox("Assume image pixels",&interchange_pixels);
             ui::Checkbox("Allow lossy conversion",&interchange_losses);
-            if(ui::WorkflowAction("Import GeoJSON (F7)"))import_objects();
+            ui::action_workflow_button(actions,Id::Action_Import_GeoJSON_F7);
             ui::SeparatorText("Export GeoJSON");
             paths.geojson.draw(path_context,false,{},{},"Export destination");
             ImGui::BeginDisabled(!has_geos());
@@ -2713,15 +4046,15 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             ui::DataTextWrapped(interchange_nested?"Parent links use nested child objects. Maximum 32 object levels.":"Flat parent links are native extensions. QuPath imports these objects without parents.");
             ui::Checkbox("Selected objects only",&interchange_selected);
             ui::TextDisabled(interchange_selected?"Scope: selected objects":"Scope: current image");
-            if(ui::WorkflowAction("Export GeoJSON (F6)"))begin_export(ExportOp::GeoJson);
+            ui::action_workflow_button(actions,Id::Action_Export_GeoJSON_F6);
 
             ui::SeparatorText("Export measurements CSV");
             paths.object_csv.draw(path_context,false,{},{},"Export destination");
             ui::Checkbox("Include mean RGB",&csv_intensity);
-            if(ui::Button("Export measurements CSV"))begin_export(ExportOp::ObjectCsv);
+            ui::action_workflow_button(actions,Id::Action_Export_object_measurements_csv);
             if(!interchange_status.empty()) ui::TextWrapped("%s",interchange_status.c_str());
         }
-        if(workspace.enabled()) {ImGui::End();workspace.begin(GuiWorkspace::workflow_pane,workspace.measurements);pane_translation.select("pane/Workflow");}
+        if(workspace.enabled()) {workspace.end();workspace.begin(GuiWorkspace::workflow_pane,workspace.measurements);pane_translation.select("pane/Workflow");}
         workflow_navigation();
         pane_translation.select((std::string("task/")+ui::workflow_task_keys[static_cast<std::size_t>(workflow_task)]).c_str());
         if(has_image && workspace.enabled() && workflow_task>=Task::Region && workflow_task<=Task::Cells) {
@@ -2778,14 +4111,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         }
         }
         mean.poll(selected,document.revision());
-        auto analysis_status=analysis.poll(document,selected);
-        if(pending_analysis_recheck && !analysis.busy()) {
-            if(analysis_status.state=="ready") {
-                try {recheck_analysis_generation=analysis.poll(document,selected).generation;recheck_analysis_id=pending_analysis_recheck;analysis.verify_result(document,pending_analysis_recheck);}
-                catch(const std::exception& e) {const auto failed=analysis.poll(document,selected);notice_observers.notice_jobs[5].observe(notifications,ui::workflow_task_labels[1],failed.state,false,false,{}, {},failed.generation);notifications.post(ui::exception_notice(ui::workflow_task_labels[1],e,{}));}
-            }
-            pending_analysis_recheck=0;
-        }
+        const auto analysis_status=analysis.poll(document,selected);
         if (selected) {
             if(tissue_grid) tissue_parameters.level=0;
             if(!workspace.enabled() || workflow_task==Task::Measurements) {
@@ -2816,10 +4142,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             const std::function<StainTransform(bool)> task_make_transform=make_transform;
             const std::function<void(GuiInputTarget)> task_mark_target=mark_target;
             const std::function<void(int)> task_focus_tables=focus_tables;
-            const std::function<TissueRequest()> task_build_tissue_request=build_tissue_request;
-            const std::function<CellRequest()> task_build_cell_request=build_cell_request;
             const std::function<detail::SamplingInputKey()> task_sampling_key=sampling_key;
-            const std::function<void(detail::GuiExportOperation,std::vector<std::uint64_t>)> task_begin_export=[&](auto operation,auto ids){begin_export(operation,std::move(ids),false,ui::workflow_task_labels[3]);};
             detail::analysis_tasks::TaskContext task_context{analysis_task_state,
                 workspace,
                 workflow_task,
@@ -2878,36 +4201,25 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 show_cells,
                 cell_preview,
                 cell_annotations_added,
-                kept_analysis_generation,
-                kept_analysis_id,
-                pending_analysis_recheck,
-                kept_tissue_generation,
-                verifying_tissue,
-                kept_cell_generation,
-                verifying_cells,
-                recheck_analysis_generation,
-                recheck_analysis_id,
-                recheck_tissue_generation,
-                recheck_tissue_id,
-                recheck_cell_generation,
-                recheck_cell_id,
+                region_records,
+                tissue_records,
+                cell_records,
                 record_removal,
                 workspace_epoch,
-                cell_table_options,
-                cell_table_job,
                 task_make_transform,
                 task_mark_target,
                 task_focus_tables,
-                task_build_tissue_request,
-                task_build_cell_request,
+                build_tissue_request,
+                build_cell_request,
                 task_sampling_key,
-                task_begin_export,measurement_job.busy()};
+                actions};
             detail::analysis_tasks::draw(task_context);
         }
         } else ui::TextDisabled("Select or add an image to use image tools.");
         if(!has_image && workspace.enabled()) {
-            ImGui::End();workspace.begin(GuiWorkspace::objects_pane,workspace.objects);pane_translation.select("pane/Annotations");ui::TextDisabled("No active image");
-            ImGui::End();workspace.begin(GuiWorkspace::workflow_pane,workspace.measurements);pane_translation.select("pane/Workflow");
+            workspace.end();workspace.begin(GuiWorkspace::objects_pane,workspace.objects);pane_translation.select("pane/Annotations");
+            workspace.title("Annotations");ui::TextDisabled("No active image");
+            workspace.end();workspace.begin(GuiWorkspace::workflow_pane,workspace.measurements);pane_translation.select("pane/Workflow");
             workflow_navigation();
         }
         if(!has_image && !workspace.enabled()) workflow_navigation();
@@ -2915,13 +4227,169 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         if((!selected || !has_image) && workflow_task<=Task::Cells) {
             ui::TextWrapped(has_image?"Select an annotation to use this task.":"Add or select an image to use this task.");
             if(ui::GhostButton(has_image?"Open annotations":ui::command(ui::CommandId::Header_AddImages).caption)) {
-                if(workspace.enabled()) workspace.select(has_image?GuiWorkspace::objects_pane:GuiWorkspace::project_pane);
-                if(!has_image) focus_add_image=true;
+                actions.invoke(ui::action_id(has_image?Id::Header_AnnotationsPanel:Id::Header_AddImages));
             }
         }
         if((workspace.enabled() && workflow_task==Task::Tools) || (!workspace.enabled() && ui::CollapsingHeader("Tools")))
-            ui::ToolCatalog(tools,tool_context,tool_search,sizeof(tool_search));
-        if((!workspace.enabled() || workflow_task==Task::Tables) && (has_image || options.project)) {
+            ui::ToolCatalog(actions,tool_search,sizeof(tool_search));
+        const auto draw_result_requirements=[&](bool cells) {
+            if(cells) {
+                ui::Checkbox("Require current measurements",&cell_table_options.require_current);
+                if(!workspace.enabled() || ui::CollapsingHeader("Export options")) {
+                    ui::Checkbox("Include captured calibration",&cell_table_options.include_capture_calibration);
+                    ui::Checkbox("Include intensity statistics",&cell_table_options.include_intensity_statistics);
+                }
+            } else ui::Checkbox("Require current ROI / tissue runs",&measurement_options.require_current);
+        };
+        const auto draw_kept_results=[&](bool focus) {
+            constexpr auto mount=ui::BottomPanel::results;
+            const auto origin_context=analysis_origin_context();
+            if(has_image)kept_results.refresh(document,workspace_epoch);
+            const auto target=selection->primary();
+            if(has_image && target && !linked_result) {
+                const auto context=selection_analysis_context();
+                const auto draw_preview=[&](const auto& binding) {
+                    const auto& origin=binding.records.origin;
+                    if(linked_result || !binding.records.preview_in_results || !origin || origin->kept || origin->image!=active_image ||
+                            origin->annotation!=target || !origin->matches(document,workspace_epoch))return;
+                    const auto stats=binding.job.poll(document,target);
+                    const auto state=ui::parse_run_state(stats.state);
+                    if(state!=ui::RunState::Ready && state!=ui::RunState::Failed && !binding.job.busy())return;
+                    ui::SeparatorText(binding.commands.title);
+                    if(state==ui::RunState::Ready && stats.state=="ready") {
+                        ui::action_workflow_button(actions,binding.commands.keep,ui::design::Action::Primary,true,context);
+                        if(linked_result)return;
+                    }
+                    ui::ResultModel progress;
+                    progress.raw_run=stats.state;
+                    progress.busy=binding.job.busy();
+                    progress.done=stats.completed_tiles;
+                    progress.total=stats.total_tiles;
+                    progress.error=stats.error;
+                    progress.stop=binding.commands.stop;
+                    ui::draw_run_status(progress,{actions,{},{}});
+                    detail::draw_analysis_origin(*origin);
+                    if(state!=ui::RunState::Ready)return;
+                    if(const auto result=binding.job.result()) {
+                        using Binding=std::decay_t<decltype(binding)>;
+                        if constexpr(Binding::region) {
+                            ui::WorkflowMeans("selection-preview","Preview result",result->kind,result->means,0,result->nucleus,false);
+                            ui::Text("Samples: %llu",static_cast<unsigned long long>(result->samples));
+                        } else if constexpr(Binding::tissue) ui::Text("Components: %zu",result->components().size());
+                        else ui::Text("Detected cells: %zu",result->features().size());
+                    }
+                };
+                draw_preview(region_actions);
+                draw_preview(tissue_actions);
+                draw_preview(cell_actions);
+                // On Keep the new result replaces this preview on the next frame.
+                // Its actions then start at the top of the view with stable bounds.
+                if(linked_result)return;
+            }
+            const auto draw_prerequisite=[&](Id id,const char* title) {
+                const auto command=ui::action_id(id);
+                const auto state=actions.status(command);
+                if(state.visible && ui::AvailableButton(title,ui::action_availability(state),ui::design::Action::Primary))
+                    actions.invoke(command);
+            };
+            if(!has_image) {
+                if(options.project)draw_prerequisite(Id::Header_AddImages,ui::command(Id::Header_AddImages).caption);
+                else draw_prerequisite(Id::Header_OpenProject,ui::command(Id::Header_OpenProject).caption);
+            } else if(!target && !kept_results.latest()) {
+                draw_prerequisite(Id::Header_AnnotationsPanel,"Open annotations");
+            }
+            draw_selection_analysis(has_image && target && !linked_result);
+            std::optional<std::string> kept_state;
+            const auto draw_context=[&] {
+                if(std::exchange(focus_kept_export,false) && linked_result)focus_results_export=true;
+                if(std::exchange(focus_results_export,false)) {
+                    ImGui::FocusWindow(ImGui::GetCurrentWindow(),ImGuiFocusRequestFlags_UnlessBelowModal);
+                    ImGui::SetNavCursorVisible(true);
+                    ImGui::SetKeyboardFocusHere();
+                }
+                if(linked_result) {
+                    const auto command=ui::action_id(Id::Action_Export_linked_result);
+                    const auto state=actions.status(command);
+                    ui::action_workflow_button(actions,Id::Action_Export_linked_result,ui::design::Action::Primary);
+                    if(accessibility && state.visible) {
+                        using Access=ui::GuiAccessibility;
+                        const auto id="host/result-export/"+std::to_string(workspace_epoch)+"/"+std::to_string(active_image)+"/"+std::to_string(linked_result->kept);
+                        const auto title=ui::command_label(Id::Action_Export_linked_result);
+                        if(accessibility.item(id,{},title,Access::Role::Button,state.enabled) &&
+                                state.enabled && accessibility.take(id,Access::Action::Invoke))actions.invoke(command);
+                    }
+                    ImGui::SameLine();
+                }
+                if(ui::Button("Export tables")) {focus_task(Task::Tables);return;}
+                if(!has_image) {ui::TextDisabled("No active image");return;}
+                if(linked_result) {
+                    detail::draw_analysis_origin(*linked_result);
+                    kept_state=detail::analysis_kept_status(document,*linked_result);
+                    if(kept_state) {
+                        const auto label=ui::caption(ui::parse_record_state(*kept_state),*kept_state);
+                        ImGui::SameLine();ui::DataTextWrapped("%s",label.c_str());
+                    } else ui::TextWrapped("This kept result is unavailable.");
+                } else {
+                    std::string scope=ui::i18n::text("Current image");
+                    if(!origin_context.image_name.empty())scope+=" / "+std::string(origin_context.image_name);
+                    if(origin_context.image)scope+=" (#"+std::to_string(origin_context.image)+")";
+                    ui::DataTextWrapped("%s",scope.c_str());
+                }
+            };
+            const auto draw_catalog=[&] {
+                if(shell) {
+                    const auto snapshot=kept_results.collection(mount);
+                    const auto at=ImGui::GetCursorScreenPos(),available=ImGui::GetContentRegionAvail();
+                    const auto height=std::min(available.y,
+                        (28.f*std::max<std::size_t>(1,std::min<std::size_t>(3,snapshot->rows.size()))+2)*ui::design::scale());
+                    const auto clip=ImGui::GetCurrentWindow()->ClipRect;
+                    const ImVec2 start{std::max(at.x,clip.Min.x),std::max(at.y,clip.Min.y)};
+                    const ImVec2 end{std::min(at.x+available.x,clip.Max.x),std::min(at.y+height,clip.Max.y)};
+                    if(end.x<=start.x || end.y<=start.y)return;
+                    shell->workbench().place_collection(snapshot,{start.x,start.y,end.x-start.x,end.y-start.y},mount);
+                    if(const auto row=shell->workbench().take_collection_activation(mount)) {
+                        if(auto target=kept_results.restore(document,origin_context,kept_results.row_id(*row))) {
+                            linked_result=std::move(target);
+                            kept_state.reset();
+                        }
+                    }
+                    if(!shell->workbench().select_collection_row(linked_result?std::to_string(linked_result->kept):std::string{},mount))
+                        shell->workbench().select_collection_row({},mount);
+                    if(focus)shell->workbench().focus_collection(mount);
+                    ui::trace_collection(*shell,*snapshot,mount);
+                    ImGui::Dummy({available.x,height});
+                    if(ImGui::IsItemHovered())
+                        ImGui::SetKeyOwner(ImGuiKey_MouseWheelY,ImHashStr("RmlUi Results scroll"));
+                    return;
+                }
+                const auto selected_run=linked_result?linked_result->kept:0;
+                if(const auto next=kept_results.draw(document,selected_run);next!=selected_run) {
+                    linked_result=kept_results.origin(document,origin_context,next);
+                    kept_state.reset();
+                    ImGui::SetScrollY(0);
+                }
+            };
+            const bool split=has_image && ui::available()>=510*ui::design::scale();
+            if(split && ImGui::BeginTable("##Kept results layout",2,ImGuiTableFlags_SizingStretchSame|
+                    ImGuiTableFlags_NoSavedSettings|ImGuiTableFlags_NoPadOuterX)) {
+                ImGui::TableNextColumn();
+                draw_catalog();
+                ImGui::TableNextColumn();
+                draw_context();
+                ImGui::EndTable();
+            } else {
+                draw_context();
+                if(has_image && !table_export_form)draw_catalog();
+            }
+            if(!kept_state)return;
+            detail::draw_linked_analysis_result(document,*linked_result);
+            const bool cells=linked_result->task==Task::Cells;
+            paths.output(cells?ExportOp::SavedCells:ExportOp::ImageMeasurements,int(linked_result->task==Task::Tissue))
+                .draw(path_context,false,{},{},"CSV file");
+            draw_result_requirements(cells);
+        };
+        const auto draw_table_exports=[&] {
+            if(!has_image && !options.project) {ui::TextDisabled("No active image");return;}
             ui::SetNextItemWidth(-1);if(ui::Combo("Table",&table_kind,"Cells\0ROI channel means\0Tissue components\0") && table_kind>0)measurement_kind=table_kind-1;
             if(table_kind!=0 && table_scope==2)table_scope=0;
             ui::SetNextItemWidth(-1);ui::Combo("Scope",&table_scope,table_kind==0?"Current image\0Project\0Current image (all kept runs)\0":"Current image\0Project\0");
@@ -2944,52 +4412,42 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 if(cell_table_options.published_objects)ui::TextWrapped("Current names, classes and geometry; archived feature values. Missing measurements remain blank.");
                 else if(table_scope==0)ui::TextWrapped("Exports the selected annotation's latest kept cell run.");
                 }
-                ui::Checkbox("Require current measurements",&cell_table_options.require_current);
-                if(!workspace.enabled() || ui::CollapsingHeader("Export options")) {
-                    ui::Checkbox("Include captured calibration",&cell_table_options.include_capture_calibration);
-                    ui::Checkbox("Include intensity statistics",&cell_table_options.include_intensity_statistics);
-                }
+                draw_result_requirements(true);
             } else if(table_kind!=0) {
                 measurement_kind=table_kind-1;
-                ui::Checkbox("Require current ROI / tissue runs",&measurement_options.require_current);
+                draw_result_requirements(false);
                 ui::TextWrapped("Archived results and capture-time calibration; empty tissue runs have a summary row.");
             }
-            const auto available=tables_availability(table_kind,table_scope);
-            if(focus_cell_table_path){paths.cells.request_focus();focus_cell_table_path=false;}
             paths.output(table_kind==0?ExportOp::ImageCells:ExportOp::ImageMeasurements,measurement_kind).draw(path_context,false,{},{},"CSV file");
-
-            const char* caption=table_kind==0?(table_scope==2?"Export all kept image cells":table_scope==0?"Export image cells (Ctrl+Alt+X)":"Export project cells (Ctrl+Shift+X)"):
-                (table_scope==0?"Export image (Ctrl+Alt+Q)":"Export project (Ctrl+Shift+Q)");
-
-            if(ui::WorkflowAction(caption,ui::design::Action::Primary,available)) {
-                if(table_kind==0) {if(table_scope==0)export_image_cells();else if(table_scope==2)begin_export(ExportOp::ImageCells,{},true);else begin_export(ExportOp::ProjectCells);}
-                else begin_export(table_scope==0?ExportOp::ImageMeasurements:ExportOp::ProjectMeasurements);
-            }
-            ui::WorkflowReason(caption,available);
-        }
-        // Independent jobs remain visible and cancellable across kind/task switches.
+            ui::action_workflow_button(actions,ui::results_export_command(table_kind,table_scope),ui::design::Action::Primary,true);
+        };
         const auto table_status=cell_table_job.poll();
-        const bool show_export_success=!workspace.enabled() || workflow_task==Task::Tables;
-        if(table_status.state=="succeeded" && show_export_success)ui::TextWrapped("Exported %llu rows to %s",static_cast<unsigned long long>(table_status.rows),cell_export_destination.c_str());
-        if(table_status.state!="idle" && table_status.state!="succeeded") {
-            ui::Text("Cell table: %s",ui::caption(ui::parse_export_state(table_status.state),table_status.state).c_str());
-            ui::Text("Cell rows: %llu / %llu",static_cast<unsigned long long>(table_status.rows),static_cast<unsigned long long>(table_status.total_rows));
-            if(cell_table_job.busy() && ui::WorkflowIcon("Cancel table (Ctrl+Alt+Shift+X)",ui::Icon::Stop,tables_availability(-1,0)))cell_table_job.cancel();
-            if(!table_status.error.empty())ui::TextWrapped("%s",table_status.error.c_str());
-        }
+        const auto measurement_export_status=measurement_job.poll();
+        auto draw_export_jobs=[&] {
+            if(table_status.state=="succeeded")ui::TextWrapped("Exported %llu rows to %s",static_cast<unsigned long long>(table_status.rows),cell_export_destination.c_str());
+            if(table_status.state!="idle" && table_status.state!="succeeded") {
+                ui::Text("Cell table: %s",ui::caption(ui::parse_export_state(table_status.state),table_status.state).c_str());
+                ui::Text("Cell rows: %llu / %llu",static_cast<unsigned long long>(table_status.rows),static_cast<unsigned long long>(table_status.total_rows));
+                ui::action_workflow_icon(actions,Id::Action_Cancel_table_Ctrl_Alt_Shift_X,ui::Icon::Stop);
+                if(!table_status.error.empty())ui::TextWrapped("%s",table_status.error.c_str());
+            }
+            if(cell_table_feedback==ExportFeedback::Error && !cell_table_error.empty())ui::TextWrapped("%s",cell_table_error.c_str());
+            if(measurement_export_status.state=="succeeded")ui::TextWrapped("Exported %llu rows to %s",static_cast<unsigned long long>(measurement_export_status.rows),measurement_export_destination.c_str());
+            if(measurement_export_status.state!="idle" && measurement_export_status.state!="succeeded") {
+                ui::Text("Measurements: %s",ui::caption(ui::parse_export_state(measurement_export_status.state),measurement_export_status.state).c_str());
+                ui::Text("Rows: %llu / %llu",static_cast<unsigned long long>(measurement_export_status.rows),static_cast<unsigned long long>(measurement_export_status.total_rows));
+                ui::action_workflow_icon(actions,Id::Action_Cancel_export_Ctrl_Alt_Shift_Q,ui::Icon::Stop);
+            }
+            if(!measurement_export_status.error.empty())ui::TextWrapped("%s",measurement_export_status.error.c_str());
+            if(!measurement_error.empty() && measurement_feedback==ExportFeedback::Error)ui::TextWrapped("%s",measurement_error.c_str());
+        };
         if(cell_table_feedback==ExportFeedback::CellsRefused && !editing_blocked && !ui::DialogOwnsInput()) {
-            const auto available=tables_availability(0,0,true);
-            if(available.enabled)cell_table_feedback=ExportFeedback::Refused;
+            if(actions.status(ui::action_id(Id::Action_Export_cell_table_Ctrl_Alt_X)).enabled)cell_table_feedback=ExportFeedback::Refused;
         }
-        if(cell_table_feedback==ExportFeedback::Error && !cell_table_error.empty())ui::TextWrapped("%s",cell_table_error.c_str());
-        if(measurement_export_status.state=="succeeded" && show_export_success)ui::TextWrapped("Exported %llu rows to %s",static_cast<unsigned long long>(measurement_export_status.rows),measurement_export_destination.c_str());
-        if(measurement_export_status.state!="idle" && measurement_export_status.state!="succeeded") {
-            ui::Text("Measurements: %s",ui::caption(ui::parse_export_state(measurement_export_status.state),measurement_export_status.state).c_str());
-            ui::Text("Rows: %llu / %llu",static_cast<unsigned long long>(measurement_export_status.rows),static_cast<unsigned long long>(measurement_export_status.total_rows));
-            if(measurement_job.busy() && ui::WorkflowIcon("Cancel export (Ctrl+Alt+Shift+Q)",ui::Icon::Stop,tables_availability(-1,0)))measurement_job.cancel();
+        if(!workspace.enabled()) {
+            if(has_image || options.project)draw_table_exports();
+            draw_export_jobs();
         }
-        if(!measurement_export_status.error.empty())ui::TextWrapped("%s",measurement_export_status.error.c_str());
-        if(!measurement_error.empty() && measurement_feedback==ExportFeedback::Error)ui::TextWrapped("%s",measurement_error.c_str());
         const bool fingerprint_key=hash_key && hash_available.enabled;
         const bool fingerprint_cancel=!editing_blocked && ui::chord_pressed(ui::CommandId::Key_CancelFingerprint,ui::frame_commands());
         bool fingerprint_start=fingerprint_key;
@@ -3057,15 +4515,168 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         if(workflow_body) ImGui::EndChild();
         pane_translation.select("shell");
         if(workspace.enabled()) {
-            ImGui::End();canvas_visible=workspace.begin("Slide",workspace.canvas,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
-            if(canvas_visible) draw_toolbar();
+            workspace.end();
+            if(focus_slide_tabs && !pending_image && !shell_blocked)ImGui::SetNextWindowFocus();
+            canvas_visible=workspace.begin("Slide",workspace.canvas,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+            if(canvas_visible) {
+                draw_toolbar();
+                if(!pending_image && !shell_blocked)focus_slide_tabs=false;
+            }
         } else {
             ImGui::EndChild(); ImGui::SameLine();
-            ImGui::BeginChild("Canvas", {0,-ImGui::GetFrameHeightWithSpacing()-2*ui::design::spacing.sm*ui_scale.logical}, ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGui::BeginChild("Canvas", {0,shell?-ImGui::GetFrameHeight():-ImGui::GetFrameHeightWithSpacing()-2*ui::design::spacing.sm*ui_scale.logical}, ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         }
         auto offset = ImGui::GetCursorScreenPos(); auto size = ImGui::GetContentRegionAvail();
         size.x = std::max(size.x, 1.f); size.y = std::max(size.y, 1.f);
-        ImGui::InvisibleButton("image canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+        if(shell && desktop_slides && has_image && !shell_blocked) {
+            const float bc_height=22.f*ui_scale.logical;
+            if(size.y>bc_height+32.f*ui_scale.logical) {
+                const auto* image_row=ui::GuiSlideNavigation::find(project_images,active_image);
+                const std::string slide_label=image_row && !image_row->name.empty()?image_row->name:std::string(ui::i18n::text("Slide"));
+                slide_breadcrumbs.place(*shell,{offset.x,offset.y,size.x,bc_height},slide_label,document.objects().size());
+                offset.y+=bc_height;
+                size.y=std::max(1.f,size.y-bc_height);
+                ImGui::SetCursorScreenPos(offset);
+            } else slide_breadcrumbs.hide(*shell);
+        } else if(shell) slide_breadcrumbs.hide(*shell);
+        last_editor_rect={offset.x,offset.y,size.x,size.y};
+        const auto& editors=slide_session.editors();
+        const auto focused_group=editors.focused();
+        std::vector<rmlui_visual::SashDescriptor> editor_sashes;
+        const auto grid_rects=editors.layout_groups(last_editor_rect,ui_scale.logical,&editor_sashes);
+        if(shell && desktop_slides) {
+            shell->workbench().place_sashes("editor-grid",editor_sashes);
+            if(ui::layout_trace && !editor_sashes.empty()) {
+                ui::LayoutSurface surface("slide/sashes");
+                for(const auto& s:editor_sashes) {
+                    const ImRect rect{{s.line_rect.x,s.line_rect.y},{s.line_rect.x+s.line_rect.width,s.line_rect.y+s.line_rect.height}};
+                    const auto before=ui::layout_trace->items.size();
+                    ui::trace_layout(ui::LayoutKind::Separator,s.id.c_str(),ui::Icon::Info,&rect);
+                    if(ui::layout_trace->items.size()>before)ui::layout_trace->items.back().command=s.id;
+                }
+            }
+            std::vector<rmlui_visual::EditorDropZone> drop_zones;
+            for(const auto& [g_idx,g_rect]:grid_rects)
+                drop_zones.push_back({ui::GuiSlideNavigation::mount(g_idx),g_rect,editors.visible(g_idx)});
+            if(drop_zones.empty())drop_zones.push_back({ui::GuiSlideNavigation::mount(focused_group),last_editor_rect,true});
+            shell->workbench().set_editor_drop_zones(std::move(drop_zones));
+        } else if(shell) {
+            shell->workbench().place_sashes("editor-grid",{});
+            shell->workbench().set_editor_drop_zones({});
+        }
+        const bool compare=desktop_slides && canvas_visible && options.project && editors.active_groups().size()>1 &&
+            (editors.active_groups().size()>2 || editors.visible(1-focused_group));
+        if(compare) {
+            std::vector<std::pair<std::size_t,rmlui_visual::Rect>> render_groups;
+            if(editors.is_canonical_two_column()) {
+                const auto columns=rmlui_visual::workbench_editor_columns({offset.x,offset.y,size.x,size.y},true,true,ui_scale.logical);
+                render_groups={{0,columns[0]},{1,columns[1]}};
+            } else {
+                render_groups=grid_rects;
+            }
+            bool primary_comparison_used=false;
+            std::set<std::size_t> extra_used;
+            rmlui_visual::Rect current_rect{offset.x,offset.y,size.x,size.y};
+            for(auto [grp_idx,g_rect]:render_groups) {
+                if(grp_idx==focused_group) {
+                    if(shell && desktop_slides && g_rect.y>offset.y+4.f && options.project && active_image && editors.visible(grp_idx)) {
+                        const auto th=slide_navigation.place_tabs(*shell,workspace_epoch,grp_idx,slide_session,
+                            project_images,g_rect.x,g_rect.y,g_rect.width,editing_blocked || overlay_gesture,
+                            options.project->dirty()?active_image:0);
+                        if(th>0) {
+                            slide_tabs_placed.insert(grp_idx);
+                            g_rect.y+=th;
+                            g_rect.height=std::max(1.f,g_rect.height-th);
+                        }
+                    }
+                    current_rect=g_rect;
+                    continue;
+                }
+                if(!editors.visible(grp_idx))continue;
+                if(shell && desktop_slides && g_rect.y>offset.y+4.f && options.project && active_image) {
+                    const auto th=slide_navigation.place_tabs(*shell,workspace_epoch,grp_idx,slide_session,
+                        project_images,g_rect.x,g_rect.y,g_rect.width,editing_blocked || overlay_gesture,
+                        options.project->dirty()?active_image:0);
+                    if(th>0) {
+                        slide_tabs_placed.insert(grp_idx);
+                        g_rect.y+=th;
+                        g_rect.height=std::max(1.f,g_rect.height-th);
+                    }
+                }
+                const ImVec2 other_offset{g_rect.x,g_rect.y},other_size{std::max(1.f,g_rect.width),std::max(1.f,g_rect.height)};
+                const auto other_image=editors.group(grp_idx).selected;
+                ImGui::SetCursorScreenPos(other_offset);
+                const std::string focus_id=primary_comparison_used
+                    ?("Focus editor group "+std::to_string(grp_idx)):std::string("Focus other editor group");
+                const bool focus_clicked=ImGui::InvisibleButton(focus_id.c_str(),other_size,ImGuiButtonFlags_EnableNav);
+                const bool group_hovered=ImGui::IsItemHovered();
+                if(focus_clicked &&
+                        !shell_blocked && !overlay_gesture && !pending_image && usable_slide(other_image)) {
+                    auto next=editors;
+                    if(next.focus(grp_idx))stage_editor_layout(std::move(next));
+                }
+                if(ui::layout_trace) {
+                    ui::LayoutSurface surface("slide/comparison");
+                    const auto caption=std::to_string(other_image);
+                    ui::trace_layout(ui::LayoutKind::Caption,caption.c_str());
+                }
+                auto& canvas_target=!primary_comparison_used
+                    ?(primary_comparison_used=true,comparison_canvas)
+                    :(extra_used.insert(grp_idx),extra_canvases[grp_idx]);
+                if(usable_slide(other_image)) {
+                    const auto owner=options.project->document(other_image);
+                    auto& view=image_views[other_image];
+                    if(!view.selection) {
+                        view.selection=std::make_unique<ObjectSelection>(*owner);
+                        restore_slide_selection(slide_session,other_image,*owner,*view.selection);
+                    }
+                    if(const auto saved=slide_view(other_image)) {
+                        view.viewport.zoom=saved->zoom;
+                        view.viewport.center_on(saved->center,other_size.x,other_size.y);
+                        view.display=saved->display;
+                    } else {
+                        const auto& info=owner->metadata();
+                        view.viewport.fit(info.width,info.height,other_size.x,other_size.y);
+                        view.display=options.display;
+                        const auto center=view.viewport.screen_to_image({other_size.x/2,other_size.y/2});
+                        slide_session.state(other_image).camera=ProjectView{center,view.viewport.zoom,view.display};
+                    }
+                    canvas_target.draw(*owner,*view.selection,view.viewport,view.display,other_offset,other_size,
+                        ui_scale.logical,objects_visible);
+                } else {
+                    canvas_target.reset();
+                    auto* draw=ImGui::GetWindowDrawList();
+                    const ImVec2 end{other_offset.x+other_size.x,other_offset.y+other_size.y};
+                    draw->PushClipRect(other_offset,end,true);
+                    draw->AddRectFilled(other_offset,end,canvas_backdrop_color());
+                    draw->AddText({other_offset.x+12,other_offset.y+12},canvas_notice_color(true),ui::i18n::text("Missing file"));
+                    draw->PopClipRect();
+                }
+                const auto& edge_colors=ui::design::colors();
+                const auto edge_token=group_hovered?edge_colors.border_light:edge_colors.border_subtle;
+                ImGui::GetWindowDrawList()->AddRect(other_offset,{other_offset.x+other_size.x,other_offset.y+other_size.y},
+                    ImGui::GetColorU32(ui::design::color(edge_token)),0.f,0,ui_scale.logical);
+            }
+            if(!primary_comparison_used)comparison_canvas.reset();
+            for(auto it=extra_canvases.begin();it!=extra_canvases.end();) {
+                if(!extra_used.count(it->first))it=extra_canvases.erase(it);
+                else ++it;
+            }
+            offset={current_rect.x,current_rect.y};size={std::max(1.f,current_rect.width),std::max(1.f,current_rect.height)};
+            ImGui::SetCursorScreenPos(offset);
+        } else {
+            comparison_canvas.reset();
+            extra_canvases.clear();
+        }
+        const bool describe_slide=accessibility && canvas_visible && has_image;
+        ImGui::InvisibleButton("image canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
+            (describe_slide?ImGuiButtonFlags_EnableNav:ImGuiButtonFlags_None));
+        if(describe_slide) {
+            const auto id="host/slide/"+std::to_string(workspace_epoch)+"/"+std::to_string(active_image);
+            const auto name=std::string(ui::i18n::text("Slide"))+" · "+accessible_slide_title;
+            if(auto* node=accessibility.item(id,{},name,ui::GuiAccessibility::Role::Viewer,true,true,false))
+                node->help=feedback("%lld x %lld pixels",static_cast<long long>(image.width),static_cast<long long>(image.height));
+        }
         if(has_image && canvas_visible && !fit && !restore_view && previous_canvas_size.x>0 && previous_canvas_size.y>0 &&
            (previous_canvas_size.x!=size.x || previous_canvas_size.y!=size.y)) {
             const auto center=viewport.screen_to_image({previous_canvas_size.x/2,previous_canvas_size.y/2});
@@ -3074,20 +4685,34 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             if(synced) published_view_inputs=view_inputs(size.x,size.y);
             drawing=marquee=vertex_dragging=false;active_vertex.reset();
         }
+        hovered_slide_pos.reset();
         if(canvas_visible) {previous_canvas=offset; previous_canvas_size=size;previous_canvas_window=ImGui::GetCurrentWindow()->ID;}
         if(has_image && canvas_visible) {
         if (fit) { viewport.fit(image.width, image.height, size.x, size.y); fit = false; }
         if(restore_view) {
+            if(desktop_slides && active_image)slide_session.state(active_image).camera=*restore_view;
             viewport.zoom=restore_view->zoom; viewport.center_on(restore_view->center,size.x,size.y);
             restore_view.reset(); published_view_inputs=view_inputs(size.x,size.y);
         }
-        if (overview_center) { viewport.center_on(*overview_center,size.x,size.y); overview_center.reset(); }
+        if(canvas_center_request) {viewport.center_on(*canvas_center_request,size.x,size.y);canvas_center_request.reset();}
+        if(canvas_zoom_request) {
+            const auto center=viewport.screen_to_image({size.x*.5,size.y*.5});
+            viewport.zoom=std::clamp(*canvas_zoom_request,0.01,64.0);
+            viewport.center_on(center,size.x,size.y);
+            canvas_zoom_request.reset();
+        }
         Point mouse{io.MousePos.x - offset.x, io.MousePos.y - offset.y};
         const bool over_overview=workspace.enabled() && overview.ready() && io.MousePos.x>=overview_offset.x && io.MousePos.y>=overview_offset.y &&
             io.MousePos.x<overview_offset.x+overview_size.x && io.MousePos.y<overview_offset.y+overview_size.y;
-        bool hovered = ImGui::IsItemHovered() && !over_overview;
+        const bool shell_owns_pointer=shell && (shell->workbench().sash_active() || shell->workbench().view_drag_active() ||
+            shell->workbench().contains(io.MousePos.x,io.MousePos.y));
+        bool hovered = ImGui::IsItemHovered() && !over_overview && !shell_owns_pointer;
+        if(hovered) {
+            const auto p=viewport.screen_to_image(mouse);
+            if(p.x>=0 && p.y>=0 && p.x<image.width && p.y<image.height)hovered_slide_pos=p;
+        }
         if (hovered && io.MouseWheel != 0) viewport.zoom_at(mouse, std::pow(1.2, io.MouseWheel));
-        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
+        if (!shell_owns_pointer && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
             viewport.origin.x += io.MouseDelta.x; viewport.origin.y += io.MouseDelta.y;
         }
         if(tool==6 && selected && !document.annotation(selected).locked() && document.annotation(selected).kind==ObjectKind::Annotation) {
@@ -3219,7 +4844,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         auto* draw = ImGui::GetWindowDrawList();
         draw->PushClipRect(offset, {offset.x+size.x, offset.y+size.y}, true);
         profile.widgets_ms=profile_lap();
-        draw->AddRectFilled(offset, {offset.x+size.x,offset.y+size.y}, IM_COL32(18,21,27,255));
+        draw->AddRectFilled(offset, {offset.x+size.x,offset.y+size.y}, canvas_backdrop_color());
         auto dpi=std::max(io.DisplayFramebufferScale.x,io.DisplayFramebufferScale.y);
         auto inputs=std::make_tuple(viewport.origin.x,viewport.origin.y,viewport.zoom,size.x,size.y,dpi);
         if (!plan_inputs || *plan_inputs!=inputs) {
@@ -3231,7 +4856,6 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         for(const auto& tile:plan.tiles) tiles->texture(tile); // Preserve tile LRU use even on a canvas-cache hit.
         if(!overlay_display || !(*overlay_display==display)) {overlay_cache.clear();overlay_display=display;}
         profile.tiles_ms=profile_lap();
-        const auto visible_min=viewport.screen_to_image({0,0}),visible_max=viewport.screen_to_image({size.x,size.y});
         const auto clip=draw->_CmdHeader.ClipRect;const auto* shared=ImGui::GetDrawListSharedData();
         OverlayKey next_overlay_key{&document,selection.get(),document.render_revision(),selection->revision(),selected,viewport.zoom,viewport.origin.x,viewport.origin.y,
             offset.x,offset.y,size.x,size.y,clip.x,clip.y,clip.z,clip.w,ImGui::GetFont(),ImGui::GetFontSize(),static_cast<ImTextureID>(ImGui::GetIO().Fonts->TexData->UniqueID),
@@ -3244,45 +4868,13 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         const bool overlay_hit=overlay_cache.prepare(next_overlay_key,clip,max_texture,options.overlay_cache_budget);profile.cache_hit=overlay_hit;profile.cache_ms=profile_lap();
         if(overlay_hit) overlay_cache.draw(draw);
         else {
-        for (const auto& tile : plan.tiles) if (auto texture=tiles->texture(tile)) {
-            draw->AddImage(static_cast<ImTextureID>(texture),screen(viewport,{tile.bounds.x,tile.bounds.y},offset),
-                screen(viewport,{tile.bounds.x+tile.bounds.width,tile.bounds.y+tile.bounds.height},offset));
-        }
+        draw_slide_tiles(draw,*tiles,plan,viewport,offset);
         if(show_tissue) tissue_preview.draw(draw,viewport,offset,size);
         pixel_classifier.draw_preview(draw,viewport,offset,size);raw_pixel.draw_preview(draw,viewport,offset,size);
         if(show_cells) cell_preview.draw(draw,viewport,offset,size);
-        auto visible_ids=document.query_region({visible_min.x,visible_min.y,visible_max.x-visible_min.x,visible_max.y-visible_min.y});
+        const auto visible_ids=visible_slide_objects(document,viewport,size);
         visible_count=visible_ids.size();profile.query_ms=profile_lap();
-        // Dense selections use a single sorted walk. Sparse views retain tree
-        // lookups so a tiny viewport never copies a large off-screen selection.
-        const auto selection_count=selection->size();
-        const bool all_selected=selection_count==document.objects().size();
-        const bool merge_selection=objects_visible && !all_selected && selection_count>=64 && visible_ids.size()>=64 && selection_count/4<=visible_ids.size();
-        const auto selected_ids=merge_selection?selection->ids():std::vector<std::uint64_t>{};
-        auto selected_cursor=selected_ids.begin();
-        if(objects_visible)for (auto id:visible_ids) {
-            bool is_selected=all_selected;
-            if(merge_selection) {
-                while(selected_cursor!=selected_ids.end() && *selected_cursor<id) ++selected_cursor;
-                is_selected=selected_cursor!=selected_ids.end() && *selected_cursor==id;
-            } else if(!all_selected && selection_count) is_selected=selection->contains(id);
-            const auto& a=document.objects().at(id); const auto r=a.geometry.bounds();
-            auto p0 = screen(viewport,{r.x,r.y},offset);
-            auto color = is_selected ? IM_COL32(255,205,85,255) : IM_COL32(65,225,190,255);
-            if(!is_selected && !a.class_name.empty()) {
-                auto found=document.classes().find(a.class_name);
-                if(found!=document.classes().end()) {
-                    auto rgb=found->second.color; color=IM_COL32((rgb>>16)&255,(rgb>>8)&255,rgb&255,255);
-                }
-            }
-            if(!is_selected)if(const auto rgb=a.color_rgb())color=IM_COL32((*rgb>>16)&255,(*rgb>>8)&255,*rgb&255,255);
-            if(!is_selected && a.tma_core && a.tma_core->missing()) color=IM_COL32(145,145,145,230);
-            draw_shape(draw,a.geometry,viewport,offset,color);
-            if(a.nucleus) draw_shape(draw,*a.nucleus,viewport,offset,IM_COL32(195,145,255,255));
-            // Detection labels at low zoom overwhelm the canvas and scale with
-            // every visible detection. Keep annotation names and selected labels.
-            if(!a.is_detection() || a.id==selected) draw->AddText(p0,color,a.name.c_str());
-        }
+        draw_slide_annotations(draw,document,*selection,visible_ids,selected,viewport,offset,objects_visible);
         profile.geometry_ms=profile_lap();
         overlay_cache.capture(draw);
         }
@@ -3318,41 +4910,59 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             if(i) draw->AddLine(screen(viewport,draft_points[i-1],offset),p,IM_COL32(255,205,85,255),2);
         }
         if(!draft_points.empty()) draw->AddLine(screen(viewport,draft_points.back(),offset),screen(viewport,end,offset),IM_COL32(255,205,85,255),1);
-        draw->PopClipRect();
+        if(!compare)draw->PopClipRect();
         std::string canvas_notice=tiles->error().empty() ? (tiles->pending() ? "Loading image..." : "") : tiles->error();
         if (plan.truncated) canvas_notice="View exceeds tile limit; zoom in for complete coverage";
         if(!draft_points.empty()) canvas_notice="Enter or double-click: finish shape | Escape: cancel";
-        if (!canvas_notice.empty()) draw->AddText({offset.x+12,offset.y+12},IM_COL32(255,220,130,255),canvas_notice.c_str());
-        if (document.pixel_width_um()) {
-            auto target=120/viewport.zoom * *document.pixel_width_um();
-            if (target>0 && std::isfinite(target)) {
-            auto magnitude=std::pow(10.,std::floor(std::log10(target)));
-            auto nice=std::floor(target/magnitude)*magnitude;
-            auto length=static_cast<float>(nice/ *document.pixel_width_um()*viewport.zoom);
-            ImVec2 p{offset.x+20,offset.y+size.y-30};
-            const auto bar=scale_bar_layout(ImGui::GetTextLineHeight(),ui_scale.logical);
-            draw->AddLine(p,{p.x+length,p.y},IM_COL32_BLACK,bar.thickness+2*bar.outline);
-            draw->AddLine(p,{p.x+length,p.y},IM_COL32_WHITE,bar.thickness);
-            auto label=std::to_string(nice); label.erase(label.find_last_not_of('0')+1); if (!label.empty() && label.back()=='.') label.pop_back();
-            label+=" ";label+=ui::unit::um; const ImVec2 label_at{p.x,p.y-bar.label_offset_y};
-            for(const auto delta:std::array<ImVec2,4>{{{-bar.outline,0},{bar.outline,0},{0,-bar.outline},{0,bar.outline}}}) draw->AddText({label_at.x+delta.x,label_at.y+delta.y},IM_COL32_BLACK,label.c_str());
-            draw->AddText(label_at,IM_COL32_WHITE,label.c_str());
-            }
+        if (!canvas_notice.empty()) draw->AddText({offset.x+12,offset.y+12},canvas_notice_color(true),canvas_notice.c_str());
+        draw_slide_scale(draw,document,viewport,offset,size,ui_scale.logical);
+        if(compare) {
+            draw->PopClipRect();
+            const auto& colors=ui::design::colors();
+            const float hairline=ui_scale.logical;
+            draw->AddRect(offset,{offset.x+size.x,offset.y+size.y},
+                ImGui::GetColorU32(ui::design::color(colors.border_subtle)),0.f,0,hairline);
+            draw->AddLine(offset,{offset.x+size.x,offset.y},
+                ImGui::GetColorU32(ui::design::color(colors.accent)),2.f*hairline);
         }
         } else if(!has_image) {
             overview.update(nullptr,display); // Reap a cancelled old-source job in an empty workspace.
             overlay_cache.clear();overlay_display.reset();
             visible_count=0;
-            ImGui::GetWindowDrawList()->AddText({offset.x+32,offset.y+32},IM_COL32(190,205,220,255),project_images.empty()?"No images in this project.\nAdd an image in Project images, or open another project.":"No image selected.\nSelect an image in Project images.");
+            if(size.x>64.f*ui_scale.logical && size.y>64.f*ui_scale.logical) {
+                const float card_w=std::min(std::max(1.f,size.x-32.f*ui_scale.logical),420.f*ui_scale.logical);
+                const float child_h=std::min(size.y-16.f*ui_scale.logical,std::max(160.f*ui_scale.logical,size.y*.7f));
+                const float top_y=offset.y+std::max(8.f*ui_scale.logical,(size.y-child_h)*.5f);
+                ImGui::SetCursorScreenPos({offset.x+std::max(0.f,(size.x-card_w)*.5f),top_y});
+                if(ImGui::BeginChild("##Empty slide canvas",{card_w,child_h},ImGuiChildFlags_None,ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoSavedSettings)) {
+                    const Id empty_action_id=!options.project
+                        ?Id::Header_OpenProject
+                        :(project_images.empty()?Id::Header_AddImages
+                            :((desktop_slides && shell)?Id::Header_QuickOpen:Id::Header_ProjectPanel));
+                    const auto empty_action_key=ui::action_id(empty_action_id);
+                    const bool empty_action_enabled=!editing_blocked && !overlay_gesture && actions.status(empty_action_key).enabled;
+                    const char* empty_action_label=empty_action_enabled?ui::command(empty_action_id).caption:nullptr;
+                    if(ui::EmptyState("empty-slide-canvas",ui::Icon::Image,
+                            !options.project?"Open project...":(project_images.empty()?"No images in this project.":"No image selected."),
+                            !options.project?"Open or create a project in Project, or open a recovery file.":(project_images.empty()?"Add an image in Project images, or open another project.":"Select an image in Project images."),
+                            empty_action_label?std::string_view(empty_action_label):std::string_view{}) && empty_action_enabled)
+                        actions.invoke(empty_action_key);
+                }
+                ImGui::EndChild();
+            }
         }
         if(workspace.enabled() && has_image && canvas_visible && overview.ready()) {
             const float width=std::min(ui::design::metrics.overview_width*ui_scale.logical,size.x*.28f);
             const auto padding=ImGui::GetStyle().WindowPadding;
             ImGui::SetCursorScreenPos({offset.x+size.x-width-2*padding.x-ui::design::metrics.overview_margin*ui_scale.logical,offset.y+ui::design::metrics.overview_margin*ui_scale.logical});
-            ImGui::BeginChild("Slide overview",{width+2*padding.x,width*.6f+2*padding.y},ImGuiChildFlags_Borders,
+            ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize,ui::design::metrics.border*ui_scale.logical);
+            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,ui::design::metrics.button_radius*ui_scale.logical);
+            ImGui::BeginChild("Slide overview",{width+2*padding.x,width*.6f+2*padding.y},
+                ImGuiChildFlags_Borders|ImGuiChildFlags_AlwaysUseWindowPadding,
                 ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
             overview_navigation(width);
             ImGui::EndChild();
+            ImGui::PopStyleVar(2);
         }
         if(!canvas_visible) visible_count=0;
         if(has_image && overview_draw) {
@@ -3360,23 +4970,240 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         // surface, whether it is in the viewer or the compact inspector.
         overview_draw->PushClipRect({std::max(overview_offset.x,overview_clip_min.x),std::max(overview_offset.y,overview_clip_min.y)},
             {std::min(overview_offset.x+overview_size.x,overview_clip_max.x),std::min(overview_offset.y+overview_size.y,overview_clip_max.y)},false);
-        overview_draw->AddRectFilled(overview_offset,{overview_offset.x+overview_size.x,overview_offset.y+overview_size.y},IM_COL32(18,21,27,255));
+        overview_draw->AddRectFilled(overview_offset,{overview_offset.x+overview_size.x,overview_offset.y+overview_size.y},canvas_backdrop_color());
         if(overview.ready()) overview_draw->AddImage(static_cast<ImTextureID>(overview.texture()),
             screen(overview_view,{0,0},overview_offset),screen(overview_view,{double(image.width),double(image.height)},overview_offset));
-        else overview_draw->AddText({overview_offset.x+4,overview_offset.y+4},IM_COL32(210,215,225,255),
+        else overview_draw->AddText({overview_offset.x+4,overview_offset.y+4},canvas_notice_color(false),
             overview.state()=="failed"?"Overview unavailable":"Loading overview...");
         auto top_left=viewport.screen_to_image({0,0}),bottom_right=viewport.screen_to_image({previous_canvas_size.x,previous_canvas_size.y});
         overview_draw->AddRect(screen(overview_view,top_left,overview_offset),screen(overview_view,bottom_right,overview_offset),IM_COL32(255,205,85,255),0.f,2.f,0);
         overview_draw->PopClipRect();
         }
-        if(workspace.enabled()) ImGui::End(); else ImGui::EndChild();
+        if(workspace.enabled()) {
+            if(canvas_visible && !shell_blocked && ImGui::IsWindowFocused() && ImGui::GetCurrentContext()->NavCursorVisible &&
+                (!shell || !shell->workbench().keyboard_active())) {
+                const float border=2*ui_scale.logical;
+                ImGui::GetWindowDrawList()->AddRect({offset.x+border,offset.y+border},
+                    {offset.x+size.x-border,offset.y+size.y-border},ImGui::GetColorU32(ImGuiCol_NavCursor),0,0,border);
+            }
+            ImGui::End();
+        } else ImGui::EndChild();
         ImGui::EndDisabled();
-        ui::Separator();
+        std::vector<ui::JobRow> jobs;
+        if(workspace.enabled()) {
+            jobs.reserve(7);
+            const auto& layout=workspace.view_layout();
+            const bool showing_jobs=layout.visible(ui::BottomPanel::jobs);
+            const auto command_button=[&](const char* label,Id id,bool cancelling) -> ui::JobAction {
+                const auto key=ui::action_id(id);
+                const auto status=actions.status(key);
+                if(!status.visible)return {};
+                return {label,[&,key]{actions.invoke(key);},status.enabled && !cancelling,
+                    cancelling?"Wait for the current work to finish.":status.disabled_reason};
+            };
+            const auto add_analysis_job=[&](const ui::AnalysisTaskCommands& commands,auto& worker,
+                    const detail::AnalysisRunRecords& records) {
+                const auto stats=worker.poll(document,selected);
+                auto progress=ui::run_job_progress(stats.state,worker.busy(),stats.generation);
+                if(progress.status.empty())return;
+                progress.count="Tiles: %llu / %llu";
+                progress.completed=stats.completed_tiles;
+                progress.total=stats.total_tiles;
+                progress.error=stats.error;
+                const auto* title=ui::workflow_task_labels[static_cast<std::size_t>(commands.task)];
+                auto& row=jobs.emplace_back(ui::JobRow{title,title,std::move(progress)});
+                if(!showing_jobs)return;
+                row.actions[0]=command_button("Cancel",commands.stop,row.progress.cancelling);
+                if(!records.origin)return;
+                const auto* origin=&*records.origin;
+                row.detail=[origin]{detail::draw_analysis_origin(*origin);};
+                const auto open_origin=[&,origin](const char* label,bool kept) -> ui::JobAction {
+                    const auto* reason=detail::analysis_navigation_error(analysis_origin_document(*origin),*origin,kept);
+                    return {label,[&,origin,kept] {
+                        pending_analysis_navigation=detail::AnalysisJobNavigation{*origin,kept};
+                        if(origin->image!=active_image)pending_image=origin->image;
+                    },reason==nullptr,reason?reason:""};
+                };
+                row.actions[1]=open_origin("Open task",false);
+                if(origin->kept)row.actions[2]=open_origin("Open kept result",true);
+            };
+            add_analysis_job(ui::region_commands,analysis,region_records);
+            add_analysis_job(ui::tissue_commands,tissue,tissue_records);
+            add_analysis_job(ui::cell_commands,cell_job,cell_records);
+
+            const auto add_export_job=[&](const char* title,const auto& stats,bool active,Id cancel,
+                    const ExportActivity& origin,const std::string& destination) {
+                const auto state=ui::parse_export_state(stats.state);
+                if(state==ui::ExportState::Idle && !active)return;
+                ui::JobProgress progress;
+                progress.status=ui::caption(state==ui::ExportState::Idle?ui::ExportState::Writing:state,stats.state);
+                progress.active=active;
+                progress.cancelling=state==ui::ExportState::Cancelling;
+                progress.failed=state==ui::ExportState::Failed;
+                progress.generation=origin.generation;
+                progress.count="Rows: %llu / %llu";
+                progress.completed=stats.rows;
+                progress.total=stats.total_rows;
+                progress.source=origin.source;
+                progress.output=destination;
+                progress.error=stats.error;
+                auto& row=jobs.emplace_back(ui::JobRow{title,title,std::move(progress)});
+                if(!showing_jobs)return;
+                row.actions[0]=command_button("Cancel",cancel,row.progress.cancelling);
+                if(state==ui::ExportState::Succeeded && !destination.empty())row.actions[1]={"Open folder",[&,destination]{
+                    try{ui::open_in_shell(std::filesystem::u8path(destination).parent_path().u8string());}
+                    catch(const std::exception& e){notifications.post(ui::exception_notice("Tables",e,destination));}
+                }};
+                row.detail=[scope=origin.scope]{if(!scope.empty())ui::DataTextWrapped("%s",scope.c_str());};
+            };
+            add_export_job("Cell table export",table_status,cell_table_job.busy(),Id::Action_Cancel_table_Ctrl_Alt_Shift_X,
+                cell_export_activity,cell_export_destination);
+            add_export_job("Measurement export",measurement_export_status,measurement_job.busy(),Id::Action_Cancel_export_Ctrl_Alt_Shift_Q,
+                measurement_export_activity,measurement_export_destination);
+
+            const auto add_project_job=[&](const char* title,auto& tool) {
+                auto progress=tool.job_progress();
+                if(progress.status.empty())return;
+                auto& row=jobs.emplace_back(ui::JobRow{title,title,std::move(progress)});
+                if(!showing_jobs)return;
+                if(row.progress.active)row.actions[0]={"Cancel",[&tool]{tool.cancel();},!row.progress.cancelling,
+                    row.progress.cancelling?"Wait for the current work to finish.":""};
+                row.actions[1]={"Open task",[&tool]{tool.open();}};
+            };
+            add_project_job("Batch analysis",batch);
+            add_project_job("Project density",project_density);
+        }
+        const auto draw_results_view=[&](const char* surface,bool focus=false) {
+            ui::i18n::SurfaceTrace panel_language(table_export_form?"task/tables":surface);
+            if(std::exchange(reset_results_scroll,false))ImGui::SetScrollY(0);
+            if(table_export_form) {
+                if(ui::Button("Kept results"))show_kept_results();
+                draw_table_exports();
+            } else draw_kept_results(focus);
+            draw_export_jobs();
+        };
+        bool activity_mounted=false;
+        using ViewArea=rmlui_visual::ViewArea;
+        const auto draw_workbench_view=[&](std::string_view view,ViewArea area,bool focus_content,
+                const rmlui_visual::Rect* body=nullptr) {
+            using Panel=ui::BottomPanel;
+            const bool panel=area==ViewArea::Panel;
+            if(view==Panel::selection) {
+                ui::i18n::SurfaceTrace panel_language(panel?"panel/Selection":"sidebar/Selection");
+                draw_selection_analysis(has_image && selected);
+                if(has_image && selected)detail::draw_shape_measurements(document,selected,selection->size());
+                else ui::TextWrapped(has_image?"Select an annotation to use this task.":"Add or select an image to use this task.");
+                return;
+            }
+            if(view==Panel::activity) {
+                ui::i18n::SurfaceTrace panel_language("panel/Notifications");
+                notifications.draw_error_dismissal(commands_blocked());
+                if(shell)activity_mounted=activity_collection.draw(*shell,notifications,focus_content);
+                else notifications.draw_activity_contents();
+                return;
+            }
+            if(shell)if(const auto snapshot=workspace.extensions().collection_snapshot(view)) {
+                ui::LayoutSurface surface(panel?"panel/extension":"sidebar/extension");
+                if(ui::mount_view_collection(*shell,snapshot,focus_content,body))
+                    if(const auto event=shell->workbench().take_collection_interaction(view))
+                        extension_row_actions.capture(workspace.extensions(),view,*event);
+                return;
+            }
+            if(view==Panel::results) {
+                draw_results_view(panel?"panel/Results":"sidebar/Results",focus_content);
+                return;
+            }
+            if(view!=Panel::jobs)return;
+            ui::i18n::SurfaceTrace panel_language("panel/Jobs");
+            job_view.draw(*shell,jobs,focus_content,commands_blocked(),actions,accessibility);
+        };
+        workspace.draw_shared_sidebars(draw_workbench_view);
+        workspace.panel().draw([&](std::string_view view,bool focus_content,const rmlui_visual::Rect* body) {
+            draw_workbench_view(view,ViewArea::Panel,focus_content,body);
+        },!table_export_form && has_image,shell_blocked);
+        if(shell)workspace.draw_sidebar_menu(editing_blocked,popup_return_focus);
+        if(shell && !activity_mounted)activity_collection.hide(*shell);
+        if(shell)shell->workbench().finish_collections();
         auto& status_summary=notice_observers.status_summary;
-        ui::status_summary(status_summary,has_image,bool(options.project),objects_visible,options.project && options.project->dirty(),
+        const bool project_dirty=options.project && options.project->dirty();
+        ui::status_summary(status_summary,has_image,bool(options.project),objects_visible,project_dirty && !workspace.enabled(),
             project_browser.matched,project_images.size(),static_cast<long long>(image.width),static_cast<long long>(image.height),
-            viewport.zoom*100,document.object_count(),selection->size());
-        notifications.draw_status_bar(status_summary);
+            viewport.zoom*100,document.object_count(),selection->size(),!shell);
+        if(shell) {
+            const auto active=ui::active_job_count(jobs);
+            const auto caption=active?feedback("Jobs (%zu)",active):std::string(ui::i18n::text("Jobs"));
+            const auto key=ui::action_id(Id::Header_ShowJobs);
+            const bool blocked=commands_blocked();
+            const bool available=!blocked && actions.status(key).enabled;
+            const auto* job=ui::JobView::status_job(jobs,shell->workbench().collection_selection(ui::BottomPanel::jobs));
+            const auto* notice=notifications.current();
+            const bool alert=notice && (notice->notice.severity==ui::Severity::Error || notice->notice.severity==ui::Severity::Warning);
+            if(workspace.enabled()) {
+                if(active>0)workspace.set_activity_badge(GuiWorkspace::keys[3],std::to_string(active),false);
+                else if(notice && notice->notice.severity==ui::Severity::Error)workspace.set_activity_badge(GuiWorkspace::keys[3],"!",true);
+                else workspace.set_activity_badge(GuiWorkspace::keys[3],{});
+                if(has_image && document.object_count()>0)
+                    workspace.set_activity_badge(GuiWorkspace::keys[2],
+                        document.object_count()>99?"99+":std::to_string(document.object_count()),false);
+                else workspace.set_activity_badge(GuiWorkspace::keys[2],{});
+                if(options.project && project_browser.missing>0)
+                    workspace.set_activity_badge(GuiWorkspace::keys[0],std::to_string(project_browser.missing),true);
+                else workspace.set_activity_badge(GuiWorkspace::keys[0],{});
+                workspace.refresh_activity_badges(shell.get());
+            }
+            const auto activity_topic=alert && notifications.history_entry(notice->sequence)?std::to_string(notice->sequence):std::string{};
+            const auto job_hint=job?std::string(ui::i18n::text(job->title))+" · "+job->progress.status:
+                ui::i18n::text(available?"Show job progress and results.":"Finish the current dialog first.");
+            const auto cursor_label=has_image && hovered_slide_pos
+                ?ui::cursor_status(hovered_slide_pos->x,hovered_slide_pos->y,document.pixel_width_um(),document.pixel_height_um())
+                :std::string{};
+            const auto zoom_label=has_image?feedback("%s %.0f%%",ui::i18n::text("Zoom"),viewport.zoom*100):std::string{};
+            const auto zoom_compact=has_image?feedback("%.0f%%",viewport.zoom*100):std::string{};
+            const rmlui_visual::StatusBarSnapshot status{"host/status","Status Bar",{
+                {"jobs",caption,ui::i18n::text("Jobs"),job_hint,job?job->key():std::string{},true,available},
+                {"activity",ui::i18n::text(alert?ui::Notifications::severity_key(notice->notice.severity):"Activity"),{},
+                    notice?notice->text:ui::i18n::text("Show this session's last 50 notices."),activity_topic,true,!blocked,alert},
+                {"dirty",project_dirty?ui::i18n::text("Unsaved project"):"",{},{},{},false},
+                {"summary",status_summary,{},{},{},false,true,false,rmlui_visual::StatusAlignment::Right},
+                {"cursor",cursor_label,{},{},{},false,true,false,rmlui_visual::StatusAlignment::Right},
+                {"zoom",zoom_label,zoom_compact,ui::i18n::text("Zoom"),{},true,has_image && !blocked,false,rmlui_visual::StatusAlignment::Right}}};
+            for(const auto& event:shell->workbench().take_status_actions()) {
+                if(event.id=="jobs" && available && (event.target.empty() || ui::find_job(jobs,event.target))) {
+                    job_view.select(event.target);
+                    actions.invoke(key);
+                }
+                if(event.id=="activity" && !blocked && event.target==activity_topic) {
+                    activity_collection.select(event.target);
+                    workspace.panel().show_activity();
+                }
+                if(event.id=="zoom" && has_image && !blocked && !shell_blocked)
+                    slide_zoom_menu.request(*shell);
+            }
+            const auto flags=ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse;
+            ImGui::SetCursorScreenPos({ImGui::GetWindowPos().x,ImGui::GetWindowPos().y+ImGui::GetWindowSize().y-ImGui::GetFrameHeight()});
+            const bool visible=ImGui::BeginChild("Workbench status",{0,ImGui::GetFrameHeight()},ImGuiChildFlags_None,flags);
+            workspace.set_status_window(visible?ImGui::GetCurrentWindow()->ID:0);
+            const auto pos=ImGui::GetCursorScreenPos(),room=ImGui::GetContentRegionAvail();
+            const rmlui_visual::Rect slot=visible?rmlui_visual::Rect{pos.x,pos.y,std::max(0.f,room.x),std::max(0.f,room.y)}:
+                rmlui_visual::Rect{};
+            shell->workbench().place_status_bar(slot,status);
+            if(visible) {
+                ui::trace_status_bar(*shell,status);
+                if(ImGui::GetCurrentContext()->LogEnabled && *status_summary &&
+                        shell->workbench().bounds(rmlui_visual::status_control_id("summary")).width>0)
+                    ImGui::LogRenderedText(&pos,status_summary);
+            }
+            ImGui::EndChild();
+            const bool activity_open=workspace.enabled() && workspace.view_layout().visible(ui::BottomPanel::activity);
+            float overlay_bottom=io.DisplaySize.y-ImGui::GetFrameHeight();
+            if(workspace.enabled() && workspace.panel().visible() &&
+                    workspace.view_layout().panel_position()==rmlui_visual::PanelPosition::Bottom)
+                if(const auto& panel_bounds=workspace.panel().bounds();panel_bounds && panel_bounds->y>40.f)
+                    overlay_bottom=std::min(overlay_bottom,panel_bounds->y);
+            notice_overlay.present(*shell,notice,
+                alert && !activity_open && !blocked && !shell_blocked && !shell->workbench().quick_pick_open(),
+                io.DisplaySize.x,overlay_bottom);
+        } else {ui::Separator();notifications.draw_status_bar(status_summary);}
         using DialogAction=ui::DialogAction;using DialogOutcome=ui::DialogOutcome;
         auto mark_dialog=[&](GuiInputTarget target,ImVec2& offset,ImVec2& size) {offset=ImGui::GetItemRectMin();const auto end=ImGui::GetItemRectMax();size={end.x-offset.x,end.y-offset.y};mark_target(target);};
 
@@ -3386,6 +5213,45 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             if(action==DialogAction::Confirm)mark_dialog(GuiInputTarget::ConfirmReplaceExport,confirm_export_offset,confirm_export_size);
             if(action==DialogAction::Cancel)mark_dialog(GuiInputTarget::CancelReplaceExport,cancel_export_offset,cancel_export_size);
         });
+
+        auto matches_find=[&](const ui::FindBarState& state,std::string key,const std::string& value=std::string{}) {
+            key+=" "+value;
+            std::string needle=state.query;
+            if(!state.case_sensitive) {
+                detail::ascii_lower_in_place(key);
+                detail::ascii_lower_in_place(needle);
+            }
+            return key.find(needle)!=std::string::npos;
+        };
+        auto run_find_bar=[&](const char* bar_id,ui::FindBarState& state,int& match_index,bool& scroll_match,int match_count) {
+            if(match_count<=0)match_index=0;
+            else match_index=std::clamp(match_index,0,match_count-1);
+            switch(ui::FindBar(bar_id,state,match_count>0?match_index+1:0,match_count,
+                    ui::i18n::text("Search keys or values"),{},ui::i18n::text("No matches")," / ")) {
+            case ui::FindBarAction::Close:
+                state.query[0]=0;match_index=0;scroll_match=false;break;
+            case ui::FindBarAction::QueryChanged:
+                match_index=0;scroll_match=match_count>0;break;
+            case ui::FindBarAction::Next:
+                if(match_count>0) {match_index=(match_index+1)%match_count;scroll_match=true;}
+                break;
+            case ui::FindBarAction::Previous:
+                if(match_count>0) {match_index=(match_index+match_count-1)%match_count;scroll_match=true;}
+                break;
+            case ui::FindBarAction::None:break;
+            }
+        };
+        auto mark_active_match=[&](const ui::FindBarState& state,int idx,int match_index,bool& scroll_match) {
+            if(state.query[0]=='\0' || idx!=match_index)return;
+            if(scroll_match) {ImGui::SetScrollHereY(0.35f);scroll_match=false;}
+            const auto pos=ImGui::GetCursorScreenPos();
+            const float gutter=std::min(4.f*ui_scale.logical,ImGui::GetStyle().WindowPadding.x*.5f);
+            const float stripe_w=2.f*ui_scale.logical;
+            const auto& palette=ui::design::colors();
+            const ImU32 col=ImGui::ColorConvertFloat4ToU32(ui::design::color(
+                ui::design::state.contrast?ui::design::state.contrast->highlight:palette.accent));
+            ImGui::GetWindowDrawList()->AddRectFilled({pos.x-gutter,pos.y},{pos.x-gutter+stripe_w,pos.y+ImGui::GetTextLineHeightWithSpacing()},col);
+        };
 
         if(object_info_requested) {ui::OpenDialog(ui::DialogKind::ObjectInformation);object_info_requested=false;}
         bool object_info_owner=has_image && object_info_document==active_document && object_info_epoch==workspace_epoch && object_info_snapshot && selected==object_info_snapshot->id;
@@ -3400,12 +5266,28 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             if(const auto probability=object.class_probability())ui::Text("Reported probability: %.17g",*probability);
             if(object.kind==ObjectKind::Cell)ui::TextDisabled(object.nucleus?"Nucleus ROI present":"No nucleus ROI");
             ui::TextWrapped("Kept values are historical; geometry and calibration edits do not recompute them.");
-            ui::SetNextItemWidth(-1);ui::InputTextWithHint("##Object information search","Search keys or values",object_info_search,sizeof(object_info_search));
-            const auto matches=[&](std::string key,const std::string& value) {key+=" "+value;std::string needle=object_info_search;detail::ascii_lower_in_place(key);detail::ascii_lower_in_place(needle);return key.find(needle)!=std::string::npos;};
-            bool found=false;
+            int match_count=0;
             if(object.properties) {
-                for(const auto& [name,value]:object.properties->metadata())if(matches(name,value)) {ui::DataTextWrapped("%s",name.c_str());ui::DataTextWrapped("%s",value.c_str());ui::Separator();found=true;}
-                for(const auto& [name,value]:object.properties->measurements()) {char number[64];std::snprintf(number,sizeof(number),"%.17g",value);if(matches(name,number)){ui::DataTextWrapped("%s",name.c_str());ui::DataTextWrapped("%s",number);ui::Separator();found=true;}}
+                for(const auto& [name,value]:object.properties->metadata())if(matches_find(object_info_find,name,value))++match_count;
+                for(const auto& [name,value]:object.properties->measurements()) {
+                    char number[64];std::snprintf(number,sizeof(number),"%.17g",value);
+                    if(matches_find(object_info_find,name,number))++match_count;
+                }
+            }
+            run_find_bar("object-info-find",object_info_find,object_info_match_index,object_info_scroll_match,match_count);
+            int match_idx=0;bool found=false;
+            if(object.properties) {
+                for(const auto& [name,value]:object.properties->metadata())if(matches_find(object_info_find,name,value)) {
+                    mark_active_match(object_info_find,match_idx++,object_info_match_index,object_info_scroll_match);
+                    ui::DataTextWrapped("%s",name.c_str());ui::DataTextWrapped("%s",value.c_str());ui::Separator();found=true;
+                }
+                for(const auto& [name,value]:object.properties->measurements()) {
+                    char number[64];std::snprintf(number,sizeof(number),"%.17g",value);
+                    if(matches_find(object_info_find,name,number)) {
+                        mark_active_match(object_info_find,match_idx++,object_info_match_index,object_info_scroll_match);
+                        ui::DataTextWrapped("%s",name.c_str());ui::DataTextWrapped("%s",number);ui::Separator();found=true;
+                    }
+                }
             }
             if(!found)ui::TextDisabled("No matching imported properties.");
         },[&](DialogAction) {object_info_active=false;return DialogOutcome::Success;});
@@ -3415,36 +5297,61 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         ui::DialogState image_info_state(image_info_owner,false);image_info_state.dismiss_requested=!image_info_active;
         ui::RenderDialog(ui::DialogKind::ImageInformation,image_info_state,{}, {},[&](ui::DialogControls&) {
             if(!image_info_owner) {ui::TextWrapped("The image changed. Close this information view and open it again.");return;}
-            auto search_imported=[&] {ui::SetNextItemWidth(-1);ui::InputTextWithHint("##Image information search","Search keys or values",image_info_search,sizeof(image_info_search));};
-            auto matches=[&](std::string key,std::string value=std::string{}) {key+=" "+value;std::string needle=image_info_search;detail::ascii_lower_in_place(key);detail::ascii_lower_in_place(needle);return key.find(needle)!=std::string::npos;};
+            auto matches=[&](std::string key,std::string value=std::string{}) {
+                return matches_find(image_info_find,std::move(key),value);
+            };
+            auto search_imported=[&](int match_count) {
+                run_find_bar("image-info-find",image_info_find,image_info_match_index,image_info_scroll_match,match_count);
+            };
             if(ImGui::BeginTabBar("Image information tabs")) {
-                if(ImGui::BeginTabItem(ui::i18n::label("Metadata").c_str())) {
+                if(ui::BeginTabItem(ui::i18n::label("Metadata").c_str())) {
             ui::TextUnformatted("Source");ui::DataTextWrapped("%s",document.server()->source_locator().empty()?ui::i18n::text("Embedded image"):document.server()->source_locator().c_str());
             ui::Text("Reader: %s",document.server()->reader_id().c_str());
             ui::TextWrapped("%s: %zu",ui::i18n::text("Pyramid levels"),image.levels.size());
             ui::TextWrapped("Imported values are historical metadata, not live ROI measurements.");
-                    ui::Separator();search_imported();bool found=false;
-                    if(const auto props=document.image_data_properties())for(const auto& [key,value]:props->values()) {
+                    const auto props=document.image_data_properties();
+                    const auto facts=document.image_properties();
+                    int match_count=0;
+                    if(props)for(const auto& [key,value]:props->values()) {
                         const auto* text=std::get_if<std::string>(&value.value);
-                        if(matches(key,text?*text:std::string{})) {image_data_value(key,value);found=true;}
+                        if(matches(key,text?*text:std::string{}))++match_count;
                     }
-                    if(const auto facts=document.image_properties())for(const auto& [key,value]:facts->metadata())if(matches(key,value)) {
+                    if(facts)for(const auto& [key,value]:facts->metadata())if(matches(key,value))++match_count;
+                    ui::Separator();search_imported(match_count);int match_idx=0;bool found=false;
+                    if(props)for(const auto& [key,value]:props->values()) {
+                        const auto* text=std::get_if<std::string>(&value.value);
+                        if(matches(key,text?*text:std::string{})) {
+                            mark_active_match(image_info_find,match_idx++,image_info_match_index,image_info_scroll_match);
+                            image_data_value(key,value);found=true;
+                        }
+                    }
+                    if(facts)for(const auto& [key,value]:facts->metadata())if(matches(key,value)) {
+                        mark_active_match(image_info_find,match_idx++,image_info_match_index,image_info_scroll_match);
                         ui::DataTextWrapped("%s",key.c_str());ui::DataTextWrapped("%s",value.c_str());ui::Separator();found=true;
                     }
                     if(!found)ui::TextDisabled("No matching imported metadata.");
                     ImGui::EndTabItem();
                 }
-                if(ImGui::BeginTabItem(ui::i18n::label("Imported measurements").c_str())) {
+                if(ui::BeginTabItem(ui::i18n::label("Imported measurements").c_str())) {
                     ui::TextWrapped("Imported values are historical metadata, not live ROI measurements.");
-                    search_imported();bool found=false;
-                    if(const auto facts=document.image_properties())for(const auto& [key,value]:facts->measurements()) {
+                    const auto facts=document.image_properties();
+                    int match_count=0;
+                    if(facts)for(const auto& [key,value]:facts->measurements()) {
                         char number[80];std::snprintf(number,sizeof(number),"%.17g",value);
-                        if(matches(key,number)) {ui::DataTextWrapped("%s",key.c_str());ui::DataText(number);ui::Separator();found=true;}
+                        if(matches(key,number))++match_count;
+                    }
+                    search_imported(match_count);int match_idx=0;bool found=false;
+                    if(facts)for(const auto& [key,value]:facts->measurements()) {
+                        char number[80];std::snprintf(number,sizeof(number),"%.17g",value);
+                        if(matches(key,number)) {
+                            mark_active_match(image_info_find,match_idx++,image_info_match_index,image_info_scroll_match);
+                            ui::DataTextWrapped("%s",key.c_str());ui::DataText(number);ui::Separator();found=true;
+                        }
                     }
                     if(!found)ui::TextDisabled("No matching imported measurements.");
                     ImGui::EndTabItem();
                 }
-                if(ImGui::BeginTabItem(ui::i18n::label("Analysis").c_str(),nullptr,image_info_analysis?ImGuiTabItemFlags_SetSelected:0)) {
+                if(ui::BeginTabItem(ui::i18n::label("Analysis").c_str(),nullptr,image_info_analysis?ImGuiTabItemFlags_SetSelected:0)) {
                     if(image_info_transform) {
                         ui::SeparatorText("Active inputs when opened");const auto& tr=*image_info_transform;const auto& w=tr.white();
                         ui::TextDisabled(image_info_stains?"Supplied stains":"RGB optical density");
@@ -3468,6 +5375,18 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             }
         },[&](DialogAction) {image_info_active=false;return DialogOutcome::Success;});
         help_window.draw(*build_environment());
+        if(settings_dialog.active()) {
+            if(!shell) {
+                if(!compact_picker)compact_picker=std::make_unique<ui::RmlShell>(session.window);
+                compact_picker->update(static_cast<int>(io.DisplaySize.x),static_cast<int>(io.DisplaySize.y),
+                    ui_scale.logical,appearance.theme==ui::design::Theme::Light,{},ui::shell_labels(),
+                    std::max(io.DisplayFramebufferScale.x,io.DisplayFramebufferScale.y),appearance.contrast);
+            }
+            settings_dialog.draw(shell?*shell:*compact_picker,preferences,
+                [&](auto scope,bool key,auto id,auto value) {
+                    return edit_setting(scope,key,id,std::move(value))?std::string{}:preferences.error();
+                });
+        }
         if(language_requested) {ui::OpenDialog(ui::DialogKind::Language);language_requested=false;language_dialog_active=true;language_search[0]=0;}
         ui::DialogState language_state(true,false);
         ui::RenderDialog(ui::DialogKind::Language,language_state,{}, {},[&](ui::DialogControls&) {
@@ -3477,12 +5396,16 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 bool found=false;
                 if(!language_search[0] || ui::i18n::matches_search({"auto",ui::i18n::text("Automatic (system)"),"Automatic system"},language_search)) {
                     const std::string caption=std::string(ui::i18n::text("Automatic (system)"))+" / "+ui::i18n::languages[ui::i18n::system_language()].native_name+"###language-auto";
-                    if(ui::Selectable(caption.c_str(),ui::i18n::state.choice<0))pending_language=-1;found=true;
+                    if(ui::Selectable(caption.c_str(),ui::i18n::state.choice<0))
+                        workspace_setting(ui::language_setting,std::string("auto"));
+                    found=true;
                 }
                 for(int i=0;i<ui::i18n::language_count;++i) {
                     const auto& language=ui::i18n::languages[i];if(!ui::i18n::matches_search(language,language_search))continue;
                     const auto caption=std::string(language.native_name)+" / "+language.english_name+"###language-"+language.code;
-                    if(ui::Selectable(caption.c_str(),ui::i18n::state.choice==i))pending_language=i;found=true;
+                    if(ui::Selectable(caption.c_str(),ui::i18n::state.choice==i))
+                        workspace_setting(ui::language_setting,std::string(language.code));
+                    found=true;
                 }
                 if(!found)ui::TextUnformatted("No matching languages");
             }ImGui::EndChild();ui::TextWrapped("Untranslated messages use English.");
@@ -3548,7 +5471,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         ui::DialogState close_state(bool(options.project),close_action!=0);
         ui::RenderDialog(ui::DialogKind::CloseProject,close_state,options.project && !options.project->path().empty()?std::filesystem::u8path(options.project->path()).filename().u8string():ui::i18n::text("Untitled project"),{&project_error,&autosave_ui_error},[&](ui::DialogControls& controls) {
             ui::TextWrapped("Save your changes before closing.");ImGui::Spacing();
-            if(!options.project || options.project->path().empty() || close_edit_destination || std::string(project_path)!=options.project->path())edit_dialog_path("Project destination",forms.destination);
+            if(!options.project || options.project->path().empty() || close_edit_destination || options.project->path()!=forms.destination.text())edit_dialog_path("Project destination",forms.destination);
             else {ui::ActionRow location(1);ui::TextDisabled("Save to the current project.");location.next();if(ui::IconButton("Change destination",ui::Icon::Open))close_edit_destination=true;}
             ImGui::Spacing();
             {ui::ActionRow recovery(1);ui::TextDisabled("Keep unsaved work in a recovery copy instead.");recovery.next();if(ui::IconButton("Change recovery destination###Recovery location",ui::Icon::Open))close_edit_recovery=!close_edit_recovery;}
@@ -3577,9 +5500,9 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         if(!queued_raw_path.empty() && raw.state()!="changing") {forms.finish_one(raw_change.image?std::string{}:raw.error().empty()?"Image opening cancelled.":raw.error());queued_raw_path.clear();}
         if(raw_change.refresh) {
             mean.invalidate();previous_uploads+=tiles->uploads();previous_generations+=tiles->generations();previous_peak_bytes=std::max(previous_peak_bytes,tiles->peak_bytes());
-            tiles=std::make_unique<GuiTiles>(document.server());overlay_cache.clear();overlay_display.reset();plan={};overview.reset();plan_inputs.reset();overview_center.reset();published_view_inputs.reset();
+            tiles=std::make_unique<GuiTiles>(document.server());overlay_cache.clear();overlay_display.reset();plan={};overview.reset();plan_inputs.reset();canvas_center_request.reset();published_view_inputs.reset();
         }
-        project_density.draw(options.project.get(),project_images,editing_blocked || save_job.busy() || project_load.valid(),path_context,&notifications);
+        project_density.draw(options.project.get(),project_images,editing_blocked || save_job.busy() || project_load.valid(),path_context);
         batch.draw(options.project.get(),active_image,selection.get(),editing_blocked,{tissue_parameters,tissue_grid,tissue_min_area,tissue_max_area,cell_parameters,cell_min_area,cell_max_area,cell_grid,cell_nominal,grid_cells,static_cast<AnalysisKind>(inputs.kind),inputs.roi_sampling,inputs.nucleus,pixel_classifier.model(),inputs.intensity_statistics,inputs.vectors,inputs.white},make_transform,path_context);
         raw_pixel.draw(document,*selection,options.project.get(),editing_blocked,has_image,mark_target,&record_removal,workspace_epoch,&output_gate,path_context);
         classifier.draw(document,*selection,editing_blocked,has_image,mark_target,&output_gate,path_context,&record_removal,workspace_epoch);
@@ -3587,10 +5510,6 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         pixel_classifier.draw(document,*selection,editing_blocked,has_image,mark_target,make_transform,{pixel_top_left.x,pixel_top_left.y,pixel_bottom_right.x-pixel_top_left.x,pixel_bottom_right.y-pixel_top_left.y},&record_removal,workspace_epoch,&output_gate,path_context,input_feedback.message(InputConsumer::Training,pixel_classifier.training_stats().generation));
         std::string removal_failure;record_removal.draw(document,workspace_epoch,removal_failure);
         if(!removal_failure.empty())notifications.post({ui::Severity::Error,"Remove kept result",removal_failure,{},false});
-        if(save_project_requested && options.project && !project_path[0] && !close_dialog_active && !recovery_dialog_active) {
-            save_project_requested=false;select_project_form(ProjectForm::Save);focus_save_project=true;
-            if(workspace.enabled()) workspace.select(GuiWorkspace::project_pane);
-        }
         notice_observers.observe({notifications,pixel_classifier,classifier,batch,fluorescence,
             analysis,stain_estimate,tissue,cell_job,fingerprint_job,paths,mean,tissue_preview,cell_preview,
             stain_model_io,output_gate,autosave_stats,workspace,overview,tiles.get(),shell.get(),document,selected});
@@ -3598,11 +5517,25 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         notifications.draw_activity();
         service_project(save_project_requested,autosave_requested,editing_blocked,true);
         profile.other_ms=profile_lap();
-        if(shell)shell->set_toolbar_visible(shell_toolbar_placed);
+        if(shell) {
+            workspace.finish_sidebar_mounts(can_route_focus);
+            shell->workbench().set_toolbar_visible(shell_toolbar_placed);
+            const std::size_t max_mounts=std::max(ui::SlideSession::EditorLayout::count,slide_session.editors().group_count());
+            for(std::size_t group=0;group<max_mounts;++group)
+                if(!slide_tabs_placed.count(group))shell->workbench().hide_view_header(ui::GuiSlideNavigation::mount(group));
+            const auto cue=shell->workbench().view_drop_indicator();
+            if(cue.width>0 && cue.height>0) {
+                auto* draw=ImGui::GetForegroundDrawList();
+                const ImVec2 from{cue.x,cue.y},to{cue.x+cue.width,cue.y+cue.height};
+                const auto& colors=ui::design::colors();
+                draw->AddRectFilled(from,to,ImGui::GetColorU32(ui::design::color(colors.accent,.17f)));
+                draw->AddRect(from,to,ImGui::GetColorU32(ui::design::color(colors.accent_hover)),0,0,2*ui_scale.logical);
+            }
+        }
         if(shell_draw_list) {
             shell_draw_list->AddCallback([](const ImDrawList*,const ImDrawCmd* cmd) {
                 const auto& io=ImGui::GetIO();
-                static_cast<ui::RmlShell*>(cmd->UserCallbackData)->render(static_cast<int>(io.DisplaySize.x*io.DisplayFramebufferScale.x),static_cast<int>(io.DisplaySize.y*io.DisplayFramebufferScale.y));
+                static_cast<ui::RmlShell*>(cmd->UserCallbackData)->workbench().render(static_cast<int>(io.DisplaySize.x*io.DisplayFramebufferScale.x),static_cast<int>(io.DisplaySize.y*io.DisplayFramebufferScale.y));
             },shell.get());
             shell_draw_list->AddCallback(ImDrawCallback_ResetRenderState,nullptr);
         }
@@ -3622,16 +5555,22 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
             ui::command_trace->draft_points=draft_points.size();ui::command_trace->project_browser_enter=project_browser_enter;
             ui::command_trace->recovery={autosave.busy(),autosave_stats.checkpoint_published,autosave_stats.cancel_requested,autosave_stats.retention_cancelled,autosave_stats.completed,autosave_stats.maintenance_phase};
             ui::command_trace->tool=tool;ui::command_trace->task=static_cast<int>(workspace.workflow_task());ui::command_trace->objects_visible=objects_visible;
+            const auto focused=shell && shell->workbench().keyboard_active()?shell->focused_control():std::nullopt;
+            ui::command_trace->retained_focus=focused?ui::command_id(*focused):ui::CommandId::Count;
+            ui::command_trace->retained_control=shell && shell->workbench().keyboard_active()?shell->workbench().focused_control():std::string_view{};
             if(ui::command_trace->observe_task_jobs) {
                 const auto region=analysis.poll(document,selected);
                 const auto tissue_job=tissue.poll(document,selected);
                 const auto cells=cell_job.poll(document,selected);
+                const auto estimate=stain_estimate.poll(document,selected);
                 ui::command_trace->task_jobs={ui::CommandTrace::TaskJob{region.state,region.generation,analysis.busy()},
                     ui::CommandTrace::TaskJob{tissue_job.state,tissue_job.generation,tissue.busy()},
-                    ui::CommandTrace::TaskJob{cells.state,cells.generation,cell_job.busy()}};
+                    ui::CommandTrace::TaskJob{cells.state,cells.generation,cell_job.busy()},
+                    ui::CommandTrace::TaskJob{estimate.state,estimate.generation,stain_estimate.busy()}};
             }
             if(ui::command_trace->after_frame)ui::command_trace->after_frame(command_inputs.context,command_inputs.fired);
         }
+        accessibility.publish(settings_dialog.owns_accessibility());
         ImGui::Render(); int w,h; glfwGetFramebufferSize(session.window,&w,&h); last_width=w; last_height=h; glViewport(0,0,w,h);
         glClearColor(.07f,.08f,.1f,1); glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -3647,7 +5586,8 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         }
         replay.finish_frame(!settling);
         if(settling) ++settle_frames;
-        const bool tiles_settled=genes.settled() && raw_pixel.settled() && pixel_classifier.settled() && project_thumbnails.settled() && !startup_active && !project_load.valid() && !qupath_review.valid() && !restore_pending && (!canvas_visible || (!tiles->pending() && tiles->error().empty())) && (!has_image || overview.settled());
+        const bool extra_canvases_settled=std::all_of(extra_canvases.begin(),extra_canvases.end(),[](const auto& entry){return entry.second.settled();});
+        const bool tiles_settled=genes.settled() && raw_pixel.settled() && pixel_classifier.settled() && project_thumbnails.settled() && !startup_active && !project_load.valid() && !qupath_review.valid() && !restore_pending && (!canvas_visible || (!tiles->pending() && tiles->error().empty())) && comparison_canvas.settled() && extra_canvases_settled && (!has_image || overview.settled());
         if(options.settle_tiles && !within_frames() && !tiles->error().empty()) throw std::runtime_error("GUI tile settlement failed: "+tiles->error());
         const bool final_frame=!within_frames() && !restore_after_save && !restore_pending && (!options.settle_tiles || tiles_settled);
         if (!capture_path.empty() && final_frame) capture(capture_path,w,h);
@@ -3663,7 +5603,7 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                 const auto tiff_options=options.tiff_options?*options.tiff_options:TiffOpenOptions{};
                 const auto plugin_options=ui::desktop_application?ui::desktop_application->startup_reader_options:std::nullopt;
                 const auto image_id=options.startup_image_id;
-                project_load=std::async(std::launch::async,[kind,path,base,reader,tiff_options,plugin_options,image_id,progress=startup_progress] {
+                project_load=std::async(std::launch::async,[kind,path,base,reader,tiff_options,plugin_options,image_id,progress=startup_progress,desktop_slides] {
                     const auto start=std::chrono::steady_clock::now();
                     std::shared_ptr<Project> candidate;
                     if(kind=="image") {
@@ -3683,8 +5623,9 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
                         progress->total_images.store(1); progress->images.store(1);
                     } else candidate=Project::open_impl(path,kind=="recovery",base,progress.get());
                     if(progress->cancelled.load()) throw std::runtime_error("opening cancelled");
-                    if(image_id) candidate->set_active_image(image_id);
-                    if(candidate->active_image() && !progress->cancelled.load()) candidate->document(candidate->active_image())->query_region({0,0,0,0});
+                    if(image_id && !desktop_slides) candidate->set_active_image(image_id);
+                    const auto first=image_id?image_id:candidate->active_image();
+                    if(first && !progress->cancelled.load()) candidate->document(first)->query_region({0,0,0,0});
                     progress->phase.store(5);
                     return LoadedProject{std::move(candidate),std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count(),kind=="recovery"};
                 });
@@ -3747,6 +5688,14 @@ GuiReport run_gui(Document& document, int frame_limit, const std::string& captur
         for(const auto& image:options.project->images()) workspace.protect(options.project->document(image.id)->server()->source_locator());
     }
     workspace.gene_preference=genes.preference();
+    if(desktop_slides && options.project) {
+        remember_slide_selection();
+        slide_session.remember(workspace.slide_sessions,*options.project,active_image);
+    }
+    workspace.kept_result_preference=workspace.enabled() && options.project && linked_result &&
+        linked_result->image==active_image && linked_result->matches(*active_document,workspace_epoch) &&
+        detail::analysis_kept_status(*active_document,*linked_result)?
+        detail::KeptResultPreference::capture(*options.project,*linked_result):std::string{};
     const bool layout_saved=workspace.save();
     GuiReport report{frames,previous_uploads+tiles->uploads(),std::max(previous_peak_bytes,tiles->peak_bytes()),previous_generations+tiles->generations(),p95,tiles->pending(),empty?0:viewport.zoom,empty?Point{}:viewport.origin,
         empty?Point{}:viewport.screen_to_image({previous_canvas_size.x/2,previous_canvas_size.y/2}),last_width,last_height,
@@ -3857,7 +5806,7 @@ QPX_GUI_NOINLINE void GuiNoticeObservers::observe(NoticeSources sources) {
         observe_error(5,"Project",workspace.error());
         observe_error(6,"Image",overview.error());
         observe_error(7,"Image",tiles->error());
-        observe_error(8,"Project",shell?shell->error():std::string{});
+        observe_error(8,"Project",shell?shell->workbench().error():std::string{});
 }
 }
 #undef QPX_GUI_NOINLINE

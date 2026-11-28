@@ -176,11 +176,12 @@ DialogResult RenderDialog(DialogKind kind,DialogState& state,const std::string& 
     dialog_detail::PopupScope popup;result.visible=true;
     state.foreground=ImGui::GetTopMostPopupModal()==ImGui::GetCurrentWindow();
     if(state.dismiss_requested) {ImGui::CloseCurrentPopup();result.dismissed=true;return result;}
+    GuiAccessibility::DialogScope accessibility(dialog_title(kind,state.variant),context,state.foreground,state.accessibility_owner);
     DialogControls controls(kind,state,std::move(mark));auto actions=dialog_actions(kind,state.variant);
     const char* reload=nullptr;for(const auto& action:actions)if(action.placement==DialogPlacement::Header)reload=action.label;
     {
         dialog_detail::DisabledScope locked(state.busy || !state.foreground);
-        const auto header=dialog_detail::DialogHeader(kind==DialogKind::ImageMetadata?"Edit image metadata":definition.name,context,reload);
+        const auto header=dialog_detail::DialogHeader(dialog_title(kind,state.variant),context,reload);
         if(header==dialog_detail::DialogCommand::Close)dialog_detail::ControlAccess::request(controls,DialogAction::Cancel);
         if(header==dialog_detail::DialogCommand::Reload)dialog_detail::ControlAccess::request(controls,DialogAction::Reload);
         if(dialog_detail::cancel_key(state))dialog_detail::ControlAccess::request(controls,DialogAction::Cancel);
@@ -199,7 +200,9 @@ DialogResult RenderDialog(DialogKind kind,DialogState& state,const std::string& 
     if(!notice.empty()) {
         const bool scroll=ImGui::CalcTextSize(notice.c_str(),nullptr,false,available()).y>notice_height;
         if(scroll)ImGui::BeginChild("##Dialog notices",{0,notice_height},ImGuiChildFlags_None,ImGuiWindowFlags_NoBackground);
-        ImGui::PushStyleColor(ImGuiCol_Text,design::color(design::colors().error));TextWrapped("%s",notice.c_str());ImGui::PopStyleColor();if(scroll)ImGui::EndChild();
+        ImGui::PushStyleColor(ImGuiCol_Text,design::color(design::colors().error));TextWrapped("%s",notice.c_str());ImGui::PopStyleColor();
+        if(auto* form=GuiAccessibility::form())form->validation(notice);
+        if(scroll)ImGui::EndChild();
     }
     const auto& open_stack=ImGui::GetCurrentContext()->OpenPopupStack;
     state.foreground=ImGui::GetTopMostPopupModal()==ImGui::GetCurrentWindow() && (open_stack.empty() || !open_stack.back().Window || open_stack.back().Window==ImGui::GetCurrentWindow());
@@ -215,10 +218,22 @@ DialogResult RenderDialog(DialogKind kind,DialogState& state,const std::string& 
     }
     return result;
 }
+inline bool BeginDialogTab(const char* caption,const std::string& list) {
+    auto* form=GuiAccessibility::form();
+    const auto label=i18n::label(caption);
+    const auto id=form?list+"/"+std::to_string(ImGui::GetID(label.c_str())):std::string{};
+    const auto flags=form && form->take(id,GuiAccessibility::Action::Select)?ImGuiTabItemFlags_SetSelected:0;
+    const bool selected=ImGui::BeginTabItem(label.c_str(),nullptr,flags);
+    if(form)if(auto* tab=form->item(id,list,i18n::text(caption),GuiAccessibility::Role::Tab,true,true,false))
+        tab->selected=selected;
+    return selected;
+}
 inline bool DialogInput(const char* label,char* buffer,std::size_t size,ImVec2 area={0,0}) {
     TextDisabled(label);ImGui::SetNextItemWidth(-1);
     const std::string id=std::string("###")+label;
-    const bool changed=area.y>0?ImGui::InputTextMultiline(id.c_str(),buffer,size,{available(),area.y*design::scale()},ImGuiInputTextFlags_AllowTabInput):ImGui::InputText(id.c_str(),buffer,size);
-    observe(label);return changed;
+    const bool multiline=area.y>0;
+    const auto flags=multiline?ImGuiInputTextFlags_AllowTabInput:ImGuiInputTextFlags_None;
+    const bool changed=multiline?ImGui::InputTextMultiline(id.c_str(),buffer,size,{available(),area.y*design::scale()},flags):ImGui::InputText(id.c_str(),buffer,size);
+    observe(label);return accessible_text_edit(label,buffer,size,multiline,flags,changed);
 }
 }

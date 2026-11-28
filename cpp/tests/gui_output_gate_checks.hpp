@@ -311,6 +311,33 @@ inline void core_controls(const std::filesystem::path& directory) {
         check(chosen && asks==1 && result.replay_complete && hash(path)==before,"Picker decided replacement or existing choice did not ask exactly once");
     }
     std::cout<<"Empty export / NewFile picker / existing UTF-8 file asks exactly once; Cancel preserves SHA256\n";
+    for(const std::string mode:{"choose","cancel","stale"}) {
+        const auto stem="import-picker-"+mode;
+        auto project=fixture(dir/(stem+".qpxproj"),32,32);
+        const auto doc=project->document(1);
+        doc->add_rectangle({2,2,16,16},"Existing annotation");
+        const auto path=dir/(stem+".geojson");
+        const auto geojson=export_geojson(*doc).text;
+        write(path,geojson);
+        auto settings=options(dir,stem,"project");
+        settings.inputs={key(4,GuiInputKind::ImportKey)};
+
+        bool picked=false;
+        core_path_checks::TraceScope picker_trace;
+        picker_trace.trace.before_frame=[&](detail::GuiProjectForms&,const std::vector<ui::PathField*>& fields,std::vector<detail::GuiPathDrop>&) {
+            auto& field=core_path_checks::find(fields,"##Import source");
+            if(picked || !field.picker_active() || !ImGui::FindWindowByName("Choose import file"))return;
+            if(mode=="stale")doc->add_rectangle({20,20,6,6},"Changed after opening the picker");
+            core_path_checks::Access::picker(field).open(path.u8string(),{".geojson"},detail::PickerMode::OpenFile);
+            core_path_checks::picker_action(mode=="cancel"?"Cancel file choice":"Choose file");
+            picked=true;
+        };
+        const auto result=run_project_gui(project,24,"",settings);
+        check(picked && result.replay_complete && read(path)==geojson,"Import picker modified the source: "+mode);
+        check(doc->object_count()==(mode=="cancel"?1u:2u),"Import picker changed an unconfirmed or stale target: "+mode);
+        if(mode=="choose")check(doc->undo() && export_geojson(*doc).text==geojson,"Picked import did not restore exactly with one Undo");
+    }
+    std::cout<<"Blank GeoJSON source picker: choose and Undo, Cancel, and changed owner passed\n";
 }
 inline void scripted(const std::filesystem::path& directory) {
     const auto dir=std::filesystem::absolute(directory).lexically_normal();

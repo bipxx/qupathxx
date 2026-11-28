@@ -19,20 +19,29 @@ def test_header_commands_keep_their_existing_application_handlers():
     table = (ROOT / "cpp/gui_commands.hpp").read_text(encoding="utf8")
     expected = set(re.findall(r'CommandInfo\{CommandId::Header_(\w+),', table))
     assert commands == expected
-    entries = set(re.findall(r'item\(HeaderCommand::(\w+),', header))
-    assert entries == expected, "Every registered header command needs a menu entry"
-    dispatch = gui[gui.index("const ui::HeaderDispatch header_dispatch="):gui.index("ui::draw_header(header,")]
-    cases = re.findall(r"case Command::(\w+):([^;]+;[^\n]*)", dispatch)
+    entries = re.findall(r'HeaderPlacement\{HeaderCommand::(\w+),', header)
+    panel = (ROOT / "cpp/gui_bottom_panel.hpp").read_text(encoding="utf8")
+    panel_entries = re.findall(r'bind\(CommandId::Header_(\w+),', panel)
+    assert len(entries + panel_entries) == len(expected)
+    assert set(entries + panel_entries) == expected, "Every header command needs one menu placement"
+    assert has_call(header, 'actions.actions_at', 'surface')
+    assert 'placements.push_back({"view.layout",0,2+order})' in panel
+    dispatch = gui[gui.index("const ui::HeaderDispatch header_dispatch="):gui.index("detail::AnalysisTaskActions<AnalysisJob")]
+    cases = re.findall(r"case Command::(\w+):([^\n]*)", dispatch)
     assert {name for name, _ in cases} == expected
     handlers = dict(cases)
     for name, call in {
         "Undo": "history_action(false)", "Redo": "history_action(true)",
         "CopyObjects": "copy_selection()", "PasteObjects": "paste_clipboard(false)",
-        "ResetLayout": "workspace.reset()", "ReloadUi": "shell->reload()",
-        "SaveProject": "save_project_requested=true", "ChooseLanguage": "language_requested=true",
+        "ResetLayout": "workspace.reset()", "ReloadUi": "shell->workbench().reload()",
+        "SaveProject": "project_dispatch(Id::Header_SaveProject)", "ChooseLanguage": "language_requested=true",
     }.items():
         assert call in handlers[name], (name, handlers[name])
     assert has_call(gui,'ui::ToolMenus')
+    for name in panel_entries:
+        assert not code_mask(handlers[name]).replace("break;", "").strip(), name
+    bindings = (ROOT / "cpp/gui_workbench_actions.hpp").read_text(encoding="utf8")
+    assert has_call(bindings, 'bind_header_actions', 'actions')
     tools = (ROOT / "cpp/gui_tool_catalog.hpp").read_text(encoding="utf8")
     assert re.search(r'ToolDefinition\{ToolId::Tma,[^\n]+ToolGroup::Project', tools)
 
@@ -41,7 +50,7 @@ def test_header_groups_and_shortcuts_have_one_private_owner():
     gui, header = sources()
     assert has_call(gui,'ui::draw_header')
     assert has_call(gui,'ui::draw_header_settings')
-    assert has_call(gui,'ui::header_shortcuts')
+    assert has_call(gui,'ui::action_shortcut','actions','ui::command_id(id)')
     for caption in ["File", "Edit", "View", "Analyze", "Help", "Language", "TMA"]:
         assert f'ui::BeginMenu("{caption}"' not in gui
     assert 'BeginMenu("Language"' not in header
@@ -49,11 +58,10 @@ def test_header_groups_and_shortcuts_have_one_private_owner():
     for caption in ["Panels", "Layout", "General", "Appearance", "Advanced"]:
         assert f'menu("{caption}"' in header
     assert 'if(!s.workspace)' in header and 'menu("Workspace settings"' in header
-    assert "ui::chord_pressed(ui::CommandId::Header_ChooseLanguage,ui::frame_commands())" in header
-    assert "ui::chord_pressed(ui::CommandId::Header_QuickReference,ui::frame_commands())" in header
-    assert 'if(header_keys.language)language_requested=true' in gui
-    assert 'if(header_keys.help)help_window.request(detail::HelpPage::QuickReference)' in gui
-    assert 'shell->reload()' in gui and 'ui::CommandId::Header_ReloadUi' in gui
+    assert '{Command::ChooseLanguage,Command::QuickReference,' in gui
+    assert 'case Command::ChooseLanguage:language_requested=true' in gui
+    assert 'case Command::QuickReference:help_window.request(detail::HelpPage::QuickReference)' in gui
+    assert 'shell->workbench().reload()' in gui and 'ui::CommandId::Header_ReloadUi' in gui
 
 
 def test_help_is_one_read_only_registered_modal_with_explicit_links():

@@ -389,7 +389,7 @@ public:
                 ui::TextDisabled("Cores below this value are marked missing (0–1).");
                 bool dark=dearray_options_.polarity==TmaPolarity::DarkOnLight;
                 if(ui::Checkbox("Dark cores on light background",&dark)) {dearray_options_.polarity=dark?TmaPolarity::DarkOnLight:TmaPolarity::LightOnDark;}
-                if(ImGui::TreeNode("Preview limits")) {
+                if(ui::TreeNode("Preview limits")) {
                     ui::InputInt("Preview width (px)",&dearray_options_.thumbnail.max_width);
                     ui::InputInt("Preview height (px)",&dearray_options_.thumbnail.max_height);
                     auto source=static_cast<std::int64_t>(dearray_options_.thumbnail.source_pixel_limit),output=static_cast<std::int64_t>(dearray_options_.thumbnail.output_pixel_limit);
@@ -399,7 +399,7 @@ public:
                     if(ui::InputInt("Working memory (MiB)",&mib)) {dearray_options_.work_bytes=static_cast<std::size_t>(std::clamp(mib,1,512))*1024*1024;}
                     ImGui::TreePop();
                 }
-                if(ImGui::TreeNode("Component and fit limits")) {
+                if(ui::TreeNode("Component and fit limits")) {
                     ui::CompactInputDouble("Bounds scale",&dearray_options_.bounds_scale);
                     ui::CompactInputDouble("Minimum valid fraction",&dearray_options_.min_valid_fraction);
                     ui::CompactInputDouble("Minimum core area ratio",&dearray_options_.min_component_area);
@@ -452,7 +452,7 @@ public:
                         ++inspected;const auto& core=preview_->cores[static_cast<std::size_t>(i)];const auto b=core.bounds;
                         const auto label=std::to_string(static_cast<std::size_t>(i)/preview_->columns+1)+"-"+std::to_string(static_cast<std::size_t>(i)%preview_->columns+1)+"  "+core.name+(core.missing?" (missing)":"");
                         ImGui::PushID(i);ui::Selectable(ui::data_label(label,"preview").c_str(),false,ImGuiSelectableFlags_Disabled,{std::max(1.f,ImGui::GetContentRegionAvail().x),0});ImGui::PopID();
-                        if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))ImGui::SetTooltip("Bounds: %.3f, %.3f, %.3f, %.3f\nCase: %s",b.x,b.y,b.width,b.height,core.case_id.c_str());
+                        if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))ui::SetTooltip("Bounds: %.3f, %.3f, %.3f, %.3f\nCase: %s",b.x,b.y,b.width,b.height,core.case_id.c_str());
                     }
                     preview_max_step_=std::max(preview_max_step_,inspected);
                 }ImGui::EndChild();
@@ -497,7 +497,7 @@ public:
             if(button("Per-core batch...",GuiInputTarget::OpenTmaBatch,disabled || !project || present_.empty())) perform([&]{selection.replace(present_);batch=true;});
             if(selection_revision_!=selection.revision()) {selected_cores_.clear();for(auto id:selection.ids()) if(positions_.count(id)) selected_cores_.push_back(id);if(selected_cores_.empty() && selected) selected_cores_.push_back(selected->id);selection_revision_=selection.revision();}
             ui::TextWrapped("Core %s-%s / %zu selected",info.row_labels()[row].c_str(),info.column_labels()[column].c_str(),selected_cores_.size());
-            auto tab=[&](const char* title,int value,GuiInputTarget target) {const bool shown=ImGui::BeginTabItem(title,nullptr,activate_tab_ && initial_tab_==value?ImGuiTabItemFlags_SetSelected:0);remember(target,disabled);return shown;};
+            auto tab=[&](const char* title,int value,GuiInputTarget target) {const bool shown=ui::BeginTabItem(title,nullptr,activate_tab_ && initial_tab_==value?ImGuiTabItemFlags_SetSelected:0);remember(target,disabled);return shown;};
             if(ImGui::BeginTabBar("TMA views")) {
                 if(tab("Cores",0,GuiInputTarget::TmaCoreTab)) {
                     std::size_t inspected=0;

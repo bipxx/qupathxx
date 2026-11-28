@@ -71,28 +71,41 @@ inline void readers(const std::filesystem::path& dir,GLFWwindow* window) {
     model_safety_checks::GlHost host(window);
     const auto tools=launcher([](ui::ToolId){},[](ui::ToolChild){});
     const ui::ToolContext context{true,true,true};
+    GuiOptions options;options.docked_workspace=true;
+    GuiWorkspace workspace(options);
+    auto& actions=workspace.actions();
+    ui::bind_header_actions(actions,[](ui::HeaderCommand){},[](ui::HeaderCommand){return rmlui_visual::ActionStatus{};});
+    tools.contribute(actions,[&]{return context;});
+    std::set<std::string_view> header_surfaces={"view.layout"};
+    for(const auto& placement:ui::header_placements)header_surfaces.insert(placement.surface);
     for(int language:{0,*ui::i18n::exact_language("fr")}) {
         ui::i18n::choose(language);ImGui::GetStyle().FontSizeBase=language?32:16;
         const std::string tag=language?"fr-200":"en";
         auto begin=[&](const char* title) {ImGui::SetNextWindowPos({30,30});ImGui::SetNextWindowSize({1500,1450});ImGui::Begin(title,nullptr,ImGuiWindowFlags_NoSavedSettings);};
         // Invoke the actual header item reader one at a time and inspect its
         // localized visible text and actual trailing-column argument.
-        for(std::size_t i=0;i<ui::header_commands.size();++i) {
+        std::set<ui::HeaderCommand> shown;
+        for(const auto surface:header_surfaces) {
             auto draw=[&] {begin("Header row");ImGui::LogToBuffer();ui::HeaderTrace trace;
-                const auto id=static_cast<ui::HeaderCommand>(i);ui::header_detail::item(id,[](ui::HeaderCommand){},&trace);
-                const auto& row=ui::command(ui::command_id(id));
-                check(trace.shown.at(id)==std::make_pair(std::string(ui::i18n::text(row.caption)),std::string(ui::command_chord(row.id))),"Rendered header row differs from table");
-                check(std::string(host.context->LogBuffer.c_str()).find(ui::i18n::text(row.caption))!=std::string::npos,"Header caption not rendered");ImGui::LogFinish();ImGui::End();};
+                ui::header_detail::items(surface,actions,&trace);
+                for(const auto& [id,caption]:trace.shown) {
+                    shown.insert(id);
+                    const auto& row=ui::command(ui::command_id(id));
+                    check(caption==std::make_pair(std::string(ui::i18n::text(row.caption)),std::string(ui::command_chord(row.id))),"Rendered header row differs from table");
+                    check(std::string(host.context->LogBuffer.c_str()).find(ui::i18n::text(row.caption))!=std::string::npos,"Header caption not rendered");
+                }
+                ImGui::LogFinish();ImGui::End();};
             host.settle(draw);
         }
+        check(shown.size()==ui::header_commands.size(),"A header binding is missing from its menu placement");
         for(bool desktop:{false,true}) {
-            auto draw=[&] {begin("File");ui::HeaderSnapshot snapshot;snapshot.desktop=desktop;ui::HeaderTrace trace;
-                ui::header_detail::file(snapshot,[](ui::HeaderCommand){},&trace);
+            auto draw=[&] {begin("File");ui::HeaderTrace trace;
+                ui::header_detail::items("file",actions,&trace,desktop);
                 check(trace.shown.at(ui::HeaderCommand::Close).first==ui::i18n::text(ui::command(desktop?ui::CommandId::DesktopExit:ui::CommandId::Header_Close).caption),"Desktop/embedded close caption");ImGui::End();};
             host.capture(dir/("t41-file-"+tag+(desktop?"-desktop":"-embedded")+".ppm"),draw);
         }
         auto catalogue=[&] {begin("Tool catalogue");char search[1]{};ui::ToolCatalogTrace trace;
-            check(ui::ToolCatalog(tools,context,search,sizeof(search),&trace)==ui::tool_definitions.size(),"Catalogue row missing");
+            check(ui::ToolCatalog(actions,search,sizeof(search),&trace)==ui::tool_definitions.size(),"Catalogue row missing");
             for(const auto& tool:ui::tool_definitions) {const auto& row=ui::command(ui::command_id(tool.id));
                 check(std::string(tool.label)==row.caption && std::string(tool.shortcut)==ui::command_chord(row.id),"Catalogue definition differs from table");
                 const auto bounds=trace.rows.at(row.id);const float trailing=*tool.shortcut?ImGui::CalcTextSize(tool.shortcut).x+ui::design::spacing.md*ui::design::scale():0;
@@ -158,10 +171,12 @@ inline void catalogue_titles(const std::filesystem::path& dir) {
     auto doc=std::make_shared<Document>(open_ome_zarr(source.u8string()));Project project;project.add_document(doc);ObjectSelection selection(*doc);
     GuiOptions options;detail::GuiSpatial spatial(options);detail::GuiBatch batch(options);detail::GuiRaw raw(options);detail::GuiProjectDensity density;detail::GuiPixelStreamBrowser streams(options);
     auto tools=launcher([&](ui::ToolId id) {switch(id) {case ui::ToolId::Spatial:spatial.open();break;case ui::ToolId::Batch:batch.open();break;case ui::ToolId::Density:density.open();break;case ui::ToolId::Channels:raw.open();break;default:break;}},[&](ui::ToolChild id){if(id==ui::ToolChild::SavedStreams)streams.open();});
+    rmlui_visual::ActionRegistry actions;
+    tools.contribute(actions,[]{return ui::ToolContext{true,true,true};});
     auto mark=[](GuiInputTarget){};char search[128]{};ui::ToolCatalogTrace trace;
     const auto catalog=project.images();
     auto draw=[&] {
-        ImGui::SetNextWindowPos({0,0});ImGui::SetNextWindowSize({700,1000});ImGui::Begin("Title catalogue");ui::ToolCatalog(tools,{true,true,true},search,sizeof(search),&trace);ImGui::End();
+        ImGui::SetNextWindowPos({0,0});ImGui::SetNextWindowSize({700,1000});ImGui::Begin("Title catalogue");ui::ToolCatalog(actions,search,sizeof(search),&trace);ImGui::End();
         spatial.draw(*doc,selection,&project,&catalog,false,true,mark);
         batch.draw(&project,1,&selection,false,{TissueParameters{},nullptr,{},{},CellParameters{},{},{},{},{},GridCellParameters{},AnalysisKind::OpticalDensityMeans,RoiSamplingPolicy::GeometryCoverage,false,nullptr,false,std::vector<double>(6),std::vector<double>(3,255)},
             [](bool){return StainTransform({{.65,.70,.29},{.07,.99,.11}},{255,255,255});});
@@ -186,12 +201,16 @@ inline void menu_captures(const std::filesystem::path& directory) {
                 ui::HeaderSnapshot snapshot;snapshot.desktop=true;snapshot.workspace=true;snapshot.image=snapshot.project=snapshot.project_dirty=true;
                 snapshot.can_undo=snapshot.can_redo=snapshot.can_copy=snapshot.can_paste=true;snapshot.reload_ui=true;
                 ui::HeaderTrace trace;ImGuiID project_group=0;const auto tools=command_checks::launcher([](ui::ToolId){},[](ui::ToolChild){});
+                GuiOptions options;options.docked_workspace=true;GuiWorkspace workspace(options);
+                auto& actions=workspace.actions();
+                ui::bind_header_actions(actions,[](ui::HeaderCommand){},[&](ui::HeaderCommand id){return ui::header_status(id,snapshot);});
+                tools.contribute(actions,[]{return ui::ToolContext{true,true,true};});
                 auto draw=[&] {
                     ImGui::SetNextWindowPos({0,0});ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
                     ImGui::Begin("Header captures",nullptr,ImGuiWindowFlags_MenuBar|ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoDocking);
-                    ui::draw_header(snapshot,[](ui::HeaderCommand){},[&] {
+                    ui::draw_header(snapshot,actions,[&] {
                         for(const auto* label:ui::workflow_task_labels)ui::MenuItem(label);
-                        ImGui::Separator();ui::ToolMenus(tools,{true,true,true});project_group=ImGui::GetItemID();
+                        ImGui::Separator();ui::ToolMenus(actions);project_group=ImGui::GetItemID();
                     },&trace);
                     for(const auto& [id,shown]:trace.shown) {
                         const auto row=id==ui::HeaderCommand::Close?ui::CommandId::DesktopExit:ui::command_id(id);

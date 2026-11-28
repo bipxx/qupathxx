@@ -45,16 +45,21 @@ public:
         two_lines=std::any_of(rows.begin(),rows.end(),[](const auto& row){return row.state.has_value() || !row.kind.empty() || !row.detail.empty();});
     }
 };
-inline std::uint64_t draw_record_list(const char* id,const RecordRows& records,std::uint64_t selected,const RecordListActions& actions={},bool informational=false,const char* none_choice=nullptr) {
+enum class RecordListHeading { Show, Hide };
+inline std::uint64_t draw_record_list(const char* id,const RecordRows& records,std::uint64_t selected,
+        const RecordListActions& actions={},bool informational=false,const char* none_choice=nullptr,
+        RecordListHeading heading_visibility=RecordListHeading::Show,float maximum_height=std::numeric_limits<float>::max()) {
     LayoutRegion region(id);
     const auto& rows=records.rows;
     std::string heading=id;const auto end=heading.find("##");if(end!=std::string::npos)heading.resize(end);
     if(heading.empty())heading="Kept results";
-    TextWrapped("%s",i18n::text(heading.c_str()));
+    if(heading_visibility==RecordListHeading::Show)TextWrapped("%s",i18n::text(heading.c_str()));
     const auto hidden=id[0]=='#'?std::string(id):"##"+std::string(id);
     const auto height=records.two_lines?2*ImGui::GetTextLineHeight()+ImGui::GetStyle().ItemSpacing.y:ImGui::GetTextLineHeight();
     const auto visible=std::min<std::size_t>(3,rows.size());
-    const auto list_height=visible*height+(visible?visible-1:0)*ImGui::GetStyle().ItemSpacing.y+2*ImGui::GetStyle().FramePadding.y;
+    const auto padding=2*ImGui::GetStyle().FramePadding.y;
+    const auto list_height=std::min(visible*height+(visible?visible-1:0)*ImGui::GetStyle().ItemSpacing.y+padding,
+        std::max(height+padding,maximum_height));
     if(informational)selected=0;
     if(none_choice && ui::Selectable(i18n::label(none_choice).c_str(),selected==0))selected=0;
     if(record_list_presentation || record_list_presentations) {
@@ -86,7 +91,7 @@ inline std::uint64_t draw_record_list(const char* id,const RecordRows& records,s
             observe(row.label.c_str());
             if(record_list_trace){const auto a=ImGui::GetItemRectMin(),b=ImGui::GetItemRectMax();record_list_trace->push_back({row,{a.x,a.y,b.x-a.x,b.y-a.y},ImGui::GetItemID(),state_line,!informational && row.id==selected});}
             if(actions.mark_row)actions.mark_row(row.id);
-            if(ImGui::IsItemHovered())ImGui::SetTooltip("%s\n%s",row.label.c_str(),state_line.c_str());
+            if(ImGui::IsItemHovered())SetTooltip("%s\n%s",row.label.c_str(),state_line.c_str());
             ImGui::PopID();
         }
         ImGui::EndListBox();

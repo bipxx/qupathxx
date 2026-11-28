@@ -1,11 +1,13 @@
 #pragma once
 #include "gui_tool_catalog.hpp"
 #include "gui_shell_open.hpp"
+#include "gui_jobs.hpp"
 #include "gui_result_state.hpp"
 #include "gui_record_list.hpp"
 #include "gui_path_field.hpp"
 #include <utility>
 #include "qupathxx/project_batch.hpp"
+#include "gui_components.hpp"
 #include "gui_layout.hpp"
 #include "gui_workflow_ui.hpp"
 #include "gui_raw_grid_controls.hpp"
@@ -14,6 +16,7 @@
 #include <imgui.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <stdexcept>
 #include <tuple>
 
@@ -46,7 +49,7 @@ inline bool tissue_sampling_controls(std::shared_ptr<const TissueGridSampling>& 
 }
 inline bool cell_area_controls(std::optional<double>& minimum,std::optional<double>& maximum,bool tissue=false) {
     bool changed=false;
-    if(ImGui::CollapsingHeader(tissue?"Physical component area":"Physical nucleus area",(minimum || maximum)?ImGuiTreeNodeFlags_DefaultOpen:0)) {
+    if(ui::CollapsingHeader(tissue?"Physical component area":"Physical nucleus area",(minimum || maximum)?ImGuiTreeNodeFlags_DefaultOpen:0)) {
         auto bound=[&](const char* toggle,const char* label,std::optional<double>& value) {
             bool enabled=bool(value);
             const char* original=toggle==std::string("Minimum area (%s)")?"Minimum area (um^2)":"Maximum area (um^2)";
@@ -144,8 +147,8 @@ class GuiBatch {
     std::uint64_t notice_generation_=0;
     ProjectBatchOptions options_;
     std::array<char,128> raw_x_{},raw_y_{};
-    bool selected_only_=false,use_image_settings_=true,open_=false;
-    std::string error_;
+    bool selected_only_=false,use_image_settings_=true,open_=false,focus_=false;
+    std::string error_,task_source_,task_output_;
     ProjectBatchStats stats_;
     SamplingSummaryCache sampling_;
     using SamplingTargetKey=std::tuple<const Document*,std::uint64_t,const ObjectSelection*,std::uint64_t,bool,ObjectKind>;
@@ -165,14 +168,33 @@ public:
     }
     std::uint64_t notice_generation() const {return notice_generation_;}
     void poll() {stats_=job_.poll();}
-    void open() {open_=true;}
-    void open_tma() {open_=true;options_.tma_only=true;options_.include_missing_tma=false;options_.nucleus=false;selected_only_=true;}
+    void open() {open_=focus_=true;}
+    void open_tma() {open();options_.tma_only=true;options_.include_missing_tma=false;options_.nucleus=false;selected_only_=true;}
     bool busy() const {return job_.busy();}
+    void cancel() {job_.cancel();}
     bool finished() const {return !job_.busy() && stats_.state!="idle";}
     void finish() {if(job_.busy()) job_.cancel();stats_=job_.wait();}
     const ProjectBatchStats& stats() const {return stats_;}
     const std::string& error() const {return error_.empty()?stats_.error:error_;}
     std::shared_ptr<const ProjectBatchReport> result() const {return job_.result();}
+    ui::JobProgress job_progress() const {
+        auto progress=ui::run_job_progress(stats_.state=="succeeded"?"saved":stats_.state.c_str(),busy(),notice_generation_);
+        progress.source=task_source_;
+        progress.output=task_output_;
+        progress.error=stats_.error;
+        progress.count="Images: %llu / %llu";
+        progress.completed=stats_.completed_images;
+        progress.total=stats_.total_images;
+        if(progress.error.empty()) {
+            if(const auto report=result();report && report->failed) {
+                const auto failed=std::find_if(report->images.begin(),report->images.end(),[](const auto& image){
+                    return !image.error.empty();
+                });
+                if(failed!=report->images.end())progress.error=failed->error;
+            }
+        }
+        return progress;
+    }
     std::pair<bool,bool> take_requests(bool blocked) {
         auto& frame=ui::frame_commands();
         const bool run=!blocked && ui::chord_pressed(ui::CommandId::Action_Run_batch_Ctrl_Alt_B,frame);
@@ -289,17 +311,19 @@ public:
     ui::i18n::SurfaceTrace translation_surface("tool/Batch");
         const auto& io=ImGui::GetIO();
         const bool shortcut=!blocked && ui::chord_pressed(ui::CommandId::Tool_Batch,ui::frame_commands());
-        auto [start,cancel]=take_requests(blocked);
-        if(start)open_=true;
-        if(shortcut) open_=true;
+        auto [start,cancel_requested]=take_requests(blocked);
+        if(start || shortcut)open();
         if(open_) {
             ui::SetNextToolWindow(ui::tool_window_label(ui::ToolId::Batch),{460,720});
+            if(std::exchange(focus_,false))ImGui::SetNextWindowFocus();
             if(ImGui::Begin(ui::tool_window_label(ui::ToolId::Batch),&open_)) {
             ImGui::PushID("project-batch");
-            if(job_.busy()) cancel=ui::Button(ui::presentation_label(ui::CommandId::Key_CancelBatch,"Cancel batch")) || cancel;
+            if(job_.busy()) cancel_requested=ui::Button(ui::presentation_label(ui::CommandId::Key_CancelBatch,"Cancel batch")) || cancel_requested;
             ui::DataTextWrapped("Batch: %s / %s",ui::caption(ui::parse_run_state(stats_.state),stats_.state).c_str(),stats_.phase.c_str());
             if(stats_.total_images) {
-                ImGui::ProgressBar(float(double(stats_.completed_images)/stats_.total_images));
+                const float fraction=std::clamp(static_cast<float>(double(stats_.completed_images)/stats_.total_images),0.f,1.f);
+                const std::string pct=std::to_string(static_cast<int>(std::lround(100.f*fraction)))+"%";
+                ui::InlineProgress("batch-progress",stats_.phase.empty()?ui::caption(ui::parse_run_state(stats_.state),stats_.state):stats_.phase,fraction,pct);
                 ui::DataTextWrapped("Images: %zu / %zu   Objects: %zu / %zu",stats_.completed_images,stats_.total_images,stats_.completed_objects,stats_.total_objects);
             }
             if(const auto report=job_.result()) ui::TextWrapped("Saved: %zu   Reused: %zu   Failed: %zu",report->saved,report->reused,report->failed);
@@ -454,7 +478,7 @@ public:
             }
             ImGui::End();
         }
-        if(cancel) job_.cancel();
+        if(cancel_requested)cancel();
         if(start && availability(project,blocked,&error_).enabled) {
             try {
                 std::vector<ProjectBatchSelection> chosen;
@@ -465,7 +489,14 @@ public:
                 auto run_options=effective(workflow);
                 const bool stains=separates_stains(run_options);
                 ProjectBatchRequest request(*project,transform(stains),chosen,run_options);
-                if(job_.request(request,output_.state().resolved))++notice_generation_;error_.clear();poll();
+                auto source=project->path().empty()?project->identity():project->path();
+                if(selected_only_)source+=" / #"+std::to_string(image_id);
+                auto output=output_.state().resolved;
+                if(job_.request(request,output)) {
+                    task_source_=std::move(source);task_output_=std::move(output);
+                    ++notice_generation_;
+                }
+                error_.clear();poll();
             } catch(const std::exception& e) {error_=e.what();}
         }
     }

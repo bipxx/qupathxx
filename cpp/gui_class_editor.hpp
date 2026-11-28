@@ -65,8 +65,8 @@ public:
         const auto found=registry.find(selected_);
         const bool unchanged=!baseline_?selected_.empty():(found!=registry.end() && found->second==*baseline_);
         if(!context || !unchanged)ui::DataTextWrapped("The project, image or class changed. Reload or choose a class before applying this draft.");
-        ui::legacy_field("Class name","Class name",[&](const char* id){return ImGui::InputTextWithHint(id,ui::i18n::text("Full key, e.g. Tumor: Positive"),name_.data(),name_.size());});
-        ui::legacy_field("Parent class","Parent class",[&](const char* id){return ImGui::InputTextWithHint(id,ui::i18n::text("Empty for a flat/root class"),parent_.data(),parent_.size());});
+        ui::legacy_field("Class name","Class name",[&](const char* id){return ui::input_value_with_hint(id,"Full key, e.g. Tumor: Positive",name_.data(),name_.size());});
+        ui::legacy_field("Parent class","Parent class",[&](const char* id){return ui::input_value_with_hint(id,"Empty for a flat/root class",parent_.data(),parent_.size());});
         ui::Checkbox("Color specified",&color_present_);
         ImGui::BeginDisabled(!color_present_);
         // ImGui193 scalar text otherwise commits on deactivation, after an

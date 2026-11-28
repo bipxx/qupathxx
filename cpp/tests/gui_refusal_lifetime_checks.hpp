@@ -8,16 +8,42 @@ inline void tables(const std::filesystem::path& dir) {
         auto doc=std::make_shared<Document>(Image::demo());auto project=std::make_shared<Project>();project->add_document(doc);project->save_new((dir/(stem+".qpxproj")).u8string());
         auto o=settings(dir,stem,"tables",locale);o.cell_table_path=(dir/(stem+".csv")).u8string();dispatch_checks::TraceScope observed;
         int stage=0,samples=0;std::optional<GuiInput> pending;std::string expected;const auto start=std::chrono::steady_clock::now();
-        observed.workflow.trace.before_frame=[&](int){limit(start,stem);dispatch_checks::point_at_canvas();};
+        bool close_panel=false,panel_key_down=false;
+        observed.workflow.trace.before_frame=[&](int){
+            limit(start,stem+" stage "+std::to_string(stage));
+            if(stage<3)dispatch_checks::point_at_canvas();
+            if(panel_key_down)dispatch_checks::physical(ui::command(Id::Header_TogglePanel).chord,false);
+            panel_key_down=std::exchange(close_panel,false);
+            if(panel_key_down)dispatch_checks::physical(ui::command(Id::Header_TogglePanel).chord,true);
+        };
         observed.trace.replay_input=[&](const auto& emit){if(pending){emit(*pending);pending.reset();}};
         observed.trace.before_context=[&](int){log_begin();};
         observed.trace.after_frame=[&](const auto& context,const auto& fired){const auto text=log_end();if(context.dialog_open || context.text_input)return;
             if(stage==0){auto input=key(0,GuiInputKind::ExportCellTableKey);input.shift=project_key;pending=input;stage=1;return;}
             const auto id=project_key?Id::Action_Export_project_cells_Ctrl_Shift_X:Id::Action_Export_image_cells_Ctrl_Alt_X;
-            if(stage==1 && fired[std::size_t(id)]){expected=ui::i18n::text(project_key?"Open a project first.":"Select an annotation with a kept cell run.");check(observed.trace.task==int(ui::WorkflowTask::Tables),"Tables refusal lost its task");pending=key(0,GuiInputKind::KeepCellRunKey);stage=2;return;}
-            if(stage==2 && observed.trace.task==int(ui::WorkflowTask::Cells)){
+            if(stage==1 && fired[std::size_t(id)]){
+                expected=ui::i18n::text(project_key?"Open a project first.":"Select an annotation with a kept cell run.");
+                const auto* action=simplification_checks::action(observed.workflow.trace,ui::command(id).legacy_id);
+                check(action && action->disabled && action->inline_reason==expected,"Refusal did not reveal the bulk export controls");
+                close_panel=true;stage=2;return;
+            }
+            if(stage==2 && fired[std::size_t(Id::Header_TogglePanel)]) {
+                const auto* body=dispatch_checks::task_body();
+                check(body && body->ParentWindow,"Workflow task switcher is unavailable after closing Results");
+                const auto task=ImHashStr("##Task",0,body->ParentWindow->ID);
+                ImGui::ActivateItemByID(ImHashStr("##value",0,task));
+                stage=3;return;
+            }
+            if(stage==3) {
+                if(auto* popup=ImGui::FindWindowByName("##Combo_00");popup && popup->Active) {
+                    ImGui::ActivateItemByID(popup->GetID(ui::i18n::label("Watershed cells").c_str()));
+                    stage=4;
+                }
+                return;
+            }
+            if(stage==4 && observed.trace.task==int(ui::WorkflowTask::Cells)){
                 if(!model_safety_checks::occurrences(text,ui::i18n::text("Select an annotation to use this task.")))return;
-                const auto available=detail::analysis_tasks::kept_cells_export_availability(*doc,0,CellTableOptions{},false,false);
+                const auto available=detail::analysis_tasks::kept_cells_export_availability(*doc,0,CellTableOptions{},true);
                 check(model_safety_checks::occurrences(text,expected)==0 && model_safety_checks::occurrences(text,ui::i18n::text(available.reason))==0,"Tables refusal leaked onto the Cells line");
                 if(++samples==4)observed.trace.end_session=true;
             }
