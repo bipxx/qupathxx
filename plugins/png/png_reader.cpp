@@ -204,4 +204,15 @@ extern "C" QPX_READER_EXPORT qpx_reader_status_v1 QPX_READER_CALL qpx_reader_icc
         return QPX_READER_OK;
     });
 }
+#else
+extern "C" QPX_READER_EXPORT qpx_reader_status_v1 QPX_READER_CALL qpx_reader_png_palette_v1(
+    void* value,qpx_png_palette_v1* output,qpx_reader_cancel_v1 cancel,qpx_reader_text_v1* error) {
+    return boundary(error,[&]() ->qpx_reader_status_v1 {
+        require(output && output->struct_size==sizeof(*output),"PNG palette output structure differs");
+        checkpoint(cancel);
+        *output=image(value).palette;
+        output->struct_size=sizeof(*output);
+        return QPX_READER_OK;
+    });
+}
 #endif

@@ -7,9 +7,9 @@
 #include <locale>
 #include "ome_zarr_internal.hpp"
 namespace qpx {
-void OmeZarrOpenOptions::validate()const{source.validate();view.validate();if(view.series || work_bytes<16u*1024*1024 || work_bytes>1024ull*1024*1024)throw std::invalid_argument("Invalid OME-Zarr image/view work options");}
+void OmeZarrOpenOptions::validate()const{source.validate();view.validate();if(view.series || view.quarter_turns_clockwise || view.reflect_x || view.crop || work_bytes<16u*1024*1024 || work_bytes>1024ull*1024*1024)throw std::invalid_argument("Invalid OME-Zarr image/view work options");}
 std::string ome_zarr_view_encode(const TiffView& view){
-    view.validate(true);if(view.series)throw std::invalid_argument("OME-Zarr image group has one series");std::ostringstream out;out.imbue(std::locale::classic());out<<std::setprecision(17)<<"qpx.ome-zarr-view/1\n"<<view.z<<' '<<view.t<<'\n';for(std::size_t i=0;i<3;++i)out<<view.channels[i]<<' '<<view.lower[i]<<' '<<view.upper[i]<<'\n';const auto text=out.str();Sha256 hash;hash.update(text.data(),text.size());return text+hash.finish();
+    view.validate(true);if(view.series || view.quarter_turns_clockwise || view.reflect_x || view.crop)throw std::invalid_argument("OME-Zarr requires one untransformed series");std::ostringstream out;out.imbue(std::locale::classic());out<<std::setprecision(17)<<"qpx.ome-zarr-view/1\n"<<view.z<<' '<<view.t<<'\n';for(std::size_t i=0;i<3;++i)out<<view.channels[i]<<' '<<view.lower[i]<<' '<<view.upper[i]<<'\n';const auto text=out.str();Sha256 hash;hash.update(text.data(),text.size());return text+hash.finish();
 }
 TiffView ome_zarr_view_decode(const std::string& text){
     if(text.size()<80 || text.size()>4096)throw std::invalid_argument("Invalid OME-Zarr view length");const auto n=text.size()-64;Sha256 hash;hash.update(text.data(),n);if(hash.finish()!=text.substr(n))throw std::invalid_argument("OME-Zarr view checksum mismatch");std::istringstream in(text.substr(0,n));in.imbue(std::locale::classic());TiffView view;std::string header;std::getline(in,header);if(header!="qpx.ome-zarr-view/1" || !(in>>view.z>>view.t))throw std::invalid_argument("Invalid OME-Zarr view");for(std::size_t i=0;i<3;++i)if(!(in>>view.channels[i]>>view.lower[i]>>view.upper[i]))throw std::invalid_argument("Invalid OME-Zarr channel");in>>std::ws;if(!in.eof() || ome_zarr_view_encode(view)!=text)throw std::invalid_argument("Noncanonical OME-Zarr view");return view;
@@ -23,18 +23,19 @@ class ZarrServer final:public ImageServer {
     const detail::Ngff05Display* producer_display_=nullptr;
 
     template<class Target>
-    void composite_producer_display(RawRegionRequest block,std::size_t work,
+    void composite_producer_display(RawRegionRequest block,std::size_t work,bool level_coordinates,
         std::vector<std::uint8_t>& rgba,const Target& target)const{
         const auto pixels=std::size_t(block.region.width*block.region.height);
+        const auto read=[&] {return level_coordinates?source_->read_level(block,work):source_->read(block,work);};
         if(producer_display_->channels.empty()){
-            const auto raw=source_->read(block,work);
+            const auto raw=read();
             for(std::size_t pixel=0;pixel<pixels;++pixel)rgba[target(pixel)+3]=raw.valid()[pixel]?255:0;
             return;
         }
         std::vector<std::array<double,3>> sums(pixels);
         for(const auto& channel:producer_display_->channels){
             block.first_channel=channel.channel;
-            const auto raw=source_->read(block,work);
+            const auto raw=read();
             std::visit([&](const auto& values){
                 for(std::size_t pixel=0;pixel<pixels;++pixel){
                     const auto value=static_cast<double>(values[pixel]);
@@ -105,8 +106,15 @@ public:
     RawPixelBuffer read_raw(const RawRegionRequest& r,const std::atomic<bool>* c=nullptr)const override{return read_raw_coordinates(r,c,false);}
     std::shared_ptr<ImageServer> with_raw_view(const TiffView& view,const std::atomic<bool>* c=nullptr)const override{available(c);auto options=*options_;options.view=view;return std::make_shared<ZarrServer>(source_,options,c);}
     PixelBuffer read_region(const RegionRequest& r)const override{
-        available();validate_region(image_,r);const auto output_bytes=region_byte_count(r.width,r.height),own=view_work_bytes();const auto factor=std::int64_t(image_.levels[r.level].downsample);
+        available();validate_region(image_,r);const auto output_bytes=region_byte_count(r.width,r.height),own=view_work_bytes();
+        const auto scale=image_.levels[r.level].downsample;
+        const bool fractional=scale!=std::floor(scale);
+        const auto factor=std::int64_t(scale);
         RawRegionRequest block;block.region={r.x,r.y,r.level,std::min<std::int64_t>(256,r.width),std::min<std::int64_t>(256,r.height)};block.z=view_->z;block.t=view_->t;
+        // Resolve fractional origins once. Remaining offsets are exact indices
+        // in the stored array, including detector tile boundaries and padding.
+        const auto origin=fractional?source_->region_level_origin(block):std::array<std::int64_t,2>{r.x,r.y};
+        const auto step=fractional?1:factor;
         const auto required=std::max(source_->read_work_bytes(block),2*source_->payload_bytes());
         std::size_t accumulator_bytes=0;
 #ifdef QUPATHXX_HAS_NGFF05
@@ -123,16 +131,16 @@ public:
         const auto read_work=options_->work_bytes-own-output_bytes-accumulator_bytes;
         require_raw_current();
         PixelBuffer output(r.width,r.height);auto& rgba=output.writable_bytes();std::vector<std::int32_t> channels;for(auto c:view_->channels)if(c>=0 && std::find(channels.begin(),channels.end(),c)==channels.end())channels.push_back(c);
-        for(std::int64_t y=0;y<r.height;y+=256)for(std::int64_t x=0;x<r.width;x+=256){available();block.region={r.x+x*factor,r.y+y*factor,r.level,std::min<std::int64_t>(256,r.width-x),std::min<std::int64_t>(256,r.height-y)};
+        for(std::int64_t y=0;y<r.height;y+=256)for(std::int64_t x=0;x<r.width;x+=256){available();block.region={origin[0]+x*step,origin[1]+y*step,r.level,std::min<std::int64_t>(256,r.width-x),std::min<std::int64_t>(256,r.height-y)};
             const auto target=[&](std::size_t i){return (std::size_t(y+std::int64_t(i/std::size_t(block.region.width)))*std::size_t(r.width)+std::size_t(x)+i%std::size_t(block.region.width))*4;};
             const auto pixels=std::size_t(block.region.width*block.region.height);for(std::size_t i=0;i<pixels;++i)rgba[target(i)+3]=255;
 #ifdef QUPATHXX_HAS_NGFF05
             if(producer_display_){
-                composite_producer_display(block,read_work,rgba,target);
+                composite_producer_display(block,read_work,fractional,rgba,target);
                 continue;
             }
 #endif
-            for(auto channel:channels){block.first_channel=std::uint32_t(channel);const auto raw=source_->read(block,read_work);
+            for(auto channel:channels){block.first_channel=std::uint32_t(channel);const auto raw=fractional?source_->read_level(block,read_work):source_->read(block,read_work);
                 std::visit([&](const auto& values){for(std::size_t i=0;i<pixels;++i){const auto at=target(i);const auto value=double(values[i]);if(!raw.valid()[i] || !std::isfinite(value)){rgba[at+3]=0;continue;}for(unsigned color=0;color<3;++color)if(view_->channels[color]==channel){const auto lo=view_->lower[color],hi=view_->upper[color];const auto fraction=value<=lo?0:value>=hi?1:(value-lo)/(hi-lo);rgba[at+color]=std::uint8_t(std::floor(fraction*255+.5));}}},raw.storage());
             }
             for(std::size_t i=0;i<pixels;++i){const auto at=target(i);if(!rgba[at+3])rgba[at]=rgba[at+1]=rgba[at+2]=0;}

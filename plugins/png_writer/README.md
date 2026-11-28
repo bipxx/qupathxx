@@ -71,6 +71,29 @@ qupathxx_region.exe --reader-plugins $reader --format-plugins $writer --reader o
 For an image saved with the matching ICC reader, replace `--reader` and the
 `--raw` arguments with `--raw-project study.qpx 1 crop.png`.
 
+The native TIFF reader can also supply the selected stored IFD's ICC
+profile for direct or saved-project crops. Select all RGB channels or all four
+channels when the TIFF explicitly declares unassociated alpha. PNG uses
+straight alpha, so TIFF associated alpha and unspecified fourth samples are
+outside this profile. Plain PNG writers refuse tagged TIFF sources to protect
+their ICC context. [PNG alpha representation](https://www.w3.org/TR/png-3/#6AlphaRepresentation)
+
+With `--level N` on a native TIFF source, the PNG stores the selected level's
+effective XY pitch. Its QuPathxx provenance records the source level, its
+downsample, and the actual origin on that level's grid.
+[Stored TIFF crop coordinates](../ome_tiff_writer/README.md#export-one-stored-tiff-level)
+
+Single-raster PNG export also accepts one stored level of native OME-Zarr
+0.4. The PNG provenance adds the selected array's axes, units, scale and
+translation alongside the crop origin. Acquisition or project XY pitch is
+scaled to the selected level.
+[Stored OME-Zarr crop coordinates](../ome_tiff_writer/README.md#export-one-stored-ome-zarr-level)
+
+For an optional NGFF 0.5 reader source, PNG provenance preserves the selected
+level index, downsample, array origin and reader snapshot digest. Its XY pitch
+uses the effective calibrated spacing of the exported level. Use the source
+store metadata for the full array transform.
+
 ## Straight grayscale-alpha PNG exchange
 
 The optional `org.qupathxx.png-ga-writer` (ABI1, `png-grayscale-alpha-raw/1`)
@@ -94,3 +117,15 @@ qupathxx_region.exe --reader-plugins $reader --format-plugins $writer --reader o
 For a saved PNG project, replace the direct input with
 `--raw-project study.qpx 1 crop.png` and keep the same writer and channel
 options. The generated manifest binds the module's digest.
+## Indexed PNG crop exchange
+
+`org.qupathxx.png-indexed-writer` preserves the native PNG indices,
+source bit depth, palette order and exact transparency bytes. It accepts
+indexed PNG at 1, 2, 4 or 8 bits through reader 1.1.0 and the matching host.
+Direct and saved crop export use the standard PNG calibration contract.
+The output can be decoded independently as indexed color.
+
+Build the optional AGPL-3.0-only ABI1 module with
+`QUPATHXX_PNG_WRITE_INDEXED=ON` and target `qpx_png_indexed_writer`.
+Its manifest is `png-indexed-writer-plugins.json`. The writer bundles no
+codec or color dependency.

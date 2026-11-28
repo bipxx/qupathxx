@@ -457,6 +457,23 @@ public:
         }
         return selected;
     }
+    qpx_png_palette_v1 png_palette(const std::atomic<bool>* cancelled) const {
+        if(!plugin_->png_palette)return {};
+        std::lock_guard<std::mutex> lock(mutex_);available(cancelled);
+        qpx_png_palette_v1 palette{};
+        palette.struct_size=sizeof(palette);
+        observed_call(cancelled,[&]{invoke("PNG palette",[&](auto* error){
+            return plugin_->png_palette(handle_,&palette,cancellation(cancelled),error);
+        });});
+        if(palette.struct_size!=sizeof(palette))malformed("PNG palette");
+        if(!palette.color_count && !palette.alpha_count && !palette.bit_depth)return {};
+        const auto depth=palette.bit_depth;
+        if((depth!=1 && depth!=2 && depth!=4 && depth!=8) || !palette.color_count ||
+           palette.color_count>(1u<<depth) || palette.alpha_count>palette.color_count ||
+           !raw_ || raw_->channels!=1 || raw_->sample_type!=SampleType::UInt8)
+            malformed("PNG palette");
+        return palette;
+    }
     RawIccProfile icc_profile(const std::atomic<bool>* cancelled) const {
         if(!plugin_->icc_profile)return {};
         std::lock_guard<std::mutex> lock(mutex_);available(cancelled);
@@ -523,6 +540,10 @@ std::shared_ptr<const DirectoryStoreSnapshot> capture_native_reader_plugin_store
 std::shared_ptr<const std::string> capture_native_reader_plugin_label_description(const ImageServer& server) {
     const auto* plugin=dynamic_cast<const PluginImageServer*>(&server);
     return plugin?plugin->label_description():nullptr;
+}
+qpx_png_palette_v1 capture_native_reader_png_palette(const ImageServer& server,const std::atomic<bool>* cancelled) {
+    const auto* plugin=dynamic_cast<const PluginImageServer*>(&server);
+    return plugin?plugin->png_palette(cancelled):qpx_png_palette_v1{};
 }
 RawIccProfile capture_native_reader_plugin_icc_profile(const ImageServer& server,const std::atomic<bool>* cancelled) {
     const auto* plugin=dynamic_cast<const PluginImageServer*>(&server);

@@ -46,7 +46,9 @@ const std::array<Builtin,4>& builtins() {
     return table;
 }
 std::string extension(const std::string& path) {
-    auto result=std::filesystem::u8path(path).extension().u8string();
+    auto source=std::filesystem::u8path(path);
+    if(source.filename().empty())source=source.parent_path();
+    auto result=source.extension().u8string();
     ascii_lower_in_place(result);return result;
 }
 [[noreturn]] void unknown(ReaderPolicy policy) {
@@ -70,6 +72,7 @@ std::shared_ptr<const AdmittedReaderPlugin> selected_plugin(const ReaderSelectio
 
 ReaderFeatures reader_features() {return {has_openslide(),has_tiff(),has_ome_zarr()};}
 bool known_reader_id(const std::string& id) noexcept {
+    if(is_qupath_openslide_view(id))return true;
     for(const auto& entry:builtins())if(id==entry.id)return true;
     return false;
 }
@@ -126,7 +129,21 @@ ReaderSelection select_reader(const std::string& path,const std::string& request
         } else if(policy==ReaderPolicy::RgbNominal) {
             id=ext==".zarr"?"ome-zarr":ext==".ppm"?"ppm":tiff_path?"tiff":"openslide";
         } else if(policy==ReaderPolicy::QuPathImport) {
-            id=tiff_path?"tiff":ext==".ppm"?"ppm":"openslide";
+            struct RasterRoute {const char* suffix;const char* provider;const char* format;};
+            constexpr RasterRoute rasters[]{
+                {".png","org.qupathxx.png","PNG"},
+                {".jpg","org.qupathxx.jpeg","JPEG"},
+                {".jpeg","org.qupathxx.jpeg","JPEG"},
+                {".bmp","org.qupathxx.bmp","BMP"},
+            };
+            for(const auto& [suffix,provider,format]:rasters) {
+                if(ext!=suffix)continue;
+                if(!valid_reader_request(provider))
+                    throw std::invalid_argument(std::string("QuPath ")+format+
+                        " migration requires the optional native "+format+" reader plugin");
+                return {provider,policy,ReaderAdapter::FileObserved};
+            }
+            id=ext==".zarr"?"ome-zarr":tiff_path?"tiff":ext==".ppm"?"ppm":"openslide";
         } else {
             id=policy==ReaderPolicy::Project && ext==".zarr"?"ome-zarr":ext==".ppm"?"ppm":
                 features.tiff && ome_tiff?"tiff":"openslide";
@@ -150,6 +167,8 @@ std::shared_ptr<ImageServer> open_reader(const std::string& path,const ReaderSel
     const ReaderOpenOptions& options,const std::atomic<bool>* cancelled) {
     if(selected.adapter==ReaderAdapter::MemoryRgb && selected.provider_id!="ppm")
         throw std::invalid_argument("Memory RGB adapter requires ppm");
+    if(is_qupath_openslide_view(selected.provider_id))
+        return reopen_qupath_openslide_view(path,selected.provider_id);
     const auto& plugins=reader_plugin_catalog();
     for(const auto& entry:builtins())if(selected.provider_id==entry.id)return entry.open(path,selected,options,cancelled);
     if(const auto entry=selected_plugin(selected,plugins))

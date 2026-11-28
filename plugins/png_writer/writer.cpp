@@ -216,15 +216,53 @@ void embedded_profile(PngOutput& png,std::string_view profile) {
 }
 #endif
 
+struct IndexedPalette {
+    unsigned bit_depth=0;
+    std::string rgb,alpha;
+};
+
+#if QPX_PNG_COLOR_TYPE == 3
+IndexedPalette read_indexed_palette(const Request& request) {
+    const auto& input=request.provenance_json;
+    require(input.data && input.size<=128u*1024,"Invalid indexed PNG source provenance");
+    Arena arena(1024u*1024);
+    const qpx_native_json::Tree tree({input.data,std::size_t(input.size)},&arena.memory,request.cancel,64,2048,16);
+    const auto& root=tree.root();
+    require(qpx_native_json::string(tree.get(root,"schema"))=="qpx.raw-image-export/1" &&
+            qpx_native_json::string(tree.get(root,"reader"))=="org.qupathxx.png",
+            "Indexed PNG requires native PNG provenance");
+    const auto& map=tree.get(root,"png_palette");
+    const auto depth=qpx_native_json::integer(tree.get(map,"bit_depth"));
+    require(depth==1 || depth==2 || depth==4 || depth==8,"Indexed PNG palette bit depth is invalid");
+    const auto copy=[&](std::string_view key,std::size_t limit) {
+        const auto& entries=tree.array(tree.get(map,key));
+        require(entries.size()<=limit,"Indexed PNG palette exceeds its bit depth");
+        std::string data;
+        data.reserve(entries.size());
+        for(const auto entry:entries) {
+            const auto value=qpx_native_json::integer(tree.nodes[entry]);
+            require(value<=255,"Indexed PNG palette byte is out of range");
+            data.push_back(static_cast<char>(value));
+        }
+        return data;
+    };
+    auto rgb=copy("rgb",3u<<depth);
+    require(!rgb.empty() && rgb.size()%3==0,"Indexed PNG requires complete palette RGB entries");
+    auto alpha=copy("alpha",rgb.size()/3);
+    return {static_cast<unsigned>(depth),std::move(rgb),std::move(alpha)};
+}
+#endif
+
 // Stored DEFLATE blocks keep the encoder bounded to one block and avoid
 // changing any sample values. The IDAT sequence is one zlib stream.
 template<std::uint32_t channels>
-void raster(PngOutput& png, std::size_t sample_bytes) {
+void raster(PngOutput& png, std::size_t sample_bytes,const IndexedPalette* palette) {
     const auto& request=png.request;
     const auto pixel_bytes=channels*sample_bytes;
     RasterSamples<channels> samples(request,sample_bytes);
     png.chunk("IDAT",zlib_header);
     std::array<char,5+block_bytes> block{};
+    std::array<char,page_samples> indices{};
     auto* payload=block.data()+5;
     std::size_t used=0;
     Adler checksum;
@@ -237,6 +275,23 @@ void raster(PngOutput& png, std::size_t sample_bytes) {
         if (used==block_bytes) flush(false);
         payload[used++]=0; // PNG filter None.
         for (std::uint64_t x=0;x<request.width;) {
+            if(palette) {
+                if(used==block_bytes)flush(false);
+                const auto per_byte=8u/palette->bit_depth;
+                const auto count=std::min({request.width-x,std::uint64_t(block_bytes-used)*per_byte,page_samples});
+                samples.write(y*request.width+x,count,indices.data());
+                const auto bytes=std::size_t((count+per_byte-1)/per_byte);
+                auto* packed=reinterpret_cast<unsigned char*>(payload+used);
+                std::fill_n(packed,bytes,static_cast<unsigned char>(0));
+                for(std::size_t i=0;i<count;++i) {
+                    const auto index=static_cast<unsigned char>(indices[i]);
+                    require(index<palette->rgb.size()/3,"PNG sample index exceeds the selected palette");
+                    packed[i/per_byte]|=static_cast<unsigned char>(index<<((per_byte-1-i%per_byte)*palette->bit_depth));
+                }
+                used+=bytes;
+                x+=count;
+                continue;
+            }
             if (block_bytes-used<pixel_bytes) flush(false);
             const auto count=std::min({request.width-x,std::uint64_t((block_bytes-used)/pixel_bytes),page_samples});
             samples.write(y*request.width+x,count,payload+used);
@@ -250,7 +305,7 @@ void raster(PngOutput& png, std::size_t sample_bytes) {
 }
 
 template<std::uint32_t channels>
-void encode_image(const Request* request,[[maybe_unused]] std::string_view profile={}) {
+void encode_image(const Request* request,[[maybe_unused]] std::string_view profile={},const IndexedPalette* palette=nullptr) {
     require(request && request->struct_size==sizeof(*request) && !request->reserved &&
             request->samples && request->sink && request->channel_names &&
             request->width && request->width<=maximum_dimension &&
@@ -273,7 +328,9 @@ void encode_image(const Request* request,[[maybe_unused]] std::string_view profi
     if (request->sample_type!=QPX_READER_UINT8 && request->sample_type!=QPX_READER_UINT16)
         fail("PNG grayscale writer requires UInt8 or UInt16 samples",QPX_READER_UNSUPPORTED);
     const auto sample_bytes=request->sample_type==QPX_READER_UINT16 ? 2u : 1u;
-    require((request->width*sample_bytes*channels+1)<=request->max_output_bytes/request->height,
+    require(!palette || (channels==1 && sample_bytes==1),"Indexed PNG requires UInt8 indices");
+    const auto row_bytes=palette?(request->width*palette->bit_depth+7)/8:request->width*sample_bytes*channels;
+    require((row_bytes+1)<=request->max_output_bytes/request->height,
             "PNG raster exceeds the output byte limit");
     require(request->provenance_json.size>=2,"PNG requires raw crop provenance");
     PngOutput png{*request};
@@ -281,16 +338,20 @@ void encode_image(const Request* request,[[maybe_unused]] std::string_view profi
     std::array<char,13> ihdr{};
     big(ihdr.data(),std::uint32_t(request->width));
     big(ihdr.data()+4,std::uint32_t(request->height));
-    ihdr[8]=static_cast<char>(8*sample_bytes);
-    ihdr[9]=channels==4?6:channels==3?2:channels==2?4:0;
+    ihdr[8]=static_cast<char>(palette?palette->bit_depth:8*sample_bytes);
+    ihdr[9]=palette?3:channels==4?6:channels==3?2:channels==2?4:0;
     png.chunk("IHDR",{ihdr.data(),ihdr.size()});
 #ifdef QPX_PNG_WRITE_ICC
     embedded_profile(png,profile);
 #endif
     calibration(png);
+    if(palette) {
+        png.chunk("PLTE",palette->rgb);
+        if(!palette->alpha.empty())png.chunk("tRNS",palette->alpha);
+    }
     if constexpr (channels==1) png.international_text("QuPathxx channel",request->channel_names[0],1024);
     png.international_text("QuPathxx raw crop",request->provenance_json,128u*1024);
-    raster<channels>(png,sample_bytes);
+    raster<channels>(png,sample_bytes,palette);
     png.chunk("IEND",{});
 }
 
@@ -322,7 +383,13 @@ qpx_reader_status_v1 QPX_FORMAT_CALL encode(const Request* request,qpx_reader_te
     return boundary(error,[&]() -> qpx_reader_status_v1 {
         constexpr std::uint32_t channels=QPX_PNG_COLOR_TYPE==6?4:QPX_PNG_COLOR_TYPE==2?3:
             QPX_PNG_COLOR_TYPE==4?2:1;
+#if QPX_PNG_COLOR_TYPE == 3
+        require(request && request->struct_size==sizeof(*request),"Invalid indexed PNG request");
+        const auto palette=read_indexed_palette(*request);
+        encode_image<channels>(request,{},&palette);
+#else
         encode_image<channels>(request);
+#endif
         return QPX_READER_OK;
     });
 }

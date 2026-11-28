@@ -1,6 +1,7 @@
 #ifndef QUPATHXX_PNG_DECODER_H
 #define QUPATHXX_PNG_DECODER_H
 #include <qupathxx/reader_plugin.h>
+#include "png_palette_export.h"
 #include <stddef.h>
 #include <stdio.h>
 #ifdef __cplusplus
@@ -20,6 +21,8 @@ typedef struct qpx_png_image {
 #ifdef QPX_PNG_READ_ICC
     uint32_t icc_bytes;
     unsigned char* icc;
+#else
+    qpx_png_palette_v1 palette;
 #endif
     void* allocation_owner;
 } qpx_png_image;

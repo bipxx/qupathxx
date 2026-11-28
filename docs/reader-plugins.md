@@ -13,6 +13,11 @@ It has no new wheel, publication or release qualification claim.
 
 ## Additional image readers
 
+The [native ImageJ TIFF plugin](../plugins/imagej_tiff/README.md) reads selected
+uncompressed classic-TIFF hyperstacks with exact scalar samples and calibrated
+C/Z/T selection. Configure its manifest and select `org.qupathxx.imagej-tiff`.
+Saved projects bind the selected provider and reopen through the same ABI.
+
 The [native PNG plugin](../plugins/png/README.md) adds static PNG through the
 same image ABI, with separate original typed samples and display RGBA8.
 Its [delivery receipt](benchmarks/png-reader-plugin/README.md) covers the exact
@@ -131,6 +136,14 @@ declared axis order. A source-array index maps to its coordinate as
 padded positions from quantitative analysis.
 Use a new output path outside the store.
 
+The built-in NGFF 0.4 reader accepts centered, isotropic fractional stored
+levels with an exactly representable binary scale, a reduced numerator up
+to `INT32_MAX`, and a denominator up to 65,536. In the default coordinate
+mode it floors each level-zero origin divided by the scale to obtain the
+first stored sample. The level's saved physical transform stays in the raw
+export report. The 2.5× profile is verified for raw crops and viewport reads.
+[Fractional NGFF fixture](current-task.md#verified-locally---read-the-stored-fractional-ngff-pyramid)
+
 ```powershell
 qupathxx_region --reader ome-zarr --raw IMAGE.ome.zarr CROP.npy --z 1 --time 0 --width 64 --height 64 --with-validity
 ```
@@ -189,6 +202,23 @@ without a timestamp. Crops with no known channel times omit the field. The
 verifier requires the exact channel count, at least one known time, and finite
 numeric values for all known times.
 Sources with a common acquisition time still use `acquisition_timepoint_seconds`.
+For OME-TIFF and OME-Zarr crops on a declared regular time axis, the
+receipt reports seconds at the crop's selected index in the input image.
+Native OME-Zarr 0.4 includes the input time translation in either XY coordinate
+mode. Explicit source times, including partial channel tables, take precedence.
+
+An attached TIFF transparency SubIFD is a display mask. Raw NumPy export
+preserves stored component samples, and its validity marks source coverage.
+Use saved `--project-region` PAM export to retain the mask as display alpha.
+Raw image writers refuse selections with an attached mask because their
+output profiles do not carry it.
+
+For native indexed TIFF and PNG, NumPy export preserves the palette indices
+and saved PAM export resolves them to the source display colors.
+The dedicated indexed TIFF writer preserves UInt8 TIFF indices and the
+original color table. The indexed PNG writer preserves indices, palette
+transparency and bit depth through PNG reader 1.1.0 and a matching host.
+Other raw image writers refuse indexed selections whose palettes they cannot carry.
 
 Run `qupathxx_region --extract-raw-bundle CROP.zip CROP.npy` to recover the
 exact `raw.npy` member and print its receipt. Extraction uses the same offline

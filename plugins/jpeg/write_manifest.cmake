@@ -1,4 +1,4 @@
-foreach(required MODULE_FILE PROFILE OUTPUT)
+foreach(required MODULE_FILE VERSION PROFILE OUTPUT)
   if(NOT DEFINED ${required} OR "${${required}}" STREQUAL "")
     message(FATAL_ERROR "Missing JPEG plugin manifest input: ${required}")
   endif()
@@ -16,7 +16,7 @@ file(WRITE "${OUTPUT}" "{\n"
   "  \"plugins\": [{\n"
   "    \"provider_id\": \"org.qupathxx.jpeg\",\n"
   "    \"display_name\": \"JPEG\",\n"
-  "    \"version\": \"1.0.0\",\n"
+  "    \"version\": \"${VERSION}\",\n"
   "    \"contract\": \"jpeg8-oriented-decoded-samples/1\",\n"
   "    \"abi\": 1,\n"
   "    \"profile\": \"${PROFILE}\",\n"

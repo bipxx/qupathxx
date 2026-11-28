@@ -384,17 +384,15 @@ void ngff05_array(const std::vector<std::uint8_t>& metadata,const std::vector<st
     // for missing chunks, including the full unsigned 64-bit range.
 }
 
-void ngff05_pyramid(const ZarrMetadata& metadata,const OmeZarrLevel& level,double down){
+void validate_centered_pyramid(const ZarrMetadata& metadata,const OmeZarrLevel& level,double down,
+                               const NgffPyramidScale& factor){
     const auto& base=metadata.arrays.front().level;
-    const auto factor=static_cast<std::uint64_t>(down);
     for(const auto axis:{metadata.x,metadata.y}){
         const auto shift=(down-1)*0.5*base.scale[axis];
-        zarr_require(std::isfinite(shift) && level.translation[axis]==shift,
-            "Zarr3 pyramid translation does not match the pixel-center lattice");
-        const auto width=base.shape[axis]/factor;
-        const auto remainder=base.shape[axis]%factor;
-        zarr_require(level.shape[axis]>=width && level.shape[axis]<=width+(remainder!=0),
-            "Zarr3 pyramid shape does not match the pixel-center lattice");
+        zarr_require(std::isfinite(shift) && level.translation[axis]-base.translation[axis]==shift,
+            "Pyramid translation does not match the pixel-center lattice");
+        zarr_require(factor.matches_extent(base.shape[axis],level.shape[axis]),
+            "Pyramid shape does not match the pixel-center lattice");
     }
 }
 
@@ -495,10 +493,12 @@ ZarrMetadata zarr_metadata(const ZarrStore& store,const std::atomic<bool>* cance
         l.scale.assign(axes.size(),1);l.translation.assign(axes.size(),0);transforms(d.at("coordinateTransformations"),l.scale,l.translation,true);if(m.contains("coordinateTransformations"))transforms(m.at("coordinateTransformations"),l.scale,l.translation,false);
         if(result.c>=0)zarr_require(l.scale[result.c]==1 && l.translation[result.c]==0,"nonidentity channel transform unsupported");
         if(!result.arrays.empty()){
-            const auto& base=result.arrays.front();zarr_require(a.type==base.type,"mixed pyramid dtypes unsupported");const auto down=l.scale[result.x]/base.level.scale[result.x];zarr_require(std::isfinite(down) && down>=1 && down==std::floor(down) && down<=INT32_MAX && l.scale[result.x]==base.level.scale[result.x]*down && l.scale[result.y]==base.level.scale[result.y]*down,"unsupported anisotropic/nonintegral pyramid geometry");
+            const auto& base=result.arrays.front();zarr_require(a.type==base.type,"mixed pyramid dtypes unsupported");const auto down=l.scale[result.x]/base.level.scale[result.x];
+            const auto factor=NgffPyramidScale::from_double(down);
+            zarr_require(factor && l.scale[result.x]==base.level.scale[result.x]*down && l.scale[result.y]==base.level.scale[result.y]*down,"unsupported anisotropic or nonrepresentable pyramid geometry");
             zarr_require(down>result.raw.levels.back().downsample,"pyramid levels must increase");
             for(int i:{result.c,result.z,result.t})if(i>=0)zarr_require(l.shape[i]==base.level.shape[i] && l.scale[i]==base.level.scale[i] && l.translation[i]==base.level.translation[i],"nonspatial pyramid axes changed");
-            if(modern)ngff05_pyramid(result,l,down);
+            if(modern || factor->denominator!=1)validate_centered_pyramid(result,l,down,*factor);
             result.raw.levels.push_back({std::int64_t(l.shape[result.x]),std::int64_t(l.shape[result.y]),down});
         }else{
             if(modern)for(const auto shift:l.translation)zarr_require(shift==0,"Zarr3 base origin is not representable by the reader ABI");

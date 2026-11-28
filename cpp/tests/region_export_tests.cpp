@@ -1,6 +1,7 @@
 #include "qupathxx/region_export.hpp"
 #include "qupathxx/workflow.hpp"
 #include "fluorescence_fixture.hpp"
+#include "../filesystem_access.hpp"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -139,8 +140,8 @@ int main() {
         const auto display = server->read_region({0, 0, 0, 2, 2});
         save_region_pam(display, pam.u8string(), server->reader_source());
         const auto encoded = bytes(pam);
-        const auto payload = encoded.find("ENDHDR\n") + 7;
-        check(payload >= 7 && encoded.substr(payload) ==
+        const auto header_end = encoded.find("ENDHDR\n");
+        check(header_end != std::string::npos && encoded.substr(header_end + 7) ==
                                   std::string(reinterpret_cast<const char*>(display.bytes().data()),
                                               display.bytes().size()),
               "Shared PAM export changed display pixels");
@@ -156,6 +157,8 @@ int main() {
             save_region_pam(display, cancelled_pam.u8string(), server->reader_source(), &cancelled);
         });
         check(!fs::exists(cancelled_pam), "Cancelled PAM export left output");
+        server->close();
+        fs::remove_all(detail::access_path(root, true));
         std::cout << "Native raw-file export: typed validation, exact TIFF array/schema, "
                      "new-only/protected inputs and cancel refusals pass\n";
         std::cout << "Native PAM export: exact pixels, atomic/new-only, protected hard links and "

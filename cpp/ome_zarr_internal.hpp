@@ -1,6 +1,7 @@
 #pragma once
 #include "qupathxx/ome_zarr.hpp"
 #include "qupathxx/source_identity.hpp"
+#include "ngff_pyramid_scale.hpp"
 #include <nlohmann/json.hpp>
 #include <array>
 #include <filesystem>

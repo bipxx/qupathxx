@@ -2,10 +2,12 @@
 """Verify the native scientific grayscale PNG crop against two readers."""
 
 import argparse
+from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
 import struct
+import sqlite3
 import subprocess
 import zlib
 
@@ -16,6 +18,7 @@ import tifffile
 
 WRITER = "org.qupathxx.png-gray-writer"
 READER = "org.qupathxx.png"
+INDEXED_WRITER = "org.qupathxx.png-indexed-writer"
 
 
 def sha(path):
@@ -41,6 +44,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("bin", "writer_manifest", "reader_manifest", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
+    parser.add_argument("--indexed-manifest", type=lambda path: Path(path).resolve())
+    parser.add_argument("--legacy-reader", type=lambda path: Path(path).resolve())
     args = parser.parse_args()
     root = args.output / "保存"
     root.mkdir(parents=True)
@@ -134,6 +139,29 @@ def main():
     digest = sha(output)
     run("existing", *writer, *saved, output, *crop, "--writer", WRITER, expected="nothing was replaced")
     run("protect-source", *writer, *saved, source, *crop, "--writer", WRITER, expected="output must not replace")
+    indexed = root / "indexed-source.png"
+    indices = (np.indices((8, 12)).sum(axis=0) % 4).astype(np.uint8)
+    palette = np.zeros((256, 3), dtype=np.uint8)
+    palette[:4] = [[250, 250, 250], [15, 80, 225], [40, 200, 30], [230, 18, 80]]
+    with Image.frombytes("P", (12, 8), indices.tobytes()) as image:
+        image.putpalette(palette.ravel().tolist())
+        image.save(indexed)
+    run("indexed-png-refuse", cli, "--reader-plugins", args.reader_manifest,
+        "--format-plugins", args.writer_manifest, "--reader", READER, "--raw", indexed, refused,
+        "--width", 6, "--height", 4, "--writer", WRITER, expected="cannot preserve the indexed source palette")
+    indexed_raw = root / "indexed-raw.npy"
+    run("indexed-png-raw", *reader, "--raw", indexed, indexed_raw, "--width", 6, "--height", 4)
+    np.testing.assert_array_equal(np.load(indexed_raw)[..., 0], indices[:4, :6], strict=True)
+    indexed_project = root / "indexed-source.qpx"
+    run("indexed-png-link", project_cli, "--reader-plugins", args.reader_manifest, "project-create", indexed,
+        indexed_project, "--reader", READER)
+    indexed_display = root / "indexed-display.pam"
+    run("indexed-png-display", cli, "--reader-plugins", args.reader_manifest, "--project-region", indexed_project,
+        1, 0, 0, 0, 6, 4, indexed_display)
+    rgba = np.concatenate((palette[indices[:4, :6]], np.full((4, 6, 1), 255, dtype=np.uint8)), axis=2)
+    assert indexed_display.read_bytes().split(b"ENDHDR\n", 1)[1] == rgba.tobytes()
+    if args.indexed_manifest:
+        check_indexed_roundtrip(run, root, cli, project_cli, args)
     assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
     assert sha(output) == digest and {p: sha(p) for p in originals} == originals
     entry, = json.loads(args.writer_manifest.read_bytes())["plugins"]
@@ -141,6 +169,69 @@ def main():
     print(json.dumps({"passed": True, "checks": checks, "region_sha256": sha(cli),
                       "catalog_host_sha256": sha(project_cli), "module_sha256": entry["module"]["sha256"],
                       "reader_manifest_sha256": sha(args.reader_manifest), "pillow_version": Image.__version__}))
+
+
+def check_indexed_roundtrip(run, root, cli, project_cli, args):
+    writer = ("--format-plugins", args.indexed_manifest)
+    read = ("--reader-plugins", args.reader_manifest)
+    catalog = run("indexed-roundtrip-catalog", project_cli, *writer, "catalog")
+    admitted, = catalog["providers"]
+    assert admitted["provider_id"] == INDEXED_WRITER and not catalog["diagnostics"]
+    assert admitted["module_sha256"] == sha(args.indexed_manifest.with_name("qpx_png_indexed_writer.dll"))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    refused = root / "indexed-legacy-refused.png"
+    for depth, width, count in ((1, 13, 2), (2, 8205, 4), (4, 19, 9), (8, 33013, 17)):
+        label = f"indexed-{depth}bit"
+        height = 4
+        indices = ((np.indices((height, width)).sum(axis=0) +
+                    np.arange(height)[:, None]) % count).astype(np.uint8)
+        palette = bytes((i * 37 + 11) % 256 for i in range(count * 3))
+        alpha = b"" if depth == 8 else bytes((i * 71) % 256 for i in range(count - 1))
+        per_byte = 8 // depth
+        padded = np.pad(indices, ((0, 0), (0, (-width) % per_byte)))
+        shift = np.arange(per_byte - 1, -1, -1, dtype=np.uint8) * depth
+        packed = np.bitwise_or.reduce(padded.reshape(height, -1, per_byte) << shift, axis=2)
+        source = root / f"{label}.png"
+        payload = b"".join(b"\0" + row.tobytes() for row in packed)
+        ihdr = struct.pack(">IIBBBBB", width, height, depth, 3, 0, 0, 0)
+        phys = struct.pack(">IIB", 4000000, 2000000, 1)
+        source.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"pHYs", phys) +
+                           chunk(b"PLTE", palette) + (chunk(b"tRNS", alpha) if alpha else b"") +
+                           chunk(b"IDAT", zlib.compress(payload)) + chunk(b"IEND", b""))
+        project = root / f"{label}.qpx"
+        run(f"{label}-link", project_cli, *read, "project-create", source, project, "--reader", READER)
+        with closing(sqlite3.connect(project)) as db, db:
+            db.execute("UPDATE images SET cal_x=0.8, cal_y=1.6 WHERE id=1")
+        crop = ("--x", 1, "--y", 1, "--width", width - 2, "--height", 2)
+        expected = indices[1:3, 1:-1]
+        with Image.open(source) as image:
+            rgba = np.asarray(image.convert("RGBA"))[1:3, 1:-1].copy()
+        for mode, route, ppm in (
+            ("direct", ("--reader", READER, "--raw", source), (4000000, 2000000)),
+            ("saved", ("--raw-project", project, 1), (1250000, 625000)),
+        ):
+            out = root / f"{label}-{mode}.png"
+            run(f"{label}-{mode}", cli, *read, *writer, *route, out, *crop, "--writer", INDEXED_WRITER)
+            records = list(chunks(out))
+            assert records[0] == (b"IHDR", struct.pack(">IIBBBBB", width - 2, 2, depth, 3, 0, 0, 0))
+            assert [value for kind, value in records if kind == b"PLTE"] == [palette]
+            assert [value for kind, value in records if kind == b"tRNS"] == ([alpha] if alpha else [])
+            assert (b"pHYs", struct.pack(">IIB", *ppm, 1)) in records
+            with Image.open(out) as image:
+                assert image.mode == "P"
+                np.testing.assert_array_equal(np.asarray(image), expected, strict=True)
+                np.testing.assert_array_equal(np.asarray(image.convert("RGBA")), rgba, strict=True)
+            native = root / f"{label}-{mode}.npy"
+            run(f"{label}-{mode}-reopen", cli, *read, "--reader", READER, "--raw", out, native)
+            np.testing.assert_array_equal(np.load(native)[..., 0], expected, strict=True)
+        if args.legacy_reader and depth == 1:
+            run("indexed-legacy-reader", cli, "--reader-plugins", args.legacy_reader, *writer,
+                "--reader", READER, "--raw", source, refused, *crop, "--writer", INDEXED_WRITER,
+                expected="requires an indexed source from the native PNG reader with palette export")
+    assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
 
 
 if __name__ == "__main__":

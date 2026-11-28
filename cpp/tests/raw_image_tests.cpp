@@ -6,6 +6,7 @@
 #include "qupathxx/raw_tables.hpp"
 #include "qupathxx/tma.hpp"
 #include "../raw_analysis_internal.hpp"
+#include "../filesystem_access.hpp"
 #include "qupathxx/core.hpp"
 #include <algorithm>
 #include <atomic>
@@ -374,7 +375,9 @@ int main() {
                 check(batch_checkpoint_csv(first.images[0].path).find("qpx.raw-analysis-csv/1")!=std::string::npos);
                 const auto resumed=run_project_batch(captured,output.u8string());if(resumed.state!="succeeded") throw std::runtime_error(resumed.error+(resumed.images.empty()?"":resumed.images[0].error));
                 check(resumed.reused==1 && resumed.images[0].raw_tiles==0 && resumed.images[0].raw_hashed_tiles==1 && resumed.images[0].path==first.images[0].path);
-                check(output.parent_path()==fs::current_path());fs::remove_all(output);
+                check(output.parent_path()==fs::current_path());
+                // Checkpoint names below this directory can exceed MAX_PATH.
+                fs::remove_all(detail::access_path(output,true));
             }
             if(has_project()) {
                 Project project;const auto first_image=project.add_tiff_image(path.u8string(),TiffOpenOptions{},"Grid A");
@@ -400,7 +403,8 @@ int main() {
                     check(record->result->grid() && record->result->statistics().means[0]==26448. && record->result->grid()->grid.x().context()==1);
                 }
                 check(project.document(first_image)->raw_analysis_record_count()==0 && project.document(second_image)->raw_analysis_record_count()==0);
-                check(folder.parent_path()==fs::current_path());fs::remove_all(folder);
+                check(folder.parent_path()==fs::current_path());
+                fs::remove_all(detail::access_path(folder,true));
                 std::cout<<"Raw grid TIFF batch distinct recipe, interrupted checkpoint resume and hash-only typed CSV passed\n";
             }
             auto alternate=*server->tiff_view();alternate.upper={40000,40000,40000};auto projected=server->with_tiff_view(alternate);

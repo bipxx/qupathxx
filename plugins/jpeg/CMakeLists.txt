@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(qupathxx_jpeg_reader_plugin VERSION 1.0.0 LANGUAGES C CXX)
+project(qupathxx_jpeg_reader_plugin VERSION 1.1.0 LANGUAGES C CXX)
 
 set(QUPATHXX_READER_PLUGIN_KIT_PREFIX "" CACHE PATH "Relocated ReaderPluginKit prefix")
 set(QUPATHXX_JPEG_SOURCE_DIR "" CACHE PATH "Verified libjpeg-turbo3.1.3 code selection")
@@ -96,6 +96,7 @@ target_include_directories(qpx_jpeg_plugin PRIVATE
 target_link_libraries(qpx_jpeg_plugin PRIVATE qpx_jpeg_codec)
 add_custom_command(TARGET qpx_jpeg_plugin POST_BUILD COMMAND "${CMAKE_COMMAND}"
   "-DMODULE_FILE=$<TARGET_FILE:qpx_jpeg_plugin>"
+  "-DVERSION=${PROJECT_VERSION}"
   "-DPROFILE=windows-x64-msvc${QUPATHXX_READER_PLUGIN_MSVC_VERSION}-release-md"
   "-DOUTPUT=$<TARGET_FILE_DIR:qpx_jpeg_plugin>/reader-plugins.json"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/write_manifest.cmake" VERBATIM)

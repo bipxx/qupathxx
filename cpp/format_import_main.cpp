@@ -22,6 +22,7 @@
 #include "expression_matrix_external_save.hpp"
 #include "project_plugin.hpp"
 #include "project_export_guard.hpp"
+#include "project_raw_view_json.hpp"
 #include "project_source_internal.hpp"
 #include "reader_plugin.hpp"
 #include "reader_plugin_link.hpp"
@@ -229,10 +230,6 @@ int qupath_project_command(const std::vector<std::string>& args) {
     std::cout<<report.dump()<<'\n';
     return 0;
 }
-json project_raw_view_json(const qpx::TiffView& view) {
-    return {{"series",view.series},{"z",view.z},{"t",view.t},{"channels",view.channels},
-            {"lower",view.lower},{"upper",view.upper}};
-}
 template<class T> std::array<T,3> project_display_triplet(std::string_view value,const std::string& flag) {
     std::array<T,3> result{};
     for(std::size_t i=0;i<result.size();++i) {
@@ -325,7 +322,7 @@ int project_images(const std::vector<std::string>& args,bool has_reader_manifest
                   {"width",image.width},{"height",image.height},{"source",image.source_path},
                   {"embedded",image.embedded},{"available",image.available},{"objects",document->object_count()}};
         if(const auto view=document->server()->raw_view())
-            row["view"]=project_raw_view_json(*view);
+            row["view"]=qpx::detail::project_raw_view_json(*view);
         if(const auto link=qpx::detail::plugin_link_of(*document->server())) {
             const auto& options=link->implementation.options;
             row["reader_plugin"]={{"options",options.empty()?json::object():json::parse(options)},

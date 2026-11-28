@@ -1,6 +1,6 @@
 # Native PNG reader plugin
 
-`org.qupathxx.png` version `1.0.0`, contract `png-static-native-samples/1`, is an
+`org.qupathxx.png` version `1.1.0`, contract `png-static-native-samples/1`, is an
 independently built image reader for the existing native C ABI. It links private
 static libpng1.6.59 and prefixed zlib1.3.2, with no application-core library link.
 Python is not a product or decoder dependency. The source-scoped
@@ -76,6 +76,10 @@ libpng code-member downloads; zlib must already be supplied. No upstream images,
 models, contrib implementations or automatic runtime downloads are required.
 The source package supplies `source/deps/libpng`, `source/deps/zlib` and the
 relocated `source/reader-plugin-kit`; these can be used directly without Python.
+
+The 1.1.0 reader also exposes the exact indexed PLTE and tRNS payloads and
+source bit depth through an optional callback on the same decoded handle.
+Saved links continue to verify their recorded reader module identity.
 
 Build in a matching Visual Studio developer shell, substituting absolute paths:
 

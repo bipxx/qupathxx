@@ -1,5 +1,6 @@
 #include "qupathxx/ome_zarr.hpp"
 #include "qupathxx/workflow.hpp"
+#include "../filesystem_access.hpp"
 #include <nlohmann/json.hpp>
 #include <filesystem>
 #include <fstream>
@@ -41,7 +42,8 @@ void scalar(const std::string& fixture,SampleType type){
     },data.storage());
 }
 int main(){try{
-    const auto root=fs::current_path()/("ome-zarr-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));fs::create_directory(root);
+    const auto root=fs::current_path()/("ome-zarr-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    check(fs::create_directory(root),"Cannot create OME-Zarr test directory");
     for(const std::string name:{"plain","little-c-zlib","big-f-gzip"})rich(fs::path(QPX_ZARR_FIXTURES)/name);
     for(const auto& item:std::vector<std::pair<std::string,SampleType>>{{"u1",SampleType::UInt8},{"u2",SampleType::UInt16},{"i1",SampleType::Int8},{"i2",SampleType::Int16},{"u4",SampleType::UInt32},{"i4",SampleType::Int32},{"u8",SampleType::UInt64},{"i8",SampleType::Int64},{"f4",SampleType::Float32},{"f8",SampleType::Float64}})scalar(item.first,item.second);
     for(int mode=0;mode<13;++mode){const auto path=copy_fixture(root,"invalid-"+std::to_string(mode));auto attrs=json(path/".zattrs"),array=json(path/"0/.zarray");
@@ -61,5 +63,6 @@ int main(){try{
     OmeZarrOptions limited;limited.max_files=1;rejects([&]{OmeZarrSource too_many((fs::path(QPX_ZARR_FIXTURES)/"plain").u8string(),limited);});limited={};limited.inventory_bytes=1;rejects([&]{OmeZarrSource too_large((fs::path(QPX_ZARR_FIXTURES)/"plain").u8string(),limited);});
     const auto translated=copy_fixture(root,"translated");auto attrs=json(translated/".zattrs");attrs["multiscales"][0]["datasets"][1]["coordinateTransformations"][1]["translation"][4]=20.75;write(translated/".zattrs",attrs);OmeZarrSource shifted(translated.u8string());RawRegionRequest r;r.region={0,0,1,3,1};const auto data=shifted.read(r);check(data.valid()==std::vector<std::uint8_t>{0,1,1} && std::get<std::vector<std::uint16_t>>(data.storage())==std::vector<std::uint16_t>{0,0,2},"Pyramid translation was ignored or guessed");
     const auto large=copy_fixture(root,"large-origin");auto origin=json(large/".zattrs");for(auto& dataset:origin["multiscales"][0]["datasets"])dataset["coordinateTransformations"][1]["translation"][4]=1e20;write(large/".zattrs",origin);OmeZarrSource huge_origin(large.u8string());r.region={1,1,0,2,1};check(std::get<std::vector<std::uint16_t>>(huge_origin.read(r).storage())==std::vector<std::uint16_t>{11,12},"Large common physical origin erased pixel coordinates");
+    fs::remove_all(detail::access_path(root,true));
     std::cout<<"Native NGFF0.4/Zarr2 scalar/CZT/scale/origin/endian/C-F/chunks/fill/codec/guard/bounds checks pass\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

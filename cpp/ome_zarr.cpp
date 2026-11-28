@@ -220,7 +220,13 @@ std::array<std::int64_t,2> OmeZarrSource::region_level_origin(const RawRegionReq
     const auto& l=m.arrays[std::size_t(r.region.level)].level;
     const auto& base=m.arrays.front().level;
     const auto modern=data_->store.layout()==detail::NgffLayout::v05;
-    const auto factor=std::int64_t(m.raw.levels[std::size_t(r.region.level)].downsample);
+    const auto scale=m.raw.levels[std::size_t(r.region.level)].downsample;
+    if(scale!=std::floor(scale)) {
+        // Fractional levels were admitted on the centered lattice at open.
+        const auto factor=*detail::NgffPyramidScale::from_double(scale);
+        return {factor.floor_index(r.region.x),factor.floor_index(r.region.y)};
+    }
+    const auto factor=std::int64_t(scale);
     const auto start=[&](int axis,std::int64_t p){
         // Cancel a shared physical origin before arithmetic. Multiplying p then
         // adding/subtracting a large origin loses even small pixel coordinates.

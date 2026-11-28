@@ -45,8 +45,8 @@ void selection_baseline() {
     const Case cases[]={
         {"a.ppm","ppm","ppm","ppm","ppm","ppm","ppm","ppm"},
         {"A.PPM","ppm","ppm","ppm","ppm","ppm","ppm","ppm"},
-        {"s.zarr","ome-zarr","ome-zarr","openslide","openslide","ome-zarr",nullptr,"openslide"},
-        {"S.ZARR","ome-zarr","ome-zarr","openslide","openslide","ome-zarr",nullptr,"openslide"},
+        {"s.zarr","ome-zarr","ome-zarr","openslide","openslide","ome-zarr",nullptr,"ome-zarr"},
+        {"S.ZARR/","ome-zarr","ome-zarr","openslide","openslide","ome-zarr",nullptr,"ome-zarr"},
         {"x.ome.tif","tiff","openslide","tiff","openslide","tiff","tiff","tiff"},
         {"x.OME.TIFF","tiff","openslide","tiff","openslide","tiff","tiff","tiff"},
         {"x.ome.btf","tiff","openslide","tiff","openslide","tiff","tiff","tiff"},

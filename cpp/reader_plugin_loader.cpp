@@ -241,6 +241,10 @@ std::shared_ptr<const AdmittedReaderPlugin> admit(const Json& descriptor,const f
         if(!result->icc_profile)refuse("missing ICC profile ABI entry");
         package->callback(result->icc_profile);
     }
+    if(info.provider_id=="org.qupathxx.png") {
+        result->png_palette=reinterpret_cast<qpx_reader_png_palette_fn_v1>(GetProcAddress(module,"qpx_reader_png_palette_v1"));
+        if(result->png_palette)package->callback(result->png_palette);
+    }
     if(info.capabilities&QPX_READER_CAP_SOURCE_FILES) {
         const auto files_entry=reinterpret_cast<qpx_reader_files_entry_fn_v1>(GetProcAddress(module,"qpx_reader_files_entry_v1"));
         if(!files_entry)refuse("missing file-set ABI entry");package->callback(files_entry);

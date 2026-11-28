@@ -64,9 +64,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("bin_dir", "manifest", "legacy_manifest", "output"):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
-    for name in ("writer-manifest", "legacy-writer-manifest", "gray-alpha-writer-manifest"):
+    for name in ("writer-manifest", "legacy-writer-manifest", "gray-alpha-writer-manifest", "gray-writer-manifest"):
         parser.add_argument(f"--{name}", type=lambda path: Path(path).resolve())
     args = parser.parse_args()
+    if args.gray_writer_manifest and not args.writer_manifest:
+        parser.error("--gray-writer-manifest also requires --writer-manifest for the TIFF export checks")
     args.output.mkdir()
     root = args.output
     region = args.bin_dir / "qupathxx_region.exe"
@@ -140,6 +142,8 @@ def main():
     receipt = {"checks": checks, "module_sha256": provider["module"]["sha256"], "pillow": Image.__version__}
     if args.writer_manifest:
         receipt["writer_module_sha256"] = check_export(args, run, direct, project, cases, profiles)
+    if args.gray_writer_manifest:
+        check_tiff_export(args, run, region, host, direct, cases, profiles)
     print(json.dumps(receipt, indent=2))
 
 
@@ -207,6 +211,54 @@ def check_export(args, run, direct, project, cases, profiles):
     module = args.writer_manifest.parent / entry["module"]["path"]
     assert sha256(module.read_bytes()).hexdigest() == entry["module"]["sha256"]
     return entry["module"]["sha256"]
+
+
+def check_tiff_export(args, run, region, host, direct, cases, profiles):
+    import tifffile
+
+    from check_png_writer import chunks
+
+    root = args.output
+    write = (region, "--format-plugins", args.writer_manifest)
+    for label, data in cases.items():
+        source, dest = root / f"tiff-{label}.tif", root / f"tiff-{label}-crop.png"
+        channels = data.shape[2]
+        tifffile.imwrite(source, data, photometric="rgb", iccprofile=profiles[label],
+                         extrasamples=("UNASSALPHA",) if channels == 4 else None,
+                         resolution=(40000, 20000), resolutionunit="CENTIMETER")
+        route = ("--reader", "tiff", "--raw", source)
+        if label == "rgba16":
+            project = root / "tiff-source.qpxproj"
+            run("tiff-project", host, "project-create", source, project, "--reader", "tiff")
+            route = ("--raw-project", project, 1)
+        run(f"tiff-{label}-export", *write, *route, dest, "--x", 1, "--width", 2,
+            "--channels", channels, "--writer", WRITER)
+        expected = data[:, 1:3]
+        records = list(chunks(dest))
+        assert (b"pHYs", PHYSICAL) in records
+        with Image.open(dest) as decoded:
+            assert decoded.info["icc_profile"] == profiles[label]
+            provenance = json.loads(decoded.text["QuPathxx raw crop"])
+            assert provenance["icc_profile_sha256"] == sha256(profiles[label]).hexdigest()
+            if label == "rgba16":
+                assert provenance["project"]["project_sha256"] == sha256(project.read_bytes()).hexdigest()
+        scanline = b"\0" + expected.astype(data.dtype.newbyteorder(">")).tobytes()
+        assert zlib.decompress(b"".join(payload for kind, payload in records if kind == b"IDAT")) == scanline
+        reopened = root / f"tiff-{label}-reopened.npy"
+        run(f"tiff-{label}-reopen", *direct, "--raw", dest, reopened, "--channels", channels)
+        actual = np.load(reopened)
+        assert actual.dtype == expected.dtype and actual.tobytes() == expected.tobytes()
+
+    refused = root / "tiff-refused.png"
+    for alpha in ("ASSOCALPHA", "UNSPECIFIED"):
+        source = root / f"tiff-{alpha.lower()}.tif"
+        tifffile.imwrite(source, cases["rgba8"], photometric="rgb", extrasamples=(alpha,), iccprofile=profiles["rgba8"])
+        run(f"tiff-{alpha.lower()}-refusal", *write, "--raw", source, refused, "--channels", 4, "--writer", WRITER,
+            refusal="requires an admitted source ICC profile")
+    run("tiff-gray-writer-refuses-profile-loss", region, "--format-plugins", args.gray_writer_manifest,
+        "--raw", root / "tiff-rgb16.tif", refused, "--channel", 0, "--writer", "org.qupathxx.png-gray-writer",
+        refusal="would discard the source ICC profile")
+    assert not refused.exists() and not list(root.glob("*.qpx-tmp-*"))
 
 
 if __name__ == "__main__":

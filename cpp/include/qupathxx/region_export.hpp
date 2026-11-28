@@ -3,6 +3,7 @@
 #include "qupathxx/source_identity.hpp"
 #include <optional>
 namespace qpx {
+enum class RawPyramidGrid { Stored, CropNearest };
 struct RawRegionExportOptions {
     // The legacy default is TIFF; other readers are always explicit.
     std::string reader = "tiff";
@@ -24,6 +25,9 @@ struct RawRegionExportOptions {
     // Explicit atomic image-writer budget. Omission retains 512 MiB.
     std::optional<std::uint64_t> writer_max_bytes;
     std::uint32_t pyramid_levels=1;
+    RawPyramidGrid pyramid_grid=RawPyramidGrid::Stored;
+    // Consecutive integer downsampling step for CropNearest. Omission uses 2.
+    std::optional<std::uint32_t> pyramid_factor;
     void validate() const;
 };
 struct RawRegionExportGrid {
@@ -52,6 +56,8 @@ struct RawRegionProjectSource {
     // Effective document spacing if it differs from acquisition calibration.
     // An empty quantity records an unknown axis, including a cleared override.
     std::optional<RawRegionProjectXY> xy = std::nullopt;
+    // Canonical native view descriptor for exports from a cropped TIFF frame.
+    std::string tiff_crop_view{};
 };
 struct RawRegionExportReport {
     std::string reader;
@@ -73,6 +79,9 @@ struct RawRegionExportReport {
     // Exact acquisition seconds in output channel order for the selected Z/T.
     // Missing TIFF channels are null. Empty when no channel timing is known.
     std::vector<std::optional<double>> acquisition_channel_times_seconds;
+    RawPyramidGrid pyramid_grid=RawPyramidGrid::Stored;
+    std::optional<std::uint32_t> pyramid_factor;
+    std::optional<double> regular_acquisition_timepoint_seconds;
 };
 // New-only atomic NumPy array or ZIP bundle export through the native readers.
 // Observed primary/companion files or an identified native directory store

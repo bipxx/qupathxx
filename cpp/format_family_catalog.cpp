@@ -48,6 +48,7 @@ std::string format_family_catalog_json() {
             row["export_explicit_time"]=image_writer_explicit_time_abi(value.abi);
             row["export_pyramid"]=image_writer_pyramid_abi(value.abi);
             if(provider->image_file_plane_times || provider->image_directory_plane_times)row["export_plane_times"]=true;
+            if(provider->image_directory_scaled_pyramid)row["export_fractional_pyramid_scales"]=true;
             if(value.abi==QPX_IMAGE_WRITER_ABI_V9)row["export_icc_profile"]=true;
             if(value.abi==QPX_IMAGE_WRITER_ABI_V10)row["export_preview"]=true;
             images.push_back(std::move(row));

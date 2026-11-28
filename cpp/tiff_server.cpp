@@ -1,5 +1,6 @@
 #include "qupathxx/raw_image.hpp"
 #include "reader_file_guard.hpp"
+#include "reader_plugin.hpp"
 #include "reader_provenance.hpp"
 #include "atomic_export.hpp"
 #include "utf8_text.hpp"
@@ -53,6 +54,11 @@ detail::OmeTiffSelectedTimes detail::ome_tiff_selected_times(const ImageServer&,
     std::uint32_t,std::uint32_t,const std::atomic<bool>*) {return {};}
 std::vector<std::optional<double>> detail::ome_tiff_raw_crop_times(const ImageServer&,const RawRegionRequest&,
     const std::atomic<bool>*) {return {};}
+detail::TiffRasterSemantics detail::tiff_raster_semantics(const ImageServer&,const RawRegionRequest&,
+    std::uint32_t,std::uint32_t,std::uint32_t,const std::atomic<bool>*) {return {};}
+std::vector<std::uint16_t> detail::tiff_indexed_color_map(const ImageServer&,const RawRegionRequest&,
+    const std::atomic<bool>*) {return {};}
+detail::RawIccProfile detail::tiff_icc_profile(const ImageServer&,const RawRegionRequest&,const std::atomic<bool>*) {return {};}
 #else
 namespace {
 namespace fs=std::filesystem;
@@ -63,7 +69,7 @@ struct Ifd {
     std::uint16_t bits=0,format=SAMPLEFORMAT_UINT,samples=1,planar=PLANARCONFIG_CONTIG,photo=PHOTOMETRIC_MINISBLACK,orientation=ORIENTATION_TOPLEFT,compression=COMPRESSION_NONE;
     std::uint16_t fill_order=FILLORDER_MSB2LSB;
     std::uint32_t subfile_type=0;
-    bool tiled=false,alpha=false,associated_alpha=false;
+    bool tiled=false,alpha=false,associated_alpha=false,icc_profile=false;
     std::vector<std::uint64_t> sub;
     std::vector<Ifd> levels;
     std::shared_ptr<const Ifd> transparency_mask;
@@ -114,13 +120,28 @@ struct Ifd {
 struct RasterAxes {
     bool transpose,reverse_x,reverse_y;
     std::int64_t last_x,last_y;
-    explicit RasterAxes(const Ifd& d):
+    explicit RasterAxes(const Ifd& d,const TiffView& view):
         transpose(d.orientation>=ORIENTATION_LEFTTOP),
         reverse_x(d.orientation==ORIENTATION_TOPRIGHT || d.orientation==ORIENTATION_BOTRIGHT ||
                   d.orientation==ORIENTATION_RIGHTTOP || d.orientation==ORIENTATION_RIGHTBOT),
         reverse_y(d.orientation==ORIENTATION_BOTRIGHT || d.orientation==ORIENTATION_BOTLEFT ||
                   d.orientation==ORIENTATION_RIGHTBOT || d.orientation==ORIENTATION_LEFTBOT),
-        last_x(std::int64_t(transpose?d.height:d.width)-1),last_y(std::int64_t(transpose?d.width:d.height)-1) {}
+        last_x(std::int64_t(transpose?d.height:d.width)-1),last_y(std::int64_t(transpose?d.width:d.height)-1) {
+        const auto quarter_turns=view.quarter_turns_clockwise;
+        if(quarter_turns%2) {
+            std::swap(last_x,last_y);
+            std::swap(reverse_x,reverse_y);
+            transpose=!transpose;
+        }
+        if(quarter_turns==1 || quarter_turns==2)reverse_x=!reverse_x;
+        if(quarter_turns==2 || quarter_turns==3)reverse_y=!reverse_y;
+        if(view.reflect_x)reverse_x=!reverse_x;
+    }
+    std::uint16_t orientation() const {
+        constexpr std::uint16_t codes[2][4]={{ORIENTATION_TOPLEFT,ORIENTATION_TOPRIGHT,ORIENTATION_BOTLEFT,ORIENTATION_BOTRIGHT},
+                                             {ORIENTATION_LEFTTOP,ORIENTATION_RIGHTTOP,ORIENTATION_LEFTBOT,ORIENTATION_RIGHTBOT}};
+        return codes[transpose][unsigned(reverse_x)+2*unsigned(reverse_y)];
+    }
     std::pair<std::int64_t,std::int64_t> stored(std::int64_t x,std::int64_t y) const {
         if(reverse_x) x=last_x-x;
         if(reverse_y) y=last_y-y;
@@ -575,6 +596,8 @@ class TiffData final {
         std::uint16_t count=0;std::uint64_t* offsets=nullptr;if(TIFFGetField(handle_,TIFFTAG_SUBIFD,&count,&offsets)) {if(count>64) throw std::length_error("TIFF subresolution count exceeds 64");d.sub.assign(offsets,offsets+count);}
         std::uint16_t extras=0;std::uint16_t* extra=nullptr;
         if(TIFFGetField(handle_,TIFFTAG_EXTRASAMPLES,&extras,&extra) && d.samples==(d.photo==PHOTOMETRIC_RGB?4:2) && extras==1) {d.alpha=extra[0]==EXTRASAMPLE_ASSOCALPHA || extra[0]==EXTRASAMPLE_UNASSALPHA;d.associated_alpha=extra[0]==EXTRASAMPLE_ASSOCALPHA;}
+        std::uint32_t profile_bytes=0;void* profile=nullptr;
+        d.icc_profile=TIFFGetField(handle_,TIFFTAG_ICCPROFILE,&profile_bytes,&profile)!=0;
         return d;
     }
     void index(std::uint32_t metadata_file) {
@@ -716,7 +739,7 @@ class TiffData final {
         }
         for(auto index:selected) {const auto& root=roots_[index];if(root.width!=raw_->width || root.height!=raw_->height || root.type()!=raw_->sample_type || root.levels.size()!=raw_->levels.size()) throw std::invalid_argument("OME plane geometry/type/pyramid differs");
             for(std::size_t i=0;i<root.levels.size();++i) if(root.levels[i].width!=raw_->levels[i].width || root.levels[i].height!=raw_->levels[i].height) throw std::invalid_argument("OME plane subresolution dimensions differ");}
-        if(RasterAxes(reference).transpose) {
+        if(RasterAxes(reference,options_.view).transpose) {
             std::swap(raw_->width,raw_->height);
             std::swap(raw_->pixel_width_um,raw_->pixel_height_um);
             for(auto& level:raw_->levels) std::swap(level.width,level.height);
@@ -751,6 +774,8 @@ class TiffData final {
         const auto origin_x=floor_div(request.x,scale),origin_y=floor_div(request.y,scale);const auto width=raw_->levels[request.level].width,height=raw_->levels[request.level].height;
         const auto x0=std::max<std::int64_t>(0,origin_x),y0=std::max<std::int64_t>(0,origin_y),x1=std::min(width,origin_x+request.width),y1=std::min(height,origin_y+request.height);
         if(x0<x1 && y0<y1) {
+            const auto offset_x=options_.view.crop?options_.view.crop->x:0;
+            const auto offset_y=options_.view.crop?options_.view.crop->y:0;
             for(auto y=y0;y<y1;++y) std::fill_n(output.writable_valid().data()+std::size_t((y-origin_y)*request.width+x0-origin_x),std::size_t(x1-x0),std::uint8_t(1));
             std::visit([&](auto& values) {using T=typename std::decay_t<decltype(values)>::value_type;
                 const auto first=(std::size_t(r.t)*raw_->z_planes+r.z)*raw_->channels+r.first_channel;
@@ -764,9 +789,9 @@ class TiffData final {
                     if(!mask_ifd && d.planar==PLANARCONFIG_CONTIG)
                         while(end<r.channels && mapping_[first+end].ifd==m.ifd) ++end;
                     const auto samples=d.planar==PLANARCONFIG_SEPARATE?1:d.samples;
-                    const RasterAxes axes(d);
-                    const auto [ax,ay]=axes.stored(x0,y0);
-                    const auto [zx,zy]=axes.stored(x1-1,y1-1);
+                    const RasterAxes axes(d,options_.view);
+                    const auto [ax,ay]=axes.stored(x0+offset_x,y0+offset_y);
+                    const auto [zx,zy]=axes.stored(x1-1+offset_x,y1-1+offset_y);
                     const auto sx0=std::min(ax,zx),sy0=std::min(ay,zy);
                     const auto sx1=std::max(ax,zx)+1,sy1=std::max(ay,zy)+1;
                     const auto step=axes.output_step(request.width);
@@ -777,7 +802,7 @@ class TiffData final {
                             detail::export_checkpoint(cancelled);
                             const auto first_x=std::max(sx0,bx);
                             const auto [cx,cy]=axes.canvas(first_x,y);
-                            auto target=(cy-origin_y)*request.width+cx-origin_x;
+                            auto target=(cy-offset_y-origin_y)*request.width+cx-offset_x-origin_x;
                             if(d.packed_samples()) {
                                 const auto per_byte=8/d.bits;
                                 const auto mask=(1u<<d.bits)-1;
@@ -811,6 +836,22 @@ class TiffData final {
         if(root.packed_gray() || root.packed_mask()) return {0.,double((1u<<root.bits)-1)};
         return range(raw_->sample_type);
     }
+    void resolve_display_fields(TiffView& view) const {
+        if(view.channels[0]==-2) {
+            const bool rgb=roots_[mapping_.front().ifd].photo==PHOTOMETRIC_RGB;
+            view.channels=rgb?std::array<std::int32_t,3>{0,1,2}:std::array<std::int32_t,3>{0,0,0};
+        }
+        const auto limits=display_range();
+        for(std::size_t i=0;i<3;++i) {
+            if(view.channels[i]>=std::int32_t(raw_->channels))
+                throw std::out_of_range("TIFF display channel is outside the image");
+            if(std::isnan(view.lower[i])) {
+                view.lower[i]=limits.first;
+                view.upper[i]=limits.second;
+            }
+        }
+        view.validate(true);
+    }
     struct OpenInput {};
     TiffData(const std::string& path,TiffOpenOptions options,const std::atomic<bool>* cancelled,OpenInput)
         :path_(detail::export_path(path)),options_(std::move(options)),opening_cancel_(cancelled) {
@@ -821,14 +862,23 @@ public:
         :TiffData(path,std::move(options),cancelled,OpenInput{}) {
         try {
             load_file(path_);index(resolve_metadata(0));levels();view_=std::make_shared<TiffView>(options_.view);
+            if(view_->crop) {
+                const auto& crop=*view_->crop;
+                if(roots_[mapping_.front().ifd].orientation!=ORIENTATION_TOPLEFT)
+                    throw std::invalid_argument("TIFF crop requires top-left source orientation");
+                if(raw_->width!=crop.source_width || raw_->height!=crop.source_height)
+                    throw std::invalid_argument("TIFF crop source dimensions differ from the saved view");
+                raw_->width=crop.width;
+                raw_->height=crop.height;
+                raw_->levels={{crop.width,crop.height,1}};
+            }
             if(view_->z>=raw_->z_planes || view_->t>=raw_->timepoints) throw std::out_of_range("TIFF display Z/time index is outside the image");
-            if(view_->channels[0]==-2) {const bool rgb=roots_[mapping_.front().ifd].photo==PHOTOMETRIC_RGB;view_->channels=rgb?std::array<std::int32_t,3>{0,1,2}:std::array<std::int32_t,3>{0,0,0};}
-            const auto limits=display_range();for(std::size_t i=0;i<3;++i) {if(view_->channels[i]>=std::int32_t(raw_->channels)) throw std::out_of_range("TIFF display channel is outside the image");if(std::isnan(view_->lower[i])) {view_->lower[i]=limits.first;view_->upper[i]=limits.second;}}
-            view_->validate(true);display_.width=raw_->width;display_.height=raw_->height;display_.levels=raw_->levels;display_.pixel_width_um=raw_->pixel_width_um;display_.pixel_height_um=raw_->pixel_height_um;display_.vendor="TIFF / "+sample_name(raw_->sample_type);
+            resolve_display_fields(*view_);
+            display_.width=raw_->width;display_.height=raw_->height;display_.levels=raw_->levels;display_.pixel_width_um=raw_->pixel_width_um;display_.pixel_height_um=raw_->pixel_height_um;display_.vendor="TIFF / "+sample_name(raw_->sample_type);
             for(const auto& file:files_) file->opening_guard->verify();detail::export_checkpoint(cancelled);
-            auto descriptor=tiff_view_encode(*view_);descriptor.resize(descriptor.size()-64);
-            if(files_.size()==1) source_=make_reader_source("tiff:"+descriptor,path_,"single_file",files_[0]->version);
-            else {std::vector<FileVersion> companions;for(std::size_t i=1;i<files_.size();++i) companions.push_back(*files_[i]->version);source_=make_compound_reader_source("tiff:"+descriptor,path_,files_[0]->version,std::move(companions));}
+            const auto identity=detail::tiff_view_source_identity(*view_);
+            if(files_.size()==1) source_=make_reader_source(identity,path_,"single_file",files_[0]->version);
+            else {std::vector<FileVersion> companions;for(std::size_t i=1;i<files_.size();++i) companions.push_back(*files_[i]->version);source_=make_compound_reader_source(identity,path_,files_[0]->version,std::move(companions));}
             for(std::size_t i=0;i<files_.size();++i) {
                 auto& file=*files_[i];
                 file.opening_guard.reset();
@@ -872,10 +922,12 @@ public:
     }
     TiffView resolve_view(TiffView view,const std::atomic<bool>* cancelled) const {
         detail::export_checkpoint(cancelled);view.validate();if(view.series!=raw_->series || view.z>=raw_->z_planes || view.t>=raw_->timepoints) throw std::out_of_range("TIFF display selection is outside this series");
+        if(view.quarter_turns_clockwise!=options_.view.quarter_turns_clockwise || view.reflect_x!=options_.view.reflect_x ||
+           !(view.crop==options_.view.crop))
+            throw std::invalid_argument("Changing TIFF rotation or crop requires opening a new image canvas");
         auto guards=guard_files(cancelled);
-        if(view.channels[0]==-2) {const bool rgb=roots_[mapping_.front().ifd].photo==PHOTOMETRIC_RGB;view.channels=rgb?std::array<std::int32_t,3>{0,1,2}:std::array<std::int32_t,3>{0,0,0};}
-        const auto limits=display_range();for(std::size_t i=0;i<3;++i) {if(view.channels[i]>=std::int32_t(raw_->channels)) throw std::out_of_range("TIFF display channel is outside the image");if(std::isnan(view.lower[i])) {view.lower[i]=limits.first;view.upper[i]=limits.second;}}
-        view.validate(true);verify_guards(guards);detail::export_checkpoint(cancelled);return view;
+        resolve_display_fields(view);
+        verify_guards(guards);detail::export_checkpoint(cancelled);return view;
     }
     const ImageMetadata& metadata() const {return display_;}
     std::shared_ptr<const RawImageMetadata> raw_metadata(const std::atomic<bool>* cancelled=nullptr) const {detail::export_checkpoint(cancelled);return raw_;}
@@ -887,10 +939,90 @@ public:
     std::optional<detail::OmeTiffRoiFrame> roi_frame(const std::string& sha256) const {
         const auto at=roi_images_.find(sha256);
         if(at==roi_images_.end()) return {};
+        if(options_.view.crop)throw std::invalid_argument("OME source ROI coordinates require an uncropped TIFF view");
         const auto& root=roots_[mapping_.front().ifd];
-        const RasterAxes axes(root);
-        return detail::OmeTiffRoiFrame{at->second,root.width,root.height,root.orientation,
+        const RasterAxes axes(root,options_.view);
+        return detail::OmeTiffRoiFrame{at->second,root.width,root.height,axes.orientation(),
                                       axes.transpose,axes.reverse_x,axes.reverse_y};
+    }
+    detail::TiffRasterSemantics raster_semantics(const RawRegionRequest& request,std::uint32_t z_count,
+        std::uint32_t time_count,std::uint32_t level_count,const std::atomic<bool>* cancelled) const {
+        request.validate(*raw_);
+        if(z_count>raw_->z_planes-request.z || time_count>raw_->timepoints-request.t ||
+           level_count>raw_->levels.size()-std::size_t(request.region.level))
+            throw std::invalid_argument("TIFF color metadata selection exceeds the source axes");
+        detail::TiffRasterSemantics result;
+        const auto color=[&](const Ifd& dir,std::uint32_t sample) {
+            result.icc_or_associated_alpha|=dir.icc_profile || dir.associated_alpha;
+            result.selected_straight_alpha|=dir.alpha && !dir.associated_alpha && sample+1==dir.samples;
+        };
+        for(std::uint32_t t=0;t<time_count;++t) for(std::uint32_t z=0;z<z_count;++z) {
+            workflow_checkpoint(cancelled);
+            const auto offset=(std::size_t(request.t+t)*raw_->z_planes+request.z+z)*raw_->channels+request.first_channel;
+            for(std::uint32_t c=0;c<request.channels;++c) {
+                const auto& entry=mapping_.at(offset+c);
+                const auto& dir=roots_.at(entry.ifd);
+                color(dir,entry.sample);
+                for(std::uint32_t level=0;level<level_count;++level) {
+                    const auto& ifd=dir.levels.at(std::size_t(request.region.level)+level);
+                    color(ifd,entry.sample);
+                    result.transparency_mask|=bool(ifd.transparency_mask);
+                    result.palette_indices|=ifd.photo==PHOTOMETRIC_PALETTE;
+                    if(ifd.photo==PHOTOMETRIC_MINISWHITE) {
+                        result.white_is_zero=true;
+                        result.scalar_white_is_zero_8_or_16|=ifd.samples==1 && ifd.format==SAMPLEFORMAT_UINT &&
+                            (ifd.bits==8 || ifd.bits==16);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+    std::vector<std::uint16_t> indexed_color_map(const RawRegionRequest& request,const std::atomic<bool>* cancelled) {
+        request.validate(*raw_);
+        if(raw_->channels!=1 || request.first_channel || request.channels!=1)return {};
+        const auto plane=std::size_t(request.t)*raw_->z_planes+request.z;
+        const auto& dir=roots_.at(mapping_.at(plane).ifd).levels.at(request.region.level);
+        if(dir.photo!=PHOTOMETRIC_PALETTE || dir.samples!=1 || dir.bits!=8 || dir.format!=SAMPLEFORMAT_UINT)return {};
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(closed_)throw std::runtime_error("TIFF image server is closed");
+        auto guards=guard_files(cancelled);
+        const auto map=color_map(dir);
+        std::vector<std::uint16_t> values;
+        values.reserve(768);
+        for(const auto* component:map)values.insert(values.end(),component,component+256);
+        verify_guards(guards);
+        detail::export_checkpoint(cancelled);
+        return values;
+    }
+    detail::RawIccProfile icc_profile(const RawRegionRequest& request,const std::atomic<bool>* cancelled) {
+        request.validate(*raw_);
+        if(request.first_channel || request.channels!=raw_->channels || (request.channels!=3 && request.channels!=4))return {};
+        const auto first=(std::size_t(request.t)*raw_->z_planes+request.z)*raw_->channels;
+        const auto ifd=mapping_.at(first).ifd;
+        for(std::uint32_t c=0;c<request.channels;++c) {
+            const auto& entry=mapping_.at(first+c);
+            if(entry.ifd!=ifd || entry.sample!=c)return {};
+        }
+        const auto& dir=roots_.at(ifd).levels.at(request.region.level);
+        if(dir.photo!=PHOTOMETRIC_RGB || dir.samples!=request.channels || !dir.icc_profile ||
+           (dir.samples==4 && (!dir.alpha || dir.associated_alpha)))return {};
+
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(closed_)throw std::runtime_error("TIFF image server is closed");
+        auto guards=guard_files(cancelled);
+        select(dir);
+        std::uint32_t length=0;
+        void* profile=nullptr;
+        if(!TIFFGetField(handle_,TIFFTAG_ICCPROFILE,&length,&profile) || !profile || length<132 ||
+           length>QPX_READER_ICC_MAX_BYTES)
+            throw std::invalid_argument("TIFF RGB ICC profile size is outside the admitted bounds");
+        const auto* bytes=static_cast<const std::uint8_t*>(profile);
+        const std::uint32_t layout=dir.samples==4?QPX_READER_ICC_STRAIGHT_RGBA:QPX_READER_ICC_RGB;
+        detail::RawIccProfile result{layout,{bytes,bytes+length}};
+        verify_guards(guards);
+        detail::export_checkpoint(cancelled);
+        return result;
     }
     detail::OmeTiffSelectedTimes selected_times(const RawRegionRequest& request,std::uint32_t z_count,
                                        std::uint32_t time_count,bool raw_crop,const std::atomic<bool>* cancelled) const {
@@ -1002,7 +1134,7 @@ public:
     TiffServer(std::shared_ptr<TiffData> data,TiffView view,const std::atomic<bool>* cancelled):data_(std::move(data)) {
         view_=std::make_shared<const TiffView>(data_->resolve_view(view,cancelled));metadata_=data_->metadata();raw_=data_->raw_metadata(cancelled);path_=data_->source_locator();
         auto options=*data_->tiff_options();options.view=*view_;options_=std::make_shared<const TiffOpenOptions>(options);
-        auto descriptor=tiff_view_encode(*view_);descriptor.resize(descriptor.size()-64);const auto source=data_->reader_source();source_=source->companions.empty()?make_reader_source("tiff:"+descriptor,path_,"single_file",source->primary):make_compound_reader_source("tiff:"+descriptor,path_,source->primary,source->companions);
+        const auto identity=detail::tiff_view_source_identity(*view_);const auto source=data_->reader_source();source_=source->companions.empty()?make_reader_source(identity,path_,"single_file",source->primary):make_compound_reader_source(identity,path_,source->primary,source->companions);
     }
     const ImageMetadata& metadata() const override {return metadata_;}
     std::string reader_id() const override {return "tiff";}std::string source_locator() const override {return path_;}
@@ -1010,6 +1142,22 @@ public:
     std::optional<detail::OmeTiffRoiFrame> roi_frame(const std::string& sha256) const {
         std::lock_guard<std::mutex> lock(mutex_);
         return data_?data_->roi_frame(sha256):std::nullopt;
+    }
+    detail::TiffRasterSemantics raster_semantics(const RawRegionRequest& request,std::uint32_t z_count,
+        std::uint32_t time_count,std::uint32_t level_count,const std::atomic<bool>* cancelled) const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(!data_)throw std::runtime_error("TIFF view is closed");
+        return data_->raster_semantics(request,z_count,time_count,level_count,cancelled);
+    }
+    std::vector<std::uint16_t> indexed_color_map(const RawRegionRequest& request,const std::atomic<bool>* cancelled) const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(!data_)throw std::runtime_error("TIFF view is closed");
+        return data_->indexed_color_map(request,cancelled);
+    }
+    detail::RawIccProfile icc_profile(const RawRegionRequest& request,const std::atomic<bool>* cancelled) const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(!data_)throw std::runtime_error("TIFF view is closed");
+        return data_->icc_profile(request,cancelled);
     }
     detail::OmeTiffSelectedTimes selected_times(const RawRegionRequest& request,std::uint32_t z_count,
                                        std::uint32_t time_count,bool raw_crop,const std::atomic<bool>* cancelled) const {
@@ -1050,6 +1198,21 @@ std::vector<std::optional<double>> detail::ome_tiff_raw_crop_times(const ImageSe
     if(!tiff)return {};
     try {return tiff->selected_times(request,1,1,true,cancelled).crop_channels;}
     catch(const InvalidPlaneTiming&) {return {};}
+}
+detail::TiffRasterSemantics detail::tiff_raster_semantics(const ImageServer& server,const RawRegionRequest& request,
+    std::uint32_t z_count,std::uint32_t time_count,std::uint32_t level_count,const std::atomic<bool>* cancelled) {
+    const auto* tiff=dynamic_cast<const TiffServer*>(&server);
+    return tiff?tiff->raster_semantics(request,z_count,time_count,level_count,cancelled):TiffRasterSemantics{};
+}
+std::vector<std::uint16_t> detail::tiff_indexed_color_map(const ImageServer& server,const RawRegionRequest& request,
+                                                       const std::atomic<bool>* cancelled) {
+    const auto* tiff=dynamic_cast<const TiffServer*>(&server);
+    return tiff?tiff->indexed_color_map(request,cancelled):std::vector<std::uint16_t>{};
+}
+detail::RawIccProfile detail::tiff_icc_profile(const ImageServer& server,const RawRegionRequest& request,
+                                             const std::atomic<bool>* cancelled) {
+    const auto* tiff=dynamic_cast<const TiffServer*>(&server);
+    return tiff?tiff->icc_profile(request,cancelled):RawIccProfile{};
 }
 #endif
 }

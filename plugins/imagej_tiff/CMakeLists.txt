@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+cmake_minimum_required(VERSION 3.24)
+project(qupathxx_imagej_tiff_reader_plugin VERSION 1.0.0 LANGUAGES CXX)
+set(qpx_image_target qpx_imagej_tiff_plugin)
+set(qpx_image_source "${CMAKE_CURRENT_SOURCE_DIR}/imagej_tiff_reader.cpp")
+set(qpx_image_id org.qupathxx.imagej-tiff)
+set(qpx_image_name "ImageJ TIFF hyperstack")
+set(qpx_image_contract imagej-classic-tiff-hyperstack/1)
+set(qpx_image_manifest_name imagej-tiff-reader-plugins.json)
+include("../image-common/plugin_build.cmake")
+target_compile_definitions(${qpx_image_target} PRIVATE QPX_IMAGEJ_TIFF_VERSION="${PROJECT_VERSION}")

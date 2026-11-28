@@ -57,6 +57,18 @@ numeric wrapper widths and shared-reference identity are not a portable data
 contract. The reserved `PROJECT_ENTRY_ID` association is omitted during import;
 the existing manifest/native identity authority handles project association.
 
+The QuPath 0.7.0 saved workflow importer places portable records in the
+ordered `qpx.qupath.workflow-history/1` list. Script records carry `name`,
+`script` and the typed `parameters` map, with `kind` set to `script`. Plugin
+records carry `name`, `plugin_class`, `arguments`, `script_before` and
+`script_after`, with `kind` set to `plugin`. Nulls and empty strings remain
+distinct. The built-in `ImageData.ImageType` workflow parameter retains its
+Java class in `enum_class` and its name in `constant`. The property is inert
+source provenance. The importer publishes
+the whole history as one value. Unsupported step types and parameter kinds,
+or a collision with a source property using the same key, trigger
+`workflow_dropped` and leave the ordinary source properties available.
+
 Unknown Java classes, cycles, non-string-keyed maps and isolated UTF-16 character
 surrogates emit `image_property_dropped` with the top-level property key/reason.
 An unsupported nested leaf drops its entire top-level property, so a partial list

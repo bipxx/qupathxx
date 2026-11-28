@@ -61,7 +61,7 @@ qpx_reader_status_v1 QPX_READER_CALL describe(qpx_reader_info_v1* output,qpx_rea
         output->abi_version=QPX_READER_ABI_V1;output->capabilities=QPX_READER_CAP_RGBA|QPX_READER_CAP_RAW;
         bool complete=text(output->provider_id,"org.qupathxx.jpeg");
         complete=text(output->display_name,"JPEG") && complete;
-        complete=text(output->version,"1.0.0") && complete;
+        complete=text(output->version,QPX_JPEG_READER_VERSION) && complete;
         complete=text(output->contract,"jpeg8-oriented-decoded-samples/1") && complete;
         return complete?QPX_READER_OK:failure(error,QPX_READER_BUFFER_TOO_SMALL,"JPEG descriptor text buffer is too small");
     });
@@ -71,7 +71,10 @@ qpx_reader_status_v1 QPX_READER_CALL open(const qpx_reader_open_v1* request,void
         require(output!=nullptr,"JPEG reader output handle is null");*output=nullptr;
         require(request && request->struct_size>=sizeof(*request),"JPEG open structure is too small");
         require(request->reserved==0,"JPEG open reserved field must be zero");
-        require(request->options.size==0,"JPEG reader accepts no options");
+        constexpr char stored_option[]=R"({"orientation":"stored"})";
+        const bool stored_orientation=request->options.size==sizeof(stored_option)-1 && request->options.data &&
+            std::memcmp(request->options.data,stored_option,sizeof(stored_option)-1)==0;
+        require(request->options.size==0 || stored_orientation,"JPEG reader accepts only the stored orientation option");
         require(request->work_bytes && request->work_bytes<=work_limit,"JPEG work budget must be between 1 and 256 MiB");
         checkpoint(request->cancel);
         const auto path=path_string(request->path);const auto native=std::filesystem::u8path(path);
@@ -84,7 +87,8 @@ qpx_reader_status_v1 QPX_READER_CALL open(const qpx_reader_open_v1* request,void
         std::unique_ptr<std::FILE,decltype(&std::fclose)> file(_wfopen(native.c_str(),L"rb"),std::fclose);
         if(!file)throw Failure{QPX_READER_IO_ERROR,"JPEG image cannot be opened"};
         qpx_jpeg_image* decoded=nullptr;char message[256]{};
-        const auto status=qpx_jpeg_decode(file.get(),encoded,request->work_bytes-overhead,request->cancel,&decoded,message,sizeof(message));
+        const auto status=qpx_jpeg_decode(file.get(),encoded,request->work_bytes-overhead,stored_orientation,
+                                          request->cancel,&decoded,message,sizeof(message));
         Image owner(decoded,qpx_jpeg_destroy);
         if(status!=QPX_READER_OK)return failure(error,status,message[0]?message:"JPEG decoding failed");
         checkpoint(request->cancel);

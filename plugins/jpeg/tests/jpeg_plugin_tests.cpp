@@ -97,7 +97,7 @@ void descriptor(Module& module){
     info.provider_id={buffers[0].data(),buffers[0].size(),0};info.display_name={buffers[1].data(),buffers[1].size(),0};info.version={buffers[2].data(),buffers[2].size(),0};info.contract={buffers[3].data(),buffers[3].size(),0};
     status(module.api.describe(&info,&error.text),QPX_READER_OK,error,"descriptor");
     auto value=[](const auto& t){return std::string(t.data,static_cast<std::size_t>(t.size));};
-    check(value(info.provider_id)=="org.qupathxx.jpeg"&&value(info.version)=="1.0.0"&&value(info.contract)=="jpeg8-oriented-decoded-samples/1","Provider identity/contract differs");
+    check(value(info.provider_id)=="org.qupathxx.jpeg"&&value(info.version)=="1.1.0"&&value(info.contract)=="jpeg8-oriented-decoded-samples/1","Provider identity/contract differs");
     check(value(info.display_name)=="JPEG"&&info.abi_version==1&&info.capabilities==(QPX_READER_CAP_RGBA|QPX_READER_CAP_RAW),"Provider capabilities differ");
     std::array<char,8> guard{};guard.fill('X');info.provider_id={guard.data(),1,0};
     status(module.api.describe(&info,&error.text),QPX_READER_BUFFER_TOO_SMALL,error,"short descriptor text");

@@ -230,6 +230,22 @@ static void convert(Decode* d, png_size_t row_bytes) {
     if (d->image.color_type == PNG_COLOR_TYPE_PALETTE &&
         (!png_get_PLTE(d->png, d->info, &palette, &palette_count) || palette_count <= 0))
         fail(d, QPX_READER_IO_ERROR, "PNG palette is missing");
+    if (d->image.color_type == PNG_COLOR_TYPE_PALETTE) {
+        int i;
+        qpx_png_palette_v1* out = &d->image.palette;
+        if (palette_count > 256 || transparent_count < 0 || transparent_count > palette_count ||
+            (transparent_count && !transparency))
+            fail(d, QPX_READER_IO_ERROR, "PNG palette or transparency size is invalid");
+        out->bit_depth = depth;
+        out->color_count = (uint32_t)palette_count;
+        out->alpha_count = has_transparency ? (uint32_t)transparent_count : 0;
+        for (i = 0; i < palette_count; ++i) {
+            out->rgb[3*i] = palette[i].red;
+            out->rgb[3*i+1] = palette[i].green;
+            out->rgb[3*i+2] = palette[i].blue;
+        }
+        if (out->alpha_count) memcpy(out->alpha, transparency, out->alpha_count);
+    }
 #endif
     for (y = 0; y < d->image.height; ++y) {
         const unsigned char* row = d->packed + (uint64_t)y * row_bytes;

@@ -45,11 +45,23 @@ private:
     std::int64_t width_,height_;std::uint32_t channels_;SampleType type_;
     RawPixelStorage values_;std::vector<std::uint8_t> valid_;
 };
+struct TiffCanvasCrop {
+    std::int32_t x=0,y=0,width=0,height=0,source_width=0,source_height=0;
+    bool operator==(const TiffCanvasCrop& other) const {
+        return x==other.x && y==other.y && width==other.width && height==other.height &&
+               source_width==other.source_width && source_height==other.source_height;
+    }
+};
 struct TiffView {
     std::uint32_t series=0,z=0,t=0;
     // -2 means automatic selection on open; -1 disables that output color.
     std::array<std::int32_t,3> channels{-2,-2,-2};
     std::array<double,3> lower{NAN,NAN,NAN},upper{NAN,NAN,NAN};
+    // Applied to the oriented TIFF canvas when opening a dataset. The view's
+    // shape and calibration include this immutable coordinate transform.
+    std::uint32_t quarter_turns_clockwise=0;
+    bool reflect_x=false; // Reverse the canvas columns after the quarter-turn.
+    std::optional<TiffCanvasCrop> crop; // Level-zero canvas within the oriented source.
     void validate(bool resolved=false) const;
 };
 struct TiffOpenOptions {
@@ -67,6 +79,9 @@ bool is_ome_tiff_path(const std::string&);
 std::string tiff_library_version();
 std::string tiff_view_encode(const TiffView&);
 TiffView tiff_view_decode(const std::string&);
+namespace detail {
+std::string tiff_view_source_identity(const TiffView&);
+}
 void save_raw_numpy(const RawPixelBuffer&,const std::string& path,bool replace_existing=false,const std::atomic<bool>* cancelled=nullptr);
 struct RawRegionStatistics {
     std::uint64_t pixels=0,valid_pixels=0;

@@ -108,6 +108,9 @@ void Document::adopt_tiff_source(std::shared_ptr<ImageServer> next) {
     const auto previous_view=server_->tiff_view();const auto next_view=next?next->tiff_view():nullptr;
     if(!previous_view || !next_view || next->reader_id()!="tiff" || next->source_locator()!=server_->source_locator()) throw std::invalid_argument("TIFF view changes must retain the same source file");
     if(previous_view->series!=next_view->series) throw std::invalid_argument("open another TIFF series as a separate image/document");
+    if(previous_view->quarter_turns_clockwise!=next_view->quarter_turns_clockwise || previous_view->reflect_x!=next_view->reflect_x ||
+       !(previous_view->crop==next_view->crop))
+        throw std::invalid_argument("TIFF view changes must retain the same image canvas");
     const auto& a=metadata();const auto& b=next->metadata();if(a.width!=b.width || a.height!=b.height || a.levels.size()!=b.levels.size()) throw std::invalid_argument("TIFF view source dimensions changed");
     for(std::size_t i=0;i<a.levels.size();++i) if(a.levels[i].width!=b.levels[i].width || a.levels[i].height!=b.levels[i].height || a.levels[i].downsample!=b.levels[i].downsample) throw std::invalid_argument("TIFF view source pyramid changed");
     const auto old=server_->reader_source(),fresh=next->reader_source();
@@ -131,6 +134,14 @@ void Document::set_raw_view(const TiffView& view) {
 }
 void TiffView::validate(bool resolved) const {
     if(series>=65536 || z>=65536 || t>=65536) throw std::out_of_range("TIFF series/Z/time index exceeds limits");
+    if(quarter_turns_clockwise>3) throw std::invalid_argument("invalid TIFF quarter-turn count");
+    if(crop) {
+        const auto& c=*crop;
+        if(quarter_turns_clockwise || reflect_x || c.x<0 || c.y<0 || c.width<=0 || c.height<=0 ||
+           c.width>c.source_width || c.height>c.source_height ||
+           c.x>c.source_width-c.width || c.y>c.source_height-c.height)
+            throw std::invalid_argument("invalid TIFF crop bounds or transform");
+    }
     bool automatic=false,explicit_channel=false;
     for(std::size_t i=0;i<3;++i) {
         if(channels[i]==-2) automatic=true;else explicit_channel=true;
@@ -143,7 +154,14 @@ void TiffView::validate(bool resolved) const {
 }
 void TiffOpenOptions::validate() const {view.validate();if(decode_bytes<65536 || decode_bytes>256*1024*1024 || cache_bytes>256*1024*1024) throw std::invalid_argument("TIFF decode/cache budgets must be 64 KiB..256 MiB / 0..256 MiB");}
 std::string tiff_view_encode(const TiffView& view) {
-    view.validate(true);std::ostringstream out;out.imbue(std::locale::classic());out<<std::setprecision(17)<<"qpx.tiff-view/1\n"<<view.series<<' '<<view.z<<' '<<view.t<<'\n';
+    view.validate(true);std::ostringstream out;out.imbue(std::locale::classic());out<<std::setprecision(17)
+        <<(view.crop?"qpx.tiff-view/4\n":view.reflect_x?"qpx.tiff-view/3\n":view.quarter_turns_clockwise?"qpx.tiff-view/2\n":"qpx.tiff-view/1\n")<<view.series<<' '<<view.z<<' '<<view.t;
+    if(view.quarter_turns_clockwise || view.reflect_x)out<<' '<<view.quarter_turns_clockwise;
+    out<<'\n';
+    if(view.crop) {
+        const auto& c=*view.crop;
+        out<<c.x<<' '<<c.y<<' '<<c.width<<' '<<c.height<<' '<<c.source_width<<' '<<c.source_height<<'\n';
+    }
     for(std::size_t i=0;i<3;++i) out<<view.channels[i]<<' '<<view.lower[i]<<' '<<view.upper[i]<<'\n';
     const auto text=out.str();Sha256 hash;hash.update(text.data(),text.size());return text+hash.finish();
 }
@@ -151,9 +169,23 @@ TiffView tiff_view_decode(const std::string& text) {
     if(text.size()<80 || text.size()>4096) throw std::invalid_argument("invalid TIFF view payload length");const auto n=text.size()-64;
     Sha256 hash;hash.update(text.data(),n);if(hash.finish()!=text.substr(n)) throw std::invalid_argument("TIFF view checksum mismatch");
     std::istringstream input(text.substr(0,n));input.imbue(std::locale::classic());std::string header;std::getline(input,header);TiffView view;
-    if(header!="qpx.tiff-view/1" || !(input>>view.series>>view.z>>view.t)) throw std::invalid_argument("invalid TIFF view header");
+    view.reflect_x=header=="qpx.tiff-view/3";
+    if((header!="qpx.tiff-view/1" && header!="qpx.tiff-view/2" && header!="qpx.tiff-view/4" && !view.reflect_x) || !(input>>view.series>>view.z>>view.t)) throw std::invalid_argument("invalid TIFF view header");
+    if((header=="qpx.tiff-view/2" || view.reflect_x) && !(input>>view.quarter_turns_clockwise)) throw std::invalid_argument("invalid TIFF view rotation");
+    if(header=="qpx.tiff-view/4") {
+        auto& c=view.crop.emplace();
+        if(!(input>>c.x>>c.y>>c.width>>c.height>>c.source_width>>c.source_height))
+            throw std::invalid_argument("invalid TIFF crop view");
+    }
     for(std::size_t i=0;i<3;++i) if(!(input>>view.channels[i]>>view.lower[i]>>view.upper[i])) throw std::invalid_argument("invalid TIFF view channel");
     input>>std::ws;if(!input.eof()) throw std::invalid_argument("trailing TIFF view data");view.validate(true);if(tiff_view_encode(view)!=text) throw std::invalid_argument("noncanonical TIFF view payload");return view;
+}
+std::string detail::tiff_view_source_identity(const TiffView& view) {
+    auto descriptor=tiff_view_encode(view);
+    const auto digest_start=descriptor.size()-64;
+    if(view.crop)return "tiff:qpx.tiff-view/4:"+descriptor.substr(digest_start);
+    descriptor.resize(digest_start);
+    return "tiff:"+descriptor;
 }
 void save_raw_numpy(const RawPixelBuffer& buffer,const std::string& path,bool replace,const std::atomic<bool>* cancelled) {
     detail::AtomicExportFile file(detail::export_path(path),buffer.payload_bytes()+4096,cancelled);

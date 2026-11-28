@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <qupathxx/image_writer_plugin.h>
 #include "../format-common/reader_input.hpp"
+#ifdef QPX_TIFF_INDEXED
+#include "../format-common/json_tree.hpp"
+#endif
 #include "../../cpp/tiff_pyramid_geometry.hpp"
 #include <array>
 #include <charconv>
+#include <cstring>
 #include <limits>
 #include <numeric>
 
@@ -20,10 +24,45 @@ constexpr bool plain_tiff=true;
 #else
 constexpr bool plain_tiff=false;
 #endif
+#ifdef QPX_TIFF_RGB
+constexpr bool rgb_tiff=true;
+#else
+constexpr bool rgb_tiff=false;
+#endif
+#ifdef QPX_TIFF_WHITE_IS_ZERO
+constexpr bool white_is_zero_tiff=true;
+#else
+constexpr bool white_is_zero_tiff=false;
+#endif
 constexpr std::uint64_t maximum_bytes = (bigtiff?8192ull:512ull) * 1024 * 1024;
 constexpr std::size_t page_samples = 8192;
 constexpr unsigned offset_bytes=bigtiff?8:4;
 constexpr unsigned entry_count_bytes=bigtiff?8:2;
+
+#ifdef QPX_TIFF_INDEXED
+std::vector<std::uint16_t> read_color_map(const Request& request) {
+    const auto& provenance=request.provenance_json;
+    require(provenance.data && provenance.size<=128u*1024,"Invalid indexed TIFF source provenance");
+    Arena arena(1024u*1024);
+    const qpx_native_json::Tree tree({provenance.data,std::size_t(provenance.size)},&arena.memory,
+                                    request.cancel,64,2048,16);
+    const auto& root=tree.root();
+    require(qpx_native_json::string(tree.get(root,"schema"))=="qpx.raw-image-export/1" &&
+            qpx_native_json::string(tree.get(root,"reader"))=="tiff","Indexed TIFF requires native TIFF provenance");
+    const auto* map=tree.find(root,"tiff_color_map");
+    require(map,"Indexed TIFF requires the source ColorMap");
+    const auto& entries=tree.array(*map);
+    require(entries.size()==768,"Indexed TIFF requires three 256-entry ColorMap components");
+    std::vector<std::uint16_t> values;
+    values.reserve(entries.size());
+    for(const auto entry:entries) {
+        const auto value=qpx_native_json::integer(tree.nodes[entry]);
+        require(value<=UINT16_MAX,"TIFF ColorMap value exceeds UInt16");
+        values.push_back(std::uint16_t(value));
+    }
+    return values;
+}
+#endif
 
 constexpr std::uint64_t align_value(std::uint64_t value) {
     return (value+7)&~std::uint64_t(7);
@@ -192,7 +231,10 @@ Resolution resolution(double pitch_um) {
 }
 
 std::vector<char> header(const Request& request,PixelType type,const std::vector<StoredLevel>& levels,
-                         std::uint64_t raster_bytes,const PlaneGrid& grid,std::uint32_t ifds) {
+                         std::uint64_t raster_bytes,const PlaneGrid& grid,std::uint32_t ifds,
+                         std::string_view profile,const std::vector<std::uint16_t>& color_map) {
+    const auto packed_channels=rgb_tiff?request.channels:1u;
+    const bool straight_alpha=packed_channels==4;
     const auto xml = plain_tiff ? std::string{} : ome_xml(request,type,grid,ifds);
     std::array<Resolution,2> xy{};
     std::uint16_t resolution_unit=1;
@@ -213,7 +255,8 @@ std::vector<char> header(const Request& request,PixelType type,const std::vector
         return bigtiff?align_value(length):length;
     };
     const auto reduced_count=levels.size()-1;
-    const auto primary_tags=common_tags+(reduced_count?1u:0u)+(plain_tiff?3u:0u);
+    const auto primary_tags=common_tags+(reduced_count?1u:0u)+(plain_tiff?3u:0u)+
+        rgb_tiff+straight_alpha+!profile.empty()+!color_map.empty();
     const auto primary_end=header_bytes+ifd_size(primary_tags+!plain_tiff)+(ifds-1)*ifd_size(primary_tags);
     const auto reduced_ifd_bytes=ifd_size(common_tags+1);
     const auto sub_offset=[&](std::size_t level,std::uint32_t plane) {
@@ -223,7 +266,20 @@ std::vector<char> header(const Request& request,PixelType type,const std::vector
     const auto aux_offset=table_offset+(reduced_count>1?ifds*reduced_count*offset_bytes:0);
     const auto xml_bytes = plain_tiff?0:xml.size()+1;
     constexpr unsigned rational_bytes=8;
-    const auto prefix_bytes = align_value(aux_offset+xml_bytes+(plain_tiff?xy.size()*rational_bytes:0));
+    const auto short_array_bytes=packed_channels*2;
+    const auto bits_offset=aux_offset+xy.size()*rational_bytes;
+    const auto format_offset=bits_offset+short_array_bytes;
+    const auto rgb_row_bytes=request.width*type.bytes*packed_channels;
+    const auto rows_per_strip=rgb_tiff?std::min(request.height,std::max<std::uint64_t>(1,65536/rgb_row_bytes)):
+        request.height;
+    const auto strip_count=(request.height+rows_per_strip-1)/rows_per_strip;
+    const auto strip_table=format_offset+short_array_bytes;
+    const auto strip_counts=strip_table+strip_count*4;
+    const auto strip_table_bytes=rgb_tiff && strip_count>1?strip_count*8:0;
+    const auto profile_offset=aux_offset+xml_bytes+(plain_tiff?xy.size()*rational_bytes:0)+
+                              (rgb_tiff?2*short_array_bytes+strip_table_bytes:0);
+    const auto color_map_offset=profile_offset+profile.size();
+    const auto prefix_bytes = align_value(color_map_offset+2*color_map.size());
     const auto total = prefix_bytes + raster_bytes;
     require(total <= request.max_output_bytes, "TIFF exceeds its output byte limit");
     std::vector<char> bytes{'I','I'};
@@ -243,23 +299,28 @@ std::vector<char> header(const Request& request,PixelType type,const std::vector
             if(level)tag(254,4,1,1); // Reduced image.
             tag(256,4,1,raster.width);
             tag(257,4,1,raster.height);
-            tag(258,3,1,8u*type.bytes);
+            tag(258,3,packed_channels,rgb_tiff?bits_offset:8u*type.bytes);
             tag(259,3,1,1); // Uncompressed.
-            tag(262,3,1,1); // Min-is-black single-channel plane.
+            tag(262,3,1,!color_map.empty()?3:(rgb_tiff?2:(white_is_zero_tiff?0:1)));
             if(description)tag(270,2,xml_bytes,aux_offset);
-            tag(273,bigtiff?16:4,1,prefix_bytes+raster.raster_offset+c*raster.stride);
+            tag(273,bigtiff?16:4,strip_count,rgb_tiff && strip_count>1?strip_table:
+                prefix_bytes+raster.raster_offset+c*raster.stride);
             tag(274,3,1,1); // Top-left.
-            tag(277,3,1,1);
-            tag(278,4,1,raster.height);
-            tag(279,bigtiff?16:4,1,raster.strip_bytes);
+            tag(277,3,1,packed_channels);
+            tag(278,4,1,rgb_tiff?rows_per_strip:raster.height);
+            tag(279,bigtiff?16:4,strip_count,rgb_tiff && strip_count>1?strip_counts:raster.strip_bytes);
             if (plain_tiff) {
                 tag(282,5,1,aux_offset);
                 tag(283,5,1,aux_offset+rational_bytes);
+                if(rgb_tiff)tag(284,3,1,1); // Contiguous samples per pixel.
                 tag(296,3,1,resolution_unit);
             }
+            if(!color_map.empty())tag(320,3,color_map.size(),color_map_offset);
             if(!level && reduced_count)tag(330,bigtiff?18:13,reduced_count,
                 reduced_count==1?sub_offset(1,c):table_offset+c*reduced_count*offset_bytes);
-            tag(339,3,1,type.format);
+            if(straight_alpha)tag(338,3,1,2); // ExtraSamples: unassociated alpha.
+            tag(339,3,packed_channels,rgb_tiff?format_offset:type.format);
+            if(!profile.empty())tag(34675,7,profile.size(),profile_offset);
             const auto end=bytes.size()+offset_bytes;
             const auto next=bigtiff?align_value(end):end;
             little(bytes,!level && c+1<ifds?next:0,offset_bytes);
@@ -278,27 +339,57 @@ std::vector<char> header(const Request& request,PixelType type,const std::vector
             little(bytes,axis.denominator,4);
         }
     }
+    if(rgb_tiff) {
+        for(unsigned c=0;c<packed_channels;++c)little(bytes,8u*type.bytes,2);
+        for(unsigned c=0;c<packed_channels;++c)little(bytes,type.format,2);
+        if(strip_count>1) {
+            for(std::uint64_t i=0;i<strip_count;++i) {
+                if((i&255)==0)poll(request.cancel);
+                little(bytes,prefix_bytes+i*rows_per_strip*rgb_row_bytes,4);
+            }
+            for(std::uint64_t i=0;i<strip_count;++i) {
+                if((i&255)==0)poll(request.cancel);
+                little(bytes,std::min(rows_per_strip,request.height-i*rows_per_strip)*rgb_row_bytes,4);
+            }
+        }
+    }
     bytes.insert(bytes.end(),xml.begin(),xml.end());
+    if(!profile.empty())bytes.insert(bytes.end(),profile.begin(),profile.end());
+    for(const auto component:color_map)little(bytes,component,2);
     bytes.resize(prefix_bytes,0);
     return bytes;
 }
 
 template<class Read>
 void encode_image(const Request* request,const PlaneGrid& grid,Read read,
-                  const qpx_image_pyramid_level_v7* levels=nullptr,std::uint32_t level_count=1) {
+                  const qpx_image_pyramid_level_v7* levels=nullptr,std::uint32_t level_count=1,
+                  std::string_view profile={},const std::vector<std::uint16_t>& color_map={}) {
     require(request && request->struct_size==sizeof(*request) && !request->reserved &&
             request->sink && request->channel_names &&
             request->channels && request->channels<=64 && request->width &&
             request->width<=UINT32_MAX && request->height && request->height<=UINT32_MAX &&
             request->max_output_bytes && request->max_output_bytes<=maximum_bytes,
             "Invalid TIFF request");
-    if (plain_tiff) require(request->channels==1,"Plain TIFF requires exactly one scalar channel");
+    if(rgb_tiff) {
+        if(profile.empty())require(request->channels==3,"RGB TIFF requires exactly three channels in RGB order");
+        else require(request->channels==3 || request->channels==4,"TIFF ICC requires complete RGB or straight RGBA");
+        require(request->sample_type==QPX_READER_UINT8 || request->sample_type==QPX_READER_UINT16,
+                "RGB TIFF requires UInt8 or UInt16 samples");
+        require(grid.z==1 && grid.time==1 && level_count==1,"RGB TIFF requires one Z/T plane and one level");
+    } else if(plain_tiff) {
+        require(request->channels==1,"Plain TIFF requires exactly one scalar channel");
+        if(white_is_zero_tiff)
+            require(request->sample_type==QPX_READER_UINT8 || request->sample_type==QPX_READER_UINT16,
+                    "White-is-zero TIFF requires UInt8 or UInt16 samples");
+    }
     poll(request->cancel);
     require(grid.z && grid.time && std::uint64_t(grid.z)*grid.time<=65534/request->channels &&
             std::isfinite(grid.pitch_z) && grid.pitch_z>=0 && std::isfinite(grid.time_interval) && grid.time_interval>=0,
             "OME-TIFF stack axes or IFD count exceed the selected profile");
-    const auto ifds=grid.z*grid.time*request->channels;
+    const auto packed_channels=rgb_tiff?request->channels:1u;
+    const auto ifds=grid.z*grid.time*request->channels/packed_channels;
     const auto type = pixel_type(request->sample_type);
+    const auto pixel_bytes=type.bytes*packed_channels;
     const qpx_image_pyramid_level_v7 single{request->width,request->height,1,0};
     if(!levels)levels=&single;
     require(level_count && level_count<=32 && std::uint64_t(ifds)*level_count<=131072,
@@ -314,14 +405,14 @@ void encode_image(const Request* request,const PlaneGrid& grid,Read read,
         if(i)require(qpx::detail::tiff_pyramid_scale(request->width,request->height,level.width,level.height,
             levels[i-1].downsample)==level.downsample,"OME-TIFF pyramid crop would change the source scale");
         const auto available=(request->max_output_bytes-raster_bytes)/ifds;
-        require(level.width*level.height<=available/type.bytes,"OME-TIFF sample data exceeds the output limit");
-        const auto strip_bytes=level.width*level.height*type.bytes;
+        require(level.width*level.height<=available/pixel_bytes,"TIFF sample data exceeds the output limit");
+        const auto strip_bytes=level.width*level.height*pixel_bytes;
         const auto stride=bigtiff?align_value(strip_bytes):strip_bytes;
         require(stride<=available,"OME-TIFF sample data exceeds the output limit");
         layouts.push_back({level.width,level.height,strip_bytes,stride,raster_bytes});
         raster_bytes+=stride*ifds;
     }
-    const auto prefix = header(*request,type,layouts,raster_bytes,grid,ifds);
+    const auto prefix = header(*request,type,layouts,raster_bytes,grid,ifds,profile,color_map);
     const auto emit = [&](const char* data,std::size_t count) {
         poll(request->cancel);
         const auto status=request->sink(request->context,data,count);
@@ -333,6 +424,45 @@ void encode_image(const Request* request,const PlaneGrid& grid,Read read,
         at+=count;
     }
     std::array<char,page_samples*8> page{};
+    if constexpr(rgb_tiff) {
+        // The callback delivers whole planes in order. Retain all but the last
+        // plane, then interleave as its pages arrive.
+        std::array<char,page_samples*4*2> interleaved{};
+        const auto samples=request->width*request->height;
+        const auto plane_bytes=samples*type.bytes;
+        const auto buffered_channels=packed_channels-1;
+        constexpr std::size_t color_buffer_limit=128u*1024*1024;
+        require(plane_bytes<=color_buffer_limit/buffered_channels,"TIFF color plane buffers exceed 128 MiB");
+        std::vector<char> earlier(static_cast<std::size_t>(buffered_channels*plane_bytes));
+        for(unsigned channel=0;channel<buffered_channels;++channel) {
+            for(std::uint64_t first=0;first<samples;) {
+                poll(request->cancel);
+                const auto count=std::min<std::uint64_t>(page_samples,samples-first);
+                const auto status=read(0,0,0,channel,first,count,
+                                       earlier.data()+channel*plane_bytes+first*type.bytes);
+                if(status!=QPX_READER_OK)fail("TIFF RGB sample source refused",status);
+                first+=count;
+            }
+        }
+        for(std::uint64_t first=0;first<samples;) {
+            poll(request->cancel);
+            const auto count=std::min<std::uint64_t>(page_samples,samples-first);
+            const auto status=read(0,0,0,buffered_channels,first,count,page.data());
+            if(status!=QPX_READER_OK)fail("TIFF RGB sample source refused",status);
+            std::array<const char*,4> planes{};
+            for(unsigned channel=0;channel<buffered_channels;++channel)
+                planes[channel]=earlier.data()+channel*plane_bytes+first*type.bytes;
+            planes[buffered_channels]=page.data();
+            for(std::size_t i=0;i<count;++i) {
+                for(unsigned channel=0;channel<packed_channels;++channel)
+                    std::memcpy(interleaved.data()+i*pixel_bytes+channel*type.bytes,
+                                planes[channel]+i*type.bytes,type.bytes);
+            }
+            emit(interleaved.data(),std::size_t(count)*pixel_bytes);
+            first+=count;
+        }
+        return;
+    }
     constexpr std::array<char,7> padding{};
     for(std::uint32_t level=0;level<layouts.size();++level) {
       const auto& raster=layouts[level];
@@ -381,15 +511,44 @@ qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_file_pyramid_request
     });
 }
 
+#elif QPX_TIFF_WRITER_ABI == 9
+using WriterApi=qpx_image_color_api_v9;
+#define QPX_TIFF_ENTRY qpx_image_color_entry_v9
+qpx_reader_status_v1 QPX_FORMAT_CALL encode(const qpx_image_color_request_v9* color,qpx_reader_text_v1* error) {
+    return boundary(error,[&]() -> qpx_reader_status_v1 {
+        require(color && color->struct_size==sizeof(*color) &&
+                (color->icc_layout==QPX_READER_ICC_RGB || color->icc_layout==QPX_READER_ICC_STRAIGHT_RGBA) &&
+                color->image.channels==color->icc_layout &&
+                color->image.samples && color->icc_profile && color->icc_profile_bytes>=132 &&
+                color->icc_profile_bytes<=QPX_READER_ICC_MAX_BYTES,
+                "TIFF ICC writer requires complete RGB or straight RGBA and a bounded ICC profile");
+        const auto* bytes=color->icc_profile;
+        const auto declared=(std::uint32_t(bytes[0])<<24)|(std::uint32_t(bytes[1])<<16)|
+                            (std::uint32_t(bytes[2])<<8)|bytes[3];
+        const std::string_view profile(reinterpret_cast<const char*>(bytes),std::size_t(color->icc_profile_bytes));
+        require(declared==profile.size() && profile.substr(16,4)=="RGB " && profile.substr(36,4)=="acsp",
+                "TIFF ICC writer requires an RGB ICC profile header");
+        const auto& image=color->image;
+        encode_image(&image,PlaneGrid{},[&](auto,auto,auto,auto c,auto first,auto count,char* out){
+            return image.samples(image.context,c,first,count,out);
+        },nullptr,1,profile);
+        return QPX_READER_OK;
+    });
+}
 #else
 using WriterApi=qpx_image_writer_api_v1;
 #define QPX_TIFF_ENTRY qpx_image_writer_entry_v1
 qpx_reader_status_v1 QPX_FORMAT_CALL encode(const Request* request,qpx_reader_text_v1* error) {
     return boundary(error,[&]() -> qpx_reader_status_v1 {
         require(request && request->samples,"Invalid OME-TIFF sample source");
+        std::vector<std::uint16_t> color_map;
+#ifdef QPX_TIFF_INDEXED
+        require(request->sample_type==QPX_READER_UINT8,"Indexed TIFF requires UInt8 indices");
+        color_map=read_color_map(*request);
+#endif
         encode_image(request,PlaneGrid{},[&](auto,auto,auto,auto c,auto first,auto count,char* bytes){
             return request->samples(request->context,c,first,count,bytes);
-        });
+        },nullptr,1,{},color_map);
         return QPX_READER_OK;
     });
 }

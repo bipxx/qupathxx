@@ -10,6 +10,7 @@
 #include "ome_zarr_internal.hpp"
 #include "project_database_output.hpp"
 #include "project_export_guard.hpp"
+#include "project_raw_view_json.hpp"
 #include "project_source_internal.hpp"
 #include "reader_plugin.hpp"
 #include "reader_registry.hpp"
@@ -17,6 +18,7 @@
 #include "stored_zip_read.hpp"
 #include "strict_json.hpp"
 #include "tiff_metadata_export.hpp"
+#include "tiff_pyramid_geometry.hpp"
 #include "workflow_input.hpp"
 #include "utf8_text.hpp"
 #include <nlohmann/json.hpp>
@@ -24,6 +26,7 @@
 #include <cmath>
 #include <limits>
 #include <locale>
+#include <numeric>
 #include <sstream>
 #include <cstring>
 #include <thread>
@@ -108,7 +111,7 @@ class SourceCapture {
     }
 };
 bool default_tiff(const TiffOpenOptions& t) {
-    return !t.view.series && !t.view.z && !t.view.t &&
+    return !t.view.series && !t.view.z && !t.view.t && !t.view.quarter_turns_clockwise && !t.view.reflect_x && !t.view.crop &&
            t.view.channels == std::array<std::int32_t, 3>{-2, -2, -2} &&
            std::all_of(t.view.lower.begin(), t.view.lower.end(),
                        [](double v) { return std::isnan(v); }) &&
@@ -121,7 +124,7 @@ std::optional<double> output_spacing(std::optional<double> base, double downsamp
         return {};
     const double spacing = *base * downsample;
     if (!std::isfinite(spacing) || spacing <= 0)
-        throw std::invalid_argument("OME-Zarr selected level pixel spacing is outside the physical calibration range");
+        throw std::invalid_argument("Selected level pixel spacing is outside the physical calibration range");
     return spacing;
 }
 Json project_source_json(const RawRegionProjectSource& source) {
@@ -137,10 +140,33 @@ Json project_xy_json(const RawRegionProjectXY& xy) {
     return {{"base_pixel_width_um",xy.base_pixel_width_um?Json(*xy.base_pixel_width_um):Json(nullptr)},
             {"base_pixel_height_um",xy.base_pixel_height_um?Json(*xy.base_pixel_height_um):Json(nullptr)}};
 }
+Json project_crop_json(const TiffView& view,const std::string& descriptor) {
+    auto crop=detail::tiff_crop_json(view.crop.value());
+    crop["view"]=descriptor;
+    return crop;
+}
 Json acquisition_channel_times_json(const std::vector<std::optional<double>>& times) {
     auto result=Json::array();
     for(const auto time:times)result.push_back(time?Json(*time):Json(nullptr));
     return result;
+}
+template<class WriteField>
+void write_raw_acquisition_time(const RawRegionExportReport& report,const WriteField& write) {
+    if(report.request.t<report.metadata->timepoints_seconds.size())
+        write("acquisition_timepoint_seconds",Json(report.metadata->timepoints_seconds[report.request.t]));
+    else if(!report.acquisition_channel_times_seconds.empty())
+        write("acquisition_channel_times_seconds",acquisition_channel_times_json(report.acquisition_channel_times_seconds));
+    else if(report.regular_acquisition_timepoint_seconds)
+        write("acquisition_timepoint_seconds",Json(*report.regular_acquisition_timepoint_seconds));
+}
+template<class WriteField>
+void write_raw_project_fields(const std::optional<RawRegionProjectSource>& project,const Json& crop,
+                              const WriteField& write) {
+    if(!project)return;
+    write("project",project_source_json(*project));
+    if(project->axes)write("project_axes",project_axes_json(*project->axes));
+    if(project->xy)write("project_xy",project_xy_json(*project->xy));
+    if(!crop.is_null())write("project_crop",crop);
 }
 Json bundle_receipt(const RawRegionExportReport& report) {
     const auto& meta=*report.metadata;
@@ -236,6 +262,11 @@ void verify_bundle_array(detail::stored_zip::Input& input,const detail::stored_z
     if(!width || !height || !channels || width>bundle_array_limit/height ||
        channels>bundle_array_limit/sample_bytes(sample))
         invalid_bundle("array dimensions exceed bounds");
+    if(region.contains("acquisition_timepoint_seconds")) {
+        const auto& time=region.at("acquisition_timepoint_seconds");
+        if(!time.is_number() || !std::isfinite(time.get<double>()))
+            invalid_bundle("invalid acquisition timestamp");
+    }
     if(region.contains("acquisition_channel_times_seconds")) {
         const auto& times=region.at("acquisition_channel_times_seconds");
         if(!bound || region.contains("acquisition_timepoint_seconds") || !times.is_array() ||
@@ -299,6 +330,10 @@ void verify_bundle_array(detail::stored_zip::Input& input,const detail::stored_z
     if(structured && observed_valid!=valid)invalid_bundle("NPY validity count differs from the receipt");
 }
 } // namespace
+namespace {
+constexpr std::uint32_t max_crop_pyramid_scale=std::uint32_t(1)<<30;
+}
+
 void RawRegionExportOptions::validate() const {
     if (reader.empty() || reader.size() > 256 || reader.find('\0') != std::string::npos ||
         reader == "auto")
@@ -315,9 +350,11 @@ void RawRegionExportOptions::validate() const {
     if (!request.channels || request.channels > 65536 || request.region.level < 0 ||
         (!full_width && request.region.width <= 0) || (!full_height && request.region.height <= 0))
         throw std::invalid_argument("Raw export dimensions/channels/level are invalid");
-    if (!image_writer.empty() && (with_validity || bundle || level_coordinates || request.region.level ||
-        request.channels > 64))
-        throw std::invalid_argument("Image writer requires a level-zero crop with at most 64 channels and no bundle or validity wrapper");
+    if (!image_writer.empty() && (with_validity || bundle || request.channels > 64))
+        throw std::invalid_argument("Image writer requires at most 64 channels and no bundle or validity wrapper");
+    if(!image_writer.empty() && (request.region.level || level_coordinates) &&
+       reader!="tiff" && reader!="ome-zarr" && reader!="org.qupathxx.ngff05")
+        throw std::invalid_argument("Selected-level image export requires an admitted TIFF or OME-Zarr crop");
     if(!z_count || !time_count || std::uint64_t(z_count)*time_count>65534 ||
        ((z_count>1 || time_count>1) && image_writer.empty()))
         throw std::invalid_argument("Z and time counts require an image stack writer and a bounded positive plane count");
@@ -326,54 +363,127 @@ void RawRegionExportOptions::validate() const {
         throw std::invalid_argument("Writer byte budget requires an explicit image writer and a limit within 8 GiB and host address space");
     if(!pyramid_levels || pyramid_levels>32 || (pyramid_levels>1 && image_writer.empty()))
         throw std::invalid_argument("Pyramid export requires an explicit image writer and 1..32 levels");
+    if(pyramid_grid!=RawPyramidGrid::Stored &&
+       (pyramid_grid!=RawPyramidGrid::CropNearest || pyramid_levels<2))
+        throw std::invalid_argument("Crop-nearest pyramid export requires two or more levels");
+    if(pyramid_factor && (pyramid_grid!=RawPyramidGrid::CropNearest ||
+                         *pyramid_factor<2 || *pyramid_factor>max_crop_pyramid_scale))
+        throw std::invalid_argument("Pyramid factor requires crop-nearest and an integer in 2..1073741824");
 }
 namespace {
 constexpr std::size_t default_writer_bytes=512u*1024*1024;
 using PlaneReader=std::function<RawPixelBuffer(std::uint32_t,std::uint32_t,std::uint32_t)>;
 using PyramidLevels=std::vector<qpx_image_pyramid_level_v7>;
 
+PyramidLevels crop_pyramid_levels(const RawPixelBuffer& raw,std::uint32_t count,std::uint32_t step) {
+    const auto width=std::uint64_t(raw.width()),height=std::uint64_t(raw.height());
+    PyramidLevels levels{{width,height,1,0}};
+    const auto bytes_per_pixel=sample_bytes(raw.sample_type())*raw.channels()+1;
+    constexpr std::size_t work_limit=256u*1024*1024;
+    std::uint32_t factor=1;
+    for(std::uint32_t i=1;i<count;++i) {
+        if(levels.back().width==1 && levels.back().height==1)
+            throw std::invalid_argument("Requested crop pyramid levels exceed distinct crop grids");
+        if(factor>max_crop_pyramid_scale/step)
+            throw std::invalid_argument("Requested crop pyramid scale exceeds the supported limit");
+        factor*=step;
+        const auto w=(width+factor-1)/factor,h=(height+factor-1)/factor;
+        if(raw.payload_bytes()>work_limit || w*h>(work_limit-raw.payload_bytes())/bytes_per_pixel)
+            throw WorkflowCaptureLimit("Crop pyramid input and reduced plane exceed the 256 MiB work bound");
+        levels.push_back({w,h,factor,0});
+    }
+    return levels;
+}
+
+RawPixelBuffer crop_pyramid_plane(const RawPixelBuffer& raw,const qpx_image_pyramid_level_v7& level,
+                                 const std::atomic<bool>* cancelled) {
+    RawPixelBuffer reduced(std::int64_t(level.width),std::int64_t(level.height),raw.channels(),raw.sample_type());
+    const auto width=std::uint64_t(raw.width()),height=std::uint64_t(raw.height());
+    const auto factor=level.downsample;
+    // A reduced cell center lies at factor*i+(factor-1)/2 on the base lattice.
+    // Halfway ties choose the higher index, clamped at a partial right/bottom edge.
+    std::visit([&](const auto& values) {
+        using Samples=std::decay_t<decltype(values)>;
+        auto& output=std::get<Samples>(reduced.writable_storage());
+        const auto tuple_bytes=sizeof(typename Samples::value_type)*raw.channels();
+        for(std::uint64_t y=0;y<level.height;++y) {
+            workflow_checkpoint(cancelled);
+            const auto row=std::min(height-1,y*factor+factor/2)*width;
+            for(std::uint64_t x=0;x<level.width;++x) {
+                if((x&4095)==0)workflow_checkpoint(cancelled);
+                const auto src=row+std::min(width-1,x*factor+factor/2),dst=y*level.width+x;
+                reduced.writable_valid()[dst]=raw.valid()[src];
+                std::memcpy(output.data()+dst*raw.channels(),values.data()+src*raw.channels(),tuple_bytes);
+            }
+        }
+    },raw.storage());
+    return reduced;
+}
+
 PyramidLevels export_pyramid_levels(const RawImageMetadata& metadata,const RawRegionRequest& request,
-                                   std::uint32_t count,const std::string& reader,const OmeZarrSource* native_zarr) {
+                                   std::uint32_t count,const std::string& reader,const OmeZarrSource* native_zarr,
+                                   const std::optional<RawRegionExportGrid>& selected_grid,
+                                   bool fractional_supported,std::vector<double>& scales) {
     const auto& crop=request.region;
     PyramidLevels result{{std::uint64_t(crop.width),std::uint64_t(crop.height),1,0}};
     if(count==1)return result;
     if(reader!="tiff" && reader!="org.qupathxx.ngff05" && !native_zarr)
         throw std::invalid_argument("Pyramid export requires an identified TIFF or OME-Zarr pixel-center lattice");
-    if(count>metadata.levels.size())throw std::invalid_argument("Requested pyramid levels exceed the source");
-    if(crop.x<0 || crop.y<0 || crop.width>metadata.width-crop.x || crop.height>metadata.height-crop.y)
+    const auto start=std::size_t(crop.level);
+    if(count>metadata.levels.size()-start)throw std::invalid_argument("Requested pyramid levels exceed the source");
+    const auto& base=metadata.levels[start];
+    const auto base_factor=detail::NgffPyramidScale::from_double(base.downsample);
+    if(!base_factor)throw std::invalid_argument("Selected base level scale is outside the supported lattice");
+    const auto x=selected_grid?selected_grid->level_x:base_factor->floor_index(crop.x);
+    const auto y=selected_grid?selected_grid->level_y:base_factor->floor_index(crop.y);
+    if(x<0 || y<0 || crop.width>base.width-x || crop.height>base.height-y)
         throw std::invalid_argument("Pyramid crop exceeds the source lattice");
+    scales.push_back(1);
+    bool fractional=false;
     for(std::uint32_t index=1;index<count;++index) {
-        const auto& source=metadata.levels[index];
-        const auto scale=source.downsample;
-        if(!(scale>result.back().downsample && scale<=INT32_MAX && scale==std::floor(scale)))
-            throw std::invalid_argument("Pyramid requires increasing integer source scales");
-        const auto factor=std::int64_t(scale);
+        const auto& source=metadata.levels[start+index];
+        const auto source_factor=detail::NgffPyramidScale::from_double(source.downsample);
+        if(!source_factor)throw std::invalid_argument("Pyramid requires increasing representable source scales");
+        auto numerator=source_factor->numerator*base_factor->denominator;
+        auto denominator=source_factor->denominator*base_factor->numerator;
+        const auto divisor=std::gcd(numerator,denominator);
+        numerator/=divisor;
+        denominator/=divisor;
+        const auto scale=double(numerator)/double(denominator);
+        const auto factor=detail::NgffPyramidScale::from_double(scale);
+        if(!factor || factor->numerator!=numerator || factor->denominator!=denominator || scale<=scales.back())
+            throw std::invalid_argument("Pyramid requires increasing representable source scales");
+        if(factor->denominator!=1 && !fractional_supported)
+            throw std::invalid_argument("Selected pyramid writer does not support fractional source scales");
+        fractional|=factor->denominator!=1;
+        scales.push_back(scale);
         if(native_zarr) {
             // OME-Zarr 0.4 reading also admits shifted grids. The writer
             // represents only pixel-center levels with floor or ceil extents.
-            const auto& base=native_zarr->levels().front();
-            const auto& reduced=native_zarr->levels()[index];
+            const auto& base_array=native_zarr->levels()[start];
+            const auto& reduced=native_zarr->levels()[start+index];
             const auto& axes=native_zarr->axes();
             for(std::size_t axis=0;axis<axes.size();++axis) {
                 if(axes[axis]!="x" && axes[axis]!="y")continue;
-                const auto shift=(scale-1)*0.5*base.scale[axis];
-                const auto size=base.shape[axis]/factor;
-                const auto edge=base.shape[axis]%factor!=0;
-                if(!std::isfinite(shift) || reduced.translation[axis]-base.translation[axis]!=shift ||
-                   reduced.shape[axis]<size || reduced.shape[axis]>size+edge)
+                const auto shift=(scale-1)*0.5*base_array.scale[axis];
+                if(!std::isfinite(shift) || reduced.translation[axis]-base_array.translation[axis]!=shift ||
+                   !factor->matches_extent(base_array.shape[axis],reduced.shape[axis]))
                     throw std::invalid_argument("OME-Zarr 0.4 pyramid does not match the pixel-center lattice");
             }
         }
         const auto extent=[&](std::int64_t origin,std::int64_t length,std::int64_t base,std::int64_t available) {
-            if(origin%factor || (length%factor && origin+length!=base))
+            if(!factor->aligned(origin) || (!factor->aligned(length) && origin+length!=base))
                 throw std::invalid_argument("Pyramid crop must align to every selected source lattice or end at the image edge");
-            const auto size=std::min(available-origin/factor,length/factor+(length%factor!=0));
-            if(size<=0 || size<length/factor)throw std::invalid_argument("Pyramid crop exceeds the stored level");
+            const auto floor=factor->floor_index(length);
+            const auto size=std::min(available-factor->floor_index(origin),floor+!factor->aligned(length));
+            if(size<=0 || size<floor)throw std::invalid_argument("Pyramid crop exceeds the stored level");
             return std::uint64_t(size);
         };
-        result.push_back({extent(crop.x,crop.width,metadata.width,source.width),
-                          extent(crop.y,crop.height,metadata.height,source.height),std::uint32_t(factor),0});
+        result.push_back({extent(x,crop.width,base.width,source.width),
+                          extent(y,crop.height,base.height,source.height),
+                          factor->denominator==1?std::uint32_t(factor->numerator):0,0});
     }
+    if(!fractional)scales.clear();
     return result;
 }
 
@@ -381,6 +491,46 @@ PyramidLevels export_pyramid_levels(const RawImageMetadata& metadata,const RawRe
 Json source_grid_json(const RawRegionExportGrid& grid) {
     return {{"dataset",grid.dataset},{"level_x",grid.level_x},{"level_y",grid.level_y},
             {"axes",grid.axes},{"units",grid.units},{"scale",grid.scale},{"translation",grid.translation}};
+}
+
+struct FileWriterGrid {
+    std::optional<double> pitch_x,pitch_y;
+    Json selected_level;
+};
+
+FileWriterGrid file_writer_grid(const RawRegionExportReport& report) {
+    const auto& crop=report.request.region;
+    const auto& meta=*report.metadata;
+    const auto* override=report.project && report.project->xy?&*report.project->xy:nullptr;
+    FileWriterGrid grid{override?override->base_pixel_width_um:meta.pixel_width_um,
+                        override?override->base_pixel_height_um:meta.pixel_height_um,{}};
+    if(!crop.level && !(report.output_grid && report.output_grid->level_coordinates))return grid;
+
+    const auto scale=meta.levels.at(crop.level).downsample;
+    auto x=crop.x,y=crop.y;
+    if(report.output_grid) {
+        x=report.output_grid->level_x;
+        y=report.output_grid->level_y;
+        grid.pitch_x=report.output_grid->pixel_width_um;
+        grid.pitch_y=report.output_grid->pixel_height_um;
+    } else {
+        if(report.reader=="org.qupathxx.ngff05") {
+            // Use the same exact bounded rational lattice as the NGFF reader.
+            const auto factor=detail::NgffPyramidScale::from_double(scale);
+            if(!factor)throw std::invalid_argument("NGFF 0.5 level scale is outside the admitted lattice");
+            x=factor->floor_index(x);
+            y=factor->floor_index(y);
+        } else {
+            // Native TIFF uses integer levels, and this writer requires an in-bounds crop.
+            const auto factor=static_cast<std::int64_t>(scale);
+            x/=factor;
+            y/=factor;
+        }
+        grid.pitch_x=output_spacing(grid.pitch_x,scale);
+        grid.pitch_y=output_spacing(grid.pitch_y,scale);
+    }
+    grid.selected_level={{"index",crop.level},{"downsample",scale},{"x",x},{"y",y}};
+    return grid;
 }
 
 struct StackAxes {
@@ -574,22 +724,36 @@ const detail::AdmittedFormatPlugin& image_writer(const std::string& provider) {
 void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuffer raw,
     RawRegionExportReport& report,detail::AtomicExportFile* file,detail::AtomicExportDirectory* directory,
     std::size_t max_output_bytes,const std::atomic<bool>* cancelled,const PlaneReader& read_plane,const StackAxes& axes,
-    const PyramidLevels& levels,const detail::RawIccProfile& icc={}) {
+    const PyramidLevels& levels,const std::vector<double>& scales,const detail::RawIccProfile& icc={},
+    const std::vector<std::uint16_t>& tiff_color_map={},const qpx_png_palette_v1& png_palette={}) {
     const auto& meta=*report.metadata;
     const auto& req=report.request;
-    const auto pitch_x=report.project && report.project->xy ? report.project->xy->base_pixel_width_um : meta.pixel_width_um;
-    const auto pitch_y=report.project && report.project->xy ? report.project->xy->base_pixel_height_um : meta.pixel_height_um;
+    const auto grid=file_writer_grid(report);
     Json provenance{{"schema","qpx.raw-image-export/1"},{"reader",report.reader},
         {"source_sha256",sha256(reader_source_json(*report.source))},
         {"reader_snapshot_sha256",report.reader_snapshot_json.empty()?Json(nullptr):Json(sha256(report.reader_snapshot_json))},
         {"series",meta.series},{"source_z",req.z},{"source_time",req.t},{"first_channel",req.first_channel},
         {"crop",{{"x",req.region.x},{"y",req.region.y},{"width",raw.width()},{"height",raw.height()}}},
         {"writer_id",writer.info.provider_id},{"writer_sha256",writer.info.implementation_sha256}};
+    if(!tiff_color_map.empty())provenance["tiff_color_map"]=tiff_color_map;
+    if(png_palette.color_count) {
+        provenance["png_palette"]={{"bit_depth",png_palette.bit_depth},
+            {"rgb",std::vector<std::uint8_t>(png_palette.rgb,png_palette.rgb+3*png_palette.color_count)},
+            {"alpha",std::vector<std::uint8_t>(png_palette.alpha,png_palette.alpha+png_palette.alpha_count)}};
+    }
+    if(!grid.selected_level.is_null()) {
+        provenance["source_level"]=grid.selected_level;
+        if(report.output_grid && report.output_grid->level_coordinates)provenance["coordinate_space"]="level-array";
+    }
     if(report.project) {
         provenance["project"]=project_source_json(*report.project);
         if(report.project->axes)provenance["project_axes"]=project_axes_json(*report.project->axes);
     }
-    if(levels.size()>1)provenance["source_pyramid_levels"]=levels.size();
+    if(report.pyramid_grid==RawPyramidGrid::CropNearest)
+        provenance["pyramid_grid"]="crop-nearest";
+    else if(levels.size()>1)provenance["source_pyramid_levels"]=levels.size();
+    if(report.pyramid_factor)provenance["pyramid_factor"]=*report.pyramid_factor;
+    if(!scales.empty())provenance["source_pyramid_scales"]=scales;
     if(report.output_grid)provenance["source_grid"]=source_grid_json(*report.output_grid);
     if(!icc.bytes.empty())provenance["icc_profile_sha256"]=sha256(
         {reinterpret_cast<const char*>(icc.bytes.data()),icc.bytes.size()});
@@ -602,8 +766,16 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
         if(!axes.plane_times_seconds.empty())provenance["source_plane_time_count"]=axes.plane_times_seconds.size();
     }
     const auto text=provenance.dump();
+    const bool tiff_to_icc_png=report.reader=="tiff" && writer.info.format_id=="png-icc" && !icc.bytes.empty();
     std::vector<qpx_reader_string_v1> names(raw.channels());
     for(std::size_t i=0;i<names.size();++i) {
+        if(tiff_to_icc_png) {
+            // The admitted layout identifies sample roles independently of display labels.
+            constexpr std::array<std::string_view,4> color_names{"Red","Green","Blue","Alpha"};
+            const auto name=color_names.at(i);
+            names[i]={name.data(),name.size()};
+            continue;
+        }
         const auto channel=req.first_channel+i;
         if(channel<meta.channel_names.size()) {
             const auto& name=meta.channel_names[channel];
@@ -612,7 +784,7 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
     }
     ImageWriterOutput output{std::move(raw),file,directory,cancelled,read_plane,levels,report.z_count,report.time_count};
     const qpx_image_writer_request_v1 request{sizeof(request),image_writer_sample_type(output.type),output.channels,0,
-        std::uint64_t(output.width),std::uint64_t(output.height),max_output_bytes,pitch_x.value_or(0),pitch_y.value_or(0),
+        std::uint64_t(output.width),std::uint64_t(output.height),max_output_bytes,grid.pitch_x.value_or(0),grid.pitch_y.value_or(0),
         names.data(),{text.data(),text.size()},{ImageWriterOutput::cancel,&output},&output,
         stack?nullptr:ImageWriterOutput::samples,file?ImageWriterOutput::sink:nullptr};
     std::array<char,4096> buffer{};
@@ -631,7 +803,12 @@ void encode_image_region(const detail::AdmittedFormatPlugin& writer,RawPixelBuff
                         const qpx_image_timed_directory_request_v6 timed{sizeof(timed),0,stack_request,axes.timestamps()};
                         const qpx_image_pyramid_request_v7 pyramid{sizeof(pyramid),std::uint32_t(levels.size()),timed,
                             levels.data(),ImageWriterOutput::pyramid_samples};
-                        if(axes.plane_times_seconds.empty())status=writer.image_pyramid.encode(&pyramid,&error);
+                        if(!scales.empty()) {
+                            const qpx_image_directory_scaled_pyramid_request_v1 scaled{sizeof(scaled),0,pyramid,
+                                scales.data(),axes.plane_times_seconds.empty()?nullptr:axes.plane_times_seconds.data(),
+                                axes.plane_times_seconds.size()};
+                            status=writer.image_directory_scaled_pyramid(&scaled,&error);
+                        } else if(axes.plane_times_seconds.empty())status=writer.image_pyramid.encode(&pyramid,&error);
                         else {
                             const qpx_image_directory_plane_times_request_v1 plane_timing{sizeof(plane_timing),0,pyramid,
                                 axes.plane_times_seconds.data(),axes.plane_times_seconds.size()};
@@ -720,15 +897,20 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
             ? std::array<std::int64_t, 2>{request.region.x, request.region.y}
             : zarr->region_level_origin(request);
         const auto& dataset = zarr->levels().at(std::size_t(request.region.level));
+        const bool use_saved_pitch=!options.image_writer.empty() && (request.region.level || options.level_coordinates) &&
+                                   project && project->xy;
         output_grid = RawRegionExportGrid{level.downsample,
-                                         output_spacing(metadata->pixel_width_um, level.downsample),
-                                         output_spacing(metadata->pixel_height_um, level.downsample),
+                                         output_spacing(use_saved_pitch?project->xy->base_pixel_width_um:metadata->pixel_width_um, level.downsample),
+                                         output_spacing(use_saved_pitch?project->xy->base_pixel_height_um:metadata->pixel_height_um, level.downsample),
                                          level_x, level_y, dataset.path, zarr->axes(), zarr->units(),
                                          dataset.scale, dataset.translation, options.level_coordinates};
     }
-    auto raw = options.level_coordinates
-        ? detail::read_native_ome_zarr_level(*server, request, cancelled)
-        : server->read_raw(request, cancelled);
+    const auto read_selected_grid=[&](const RawRegionRequest& plane) {
+        return options.level_coordinates
+            ? detail::read_native_ome_zarr_level(*server,plane,cancelled)
+            : server->read_raw(plane,cancelled);
+    };
+    auto raw = read_selected_grid(request);
     server->require_raw_current(cancelled);
     capture.verify(cancelled);
     const auto valid =
@@ -763,6 +945,14 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
             report.acquisition_channel_times_seconds.assign(times.begin(),times.end());
         }
     }
+    const bool regular_time_axis=output_grid || report.reader=="tiff" || report.reader=="org.qupathxx.ngff05";
+    if(options.image_writer.empty() && regular_time_axis && metadata->timepoints_seconds.empty() &&
+       report.acquisition_channel_times_seconds.empty() && metadata->time_interval_seconds) {
+        const auto time=*metadata->time_interval_seconds*request.t+source_axis_offset(output_grid,"t");
+        if(!std::isfinite(time))
+            throw std::overflow_error("Raw acquisition timestamp exceeds binary64 range");
+        report.regular_acquisition_timepoint_seconds=time;
+    }
     if (detail::valid_reader_plugin_id(options.reader)) {
         const auto link = detail::capture_native_reader_plugin_link(*server);
         if (!link)
@@ -783,44 +973,127 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
     const auto writer_bytes=std::size_t(options.writer_max_bytes.value_or(default_writer_bytes));
     StackAxes axes;
     PyramidLevels levels;
+    std::vector<double> pyramid_scales;
     detail::RawIccProfile icc;
+    std::vector<std::uint16_t> tiff_color_map;
+    qpx_png_palette_v1 png_palette{};
     const PlaneReader read_plane=[&](std::uint32_t index,std::uint32_t time,std::uint32_t z) {
         auto plane=request;
         plane.t+=time;
         plane.z+=z;
-        plane.region.level=std::int32_t(index);
+        if(options.pyramid_grid==RawPyramidGrid::CropNearest) {
+            auto base=read_selected_grid(plane);
+            if(!index)return base;
+            if(base.width()!=request.region.width || base.height()!=request.region.height ||
+               base.channels()!=request.channels || base.sample_type()!=metadata->sample_type)
+                throw std::invalid_argument("Crop pyramid base plane layout differs");
+            return crop_pyramid_plane(base,levels[index],cancelled);
+        }
+        plane.region.level+=std::int32_t(index);
         plane.region.width=std::int64_t(levels[index].width);
         plane.region.height=std::int64_t(levels[index].height);
-        if(capture.native_zarr() && levels.size()>1) {
-            plane.region.x/=levels[index].downsample;
-            plane.region.y/=levels[index].downsample;
+        if(index && output_grid) {
+            const auto scale=pyramid_scales.empty()?double(levels[index].downsample):pyramid_scales[index];
+            const auto factor=*detail::NgffPyramidScale::from_double(scale);
+            plane.region.x=factor.floor_index(output_grid->level_x);
+            plane.region.y=factor.floor_index(output_grid->level_y);
             return detail::read_native_ome_zarr_level(*server,plane,cancelled);
         }
-        return server->read_raw(plane,cancelled);
+        return read_selected_grid(plane);
     };
     if(!options.image_writer.empty()) {
         writer=&image_writer(options.image_writer);
         if(writer->info.abi==QPX_IMAGE_WRITER_ABI_V10)
             throw std::invalid_argument("Selected image writer requires the project display preview route");
+        const bool stack=detail::image_writer_stack_abi(writer->info.abi);
+        if((request.region.level || options.level_coordinates) && !stack &&
+           writer->info.abi!=QPX_IMAGE_WRITER_ABI_V1 && writer->info.abi!=QPX_IMAGE_WRITER_ABI_V9)
+            throw std::invalid_argument("Selected-level crops require a single-raster file writer or an image stack writer");
         const auto& format=writer->info.format_id;
         const bool color_writer=writer->info.abi==QPX_IMAGE_WRITER_ABI_V9;
-        if(color_writer || format=="png-gray" || format=="png-ga" || format=="png-rgb" || format=="png-rgba") {
+        const bool plain_rgb_tiff=format=="tiff-rgb";
+        const bool plain_png=format=="png-gray" || format=="png-ga" || format=="png-rgb" || format=="png-rgba";
+        if(options.pyramid_levels>1 && !detail::image_writer_pyramid_abi(writer->info.abi))
+            throw std::invalid_argument("Selected image writer does not support pyramid export");
+        if(options.pyramid_grid==RawPyramidGrid::CropNearest) {
+            const bool zarr=writer->info.abi==QPX_IMAGE_WRITER_ABI_V7 && format=="ome-zarr-stack";
+            const bool tiff=writer->info.abi==QPX_IMAGE_WRITER_ABI_V8 &&
+                (format=="ome-tiff-stack" || format=="ome-bigtiff-stack");
+            if(!zarr && !tiff)
+                throw std::invalid_argument("Crop-nearest pyramids require an OME-Zarr or OME-TIFF pyramid writer");
+            levels=crop_pyramid_levels(raw,options.pyramid_levels,options.pyramid_factor.value_or(2));
+            if(tiff) {
+                // The TIFF reader derives isotropic scales from SubIFD dimensions.
+                // Reject a grid if reopening would infer a different scale.
+                for(std::size_t i=1;i<levels.size();++i) {
+                    const auto& base=levels.front();
+                    const auto& reduced=levels[i];
+                    if(detail::tiff_pyramid_scale(base.width,base.height,reduced.width,reduced.height,
+                        levels[i-1].downsample)!=reduced.downsample)
+                        throw std::invalid_argument("TIFF SubIFD dimensions do not preserve the requested crop-nearest scale");
+                }
+            }
+            report.pyramid_grid=options.pyramid_grid;
+            report.pyramid_factor=options.pyramid_factor;
+        } else {
+            levels=export_pyramid_levels(*metadata,request,options.pyramid_levels,server->reader_id(),capture.native_zarr(),
+                output_grid,format=="ome-zarr-stack" && writer->image_directory_scaled_pyramid,pyramid_scales);
+            if(request.region.level && (format=="ome-tiff-stack" || format=="ome-bigtiff-stack")) {
+                for(std::size_t i=1;i<levels.size();++i) {
+                    const auto& base=levels.front();
+                    const auto& reduced=levels[i];
+                    if(detail::tiff_pyramid_scale(base.width,base.height,reduced.width,reduced.height,
+                        levels[i-1].downsample)!=reduced.downsample)
+                        throw std::invalid_argument("TIFF SubIFD dimensions do not preserve the selected stored scale");
+                }
+            }
+        }
+        if(!stack && (options.z_count>1 || options.time_count>1))
+            throw std::invalid_argument("Selected image writer supports one Z/time plane");
+        const auto source_levels=options.pyramid_grid==RawPyramidGrid::CropNearest?1u:options.pyramid_levels;
+        const auto raster=detail::tiff_raster_semantics(*server,request,options.z_count,options.time_count,
+                                                       source_levels,cancelled);
+        if(raster.transparency_mask)
+            throw std::invalid_argument("Selected raw image writer cannot preserve the TIFF transparency mask");
+        const bool indexed_png=report.reader=="org.qupathxx.png" && metadata->channel_names.size()==1 &&
+            metadata->channel_names.front()=="Palette index";
+        if(format=="tiff-indexed") {
+            if(!raster.icc_or_associated_alpha)
+                tiff_color_map=detail::tiff_indexed_color_map(*server,request,cancelled);
+            if(tiff_color_map.empty())
+                throw std::invalid_argument("Indexed TIFF export requires a native UInt8 indexed TIFF without ICC");
+        } else if(format=="png-indexed") {
+            if(indexed_png)png_palette=detail::capture_native_reader_png_palette(*server,cancelled);
+            if(!png_palette.color_count)
+                throw std::invalid_argument("Indexed PNG export requires an indexed source from the native PNG reader with palette export");
+        } else if(raster.palette_indices || indexed_png) {
+            throw std::invalid_argument("Selected raw image writer cannot preserve the indexed source palette");
+        }
+        if(format=="tiff-white-is-zero") {
+            if(!raster.scalar_white_is_zero_8_or_16 || raster.icc_or_associated_alpha || metadata->channels!=1)
+                throw std::invalid_argument("White-is-zero TIFF export requires a scalar UInt8 or UInt16 white-is-zero TIFF without ICC");
+        } else if(raster.white_is_zero) {
+            throw std::invalid_argument("Selected image writer cannot preserve white-is-zero TIFF polarity");
+        }
+        if(color_writer || plain_rgb_tiff || plain_png) {
             icc=detail::capture_native_reader_plugin_icc_profile(*server,cancelled);
             if(color_writer) {
+                if(icc.bytes.empty())icc=detail::tiff_icc_profile(*server,request,cancelled);
                 if(icc.bytes.empty())throw std::invalid_argument("Selected image writer requires an admitted source ICC profile");
                 if(request.first_channel || request.channels!=icc.layout)
                     throw std::invalid_argument("ICC export requires every RGB or straight RGBA source channel in order");
-            } else if(!icc.bytes.empty() || report.reader=="org.qupathxx.png-icc") {
-                throw std::invalid_argument("Selected PNG writer would discard the source ICC profile");
+            } else if(!icc.bytes.empty() || report.reader=="org.qupathxx.png-icc" || raster.icc_or_associated_alpha) {
+                throw std::invalid_argument(plain_rgb_tiff?"RGB TIFF cannot preserve the source ICC profile or associated alpha":
+                    "Selected PNG writer would discard the source ICC profile or associated alpha semantics");
             }
         }
-        if(options.pyramid_levels>1 && !detail::image_writer_pyramid_abi(writer->info.abi))
-            throw std::invalid_argument("Selected image writer does not support pyramid export");
-        levels=export_pyramid_levels(*metadata,request,options.pyramid_levels,server->reader_id(),capture.native_zarr());
-        const bool stack=detail::image_writer_stack_abi(writer->info.abi);
-        if(!stack && (options.z_count>1 || options.time_count>1))
-            throw std::invalid_argument("Selected image writer supports one Z/time plane");
         if(stack) {
+            const bool png_alpha=report.reader=="org.qupathxx.png" && !metadata->channel_names.empty() &&
+                metadata->channel_names.back()=="Alpha" && request.first_channel+request.channels==metadata->channels;
+            if(png_alpha || report.reader=="org.qupathxx.png-icc" ||
+               raster.icc_or_associated_alpha || raster.selected_straight_alpha ||
+               !detail::capture_native_reader_plugin_icc_profile(*server,cancelled).bytes.empty())
+                throw std::invalid_argument("Selected image stack writer cannot preserve source ICC or alpha semantics");
             auto selected_times=!calibration && metadata->timepoints_seconds.empty()?
                 detail::ome_tiff_selected_times(*server,request,options.z_count,options.time_count,cancelled):detail::OmeTiffSelectedTimes{};
             if(!calibration && selected_times.uniform.empty() && selected_times.planes.empty() && metadata->timepoints_seconds.empty()) {
@@ -865,7 +1138,7 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
         }
         if(detail::image_writer_directory_abi(writer->info.abi)) {
             detail::AtomicExportDirectory directory(destination,writer_bytes,cancelled);
-            encode_image_region(*writer,std::move(raw),report,nullptr,&directory,writer_bytes,cancelled,read_plane,axes,levels);
+            encode_image_region(*writer,std::move(raw),report,nullptr,&directory,writer_bytes,cancelled,read_plane,axes,levels,pyramid_scales);
             verify_output();
             directory.commit();
             return report;
@@ -881,7 +1154,8 @@ RawRegionExportReport export_opened_region(const std::shared_ptr<ImageServer>& s
             detail::write_raw_numpy(output,raw);
     };
     if(writer) {
-        encode_image_region(*writer,std::move(raw),report,&file,nullptr,writer_bytes,cancelled,read_plane,axes,levels,icc);
+        encode_image_region(*writer,std::move(raw),report,&file,nullptr,writer_bytes,cancelled,read_plane,axes,levels,
+                            pyramid_scales,icc,tiff_color_map,png_palette);
     } else if(options.bundle) {
         Sha256 array_digest;
         const auto array=detail::stored_zip::write_member(file,"raw.npy",cancelled,write_raw,&array_digest);
@@ -945,6 +1219,8 @@ RawRegionExportReport export_project_raw_region(const std::string& path,std::uin
     const auto server=detail::open_project_image_reader(*document,cancelled);
     const auto verified_source=project->source_verification(image);
     RawRegionProjectSource project_source{project->identity(),input.sha256(),project->generation(),image};
+    if(const auto view=server->tiff_view();view && view->crop)
+        project_source.tiff_crop_view=tiff_view_encode(*view);
     project_source.xy=RawRegionProjectXY{document->pixel_width_um(),document->pixel_height_um()};
     if(document->image_axis_calibration())
         project_source.axes=RawRegionProjectAxes{document->z_spacing_um(),
@@ -957,6 +1233,11 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
     if (!r.metadata || !r.source)
         throw std::invalid_argument("Raw export report is incomplete");
     const auto& p = r.request;
+    Json crop;
+    if(r.project && !r.project->tiff_crop_view.empty()) {
+        const auto& descriptor=r.project->tiff_crop_view;
+        crop=project_crop_json(tiff_view_decode(descriptor),descriptor);
+    }
     // Preserve legacy TIFF output and schema exactly; new plugins are additive.
     if (r.reader == "tiff" && !r.with_validity && r.image_writer.empty()) {
         std::ostringstream out;
@@ -968,17 +1249,11 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
             << ",\"first_channel\":" << p.first_channel << ",\"x\":" << p.region.x
             << ",\"y\":" << p.region.y << ",\"level\":" << p.region.level
             << ",\"valid_pixels\":" << r.valid_pixels << ",\"raw_bytes\":" << r.raw_bytes;
-        if(p.t<r.metadata->timepoints_seconds.size())
-            out << ",\"acquisition_timepoint_seconds\":" << Json(r.metadata->timepoints_seconds[p.t]).dump();
-        else if(!r.acquisition_channel_times_seconds.empty())
-            out << ",\"acquisition_channel_times_seconds\":" << acquisition_channel_times_json(r.acquisition_channel_times_seconds).dump();
-        if(r.project) {
-            out << ",\"project\":" << project_source_json(*r.project).dump();
-            if(r.project->axes)
-                out << ",\"project_axes\":" << project_axes_json(*r.project->axes).dump();
-            if(r.project->xy)
-                out << ",\"project_xy\":" << project_xy_json(*r.project->xy).dump();
-        }
+        const auto write=[&out](const char* key,const Json& value) {
+            out << ",\"" << key << "\":" << value.dump();
+        };
+        write_raw_acquisition_time(r,write);
+        write_raw_project_fields(r.project,crop,write);
         out << "}\n";
         return out.str();
     }
@@ -997,29 +1272,31 @@ std::string raw_region_export_report_json(const RawRegionExportReport& r) {
                 {"level", p.region.level},
                 {"valid_pixels", r.valid_pixels},
                 {"raw_bytes", r.raw_bytes}};
-    if(p.t<r.metadata->timepoints_seconds.size())
-        result["acquisition_timepoint_seconds"]=r.metadata->timepoints_seconds[p.t];
-    else if(!r.acquisition_channel_times_seconds.empty())
-        result["acquisition_channel_times_seconds"]=acquisition_channel_times_json(r.acquisition_channel_times_seconds);
+    const auto write=[&result](const char* key,Json value) {
+        result[key]=std::move(value);
+    };
+    write_raw_acquisition_time(r,write);
     if (r.with_validity)
         result["array_layout"] = "values-valid";
     if(!r.image_writer.empty()) {
         result["image_writer"]=r.image_writer;
         result["writer_implementation_sha256"]=r.writer_implementation_sha256;
         result["output_bytes"]=r.output_bytes;
+        const auto grid=file_writer_grid(r);
+        if(!grid.selected_level.is_null()) {
+            result["source_level"]=grid.selected_level;
+            if(grid.pitch_x)result["pixel_width_um"]=*grid.pitch_x;
+            if(grid.pitch_y)result["pixel_height_um"]=*grid.pitch_y;
+        }
         if(r.pyramid_levels>1)result["pyramid_levels"]=r.pyramid_levels;
+        if(r.pyramid_grid==RawPyramidGrid::CropNearest)result["pyramid_grid"]="crop-nearest";
+        if(r.pyramid_factor)result["pyramid_factor"]=*r.pyramid_factor;
         if(r.z_count>1 || r.time_count>1) {
             result["z_count"]=r.z_count;
             result["time_count"]=r.time_count;
         }
     }
-    if(r.project) {
-        result["project"]=project_source_json(*r.project);
-        if(r.project->axes)
-            result["project_axes"]=project_axes_json(*r.project->axes);
-        if(r.project->xy)
-            result["project_xy"]=project_xy_json(*r.project->xy);
-    }
+    write_raw_project_fields(r.project,crop,write);
     if (r.reader == "ome-zarr") {
         if (!r.output_grid)
             throw std::invalid_argument("OME-Zarr raw export report is missing the selected output grid");
@@ -1091,6 +1368,15 @@ std::string inspect_raw_region_bundle(const std::string& zip,const std::string* 
     if((region.contains("reader_source") && region.at("reader_source")!=source) ||
        (region.contains("reader_snapshot") && region.at("reader_snapshot").at("observed")!=source))
         invalid_bundle("inconsistent observed source");
+    if(region.contains("project_crop")) {
+        const auto& crop=region.at("project_crop");
+        const auto descriptor=crop.at("view").get<std::string>();
+        const auto view=tiff_view_decode(descriptor);
+        if(!project_bound || !view.crop || crop!=project_crop_json(view,descriptor) ||
+           source.at("reader")!=detail::tiff_view_source_identity(view) ||
+           region.at("series")!=view.series || region.at("level")!=0)
+            invalid_bundle("inconsistent TIFF project crop");
+    }
     if(bound) {
         const auto digest=receipt.at("receipt_sha256").get<std::string>();
         receipt.erase("receipt_sha256");
@@ -1244,8 +1530,7 @@ std::string project_display_region(const std::string& path,std::uint64_t image,
                     {"region",{{"x",request.x},{"y",request.y},{"level",request.level},
                                {"width",pixels.width()},{"height",pixels.height()}}}};
         if(const auto view=server->raw_view())
-            report["view"]={{"series",view->series},{"z",view->z},{"t",view->t},
-                            {"channels",view->channels},{"lower",view->lower},{"upper",view->upper}};
+            report["view"]=detail::project_raw_view_json(*view);
         return report;
     };
     if(writer) {

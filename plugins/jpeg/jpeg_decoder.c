@@ -31,6 +31,7 @@ typedef struct Decode {
     JOCTET input_buffer[4096];
     unsigned char* decoded;
     uint32_t source_width, source_height;
+    int stored_orientation;
     Metadata metadata;
     jpeg_saved_marker_ptr last_header_marker;
 } Decode;
@@ -317,7 +318,7 @@ static Scale combine_scale(Decode* d, Scale exif_value, Scale jfif_value) {
 
 static void orient(Decode* d) {
     const uint32_t width = d->source_width, height = d->source_height, channels = d->image.channels;
-    const uint32_t orientation = d->metadata.orientation;
+    const uint32_t orientation = d->stored_orientation ? 1 : d->metadata.orientation;
     const uint64_t pixels = multiply(d, width, height);
     Scale x = combine_scale(d, exif_scale(d, d->metadata.x), d->metadata.jfif_x);
     Scale y = combine_scale(d, exif_scale(d, d->metadata.y), d->metadata.jfif_y);
@@ -376,7 +377,7 @@ void qpx_jpeg_destroy(qpx_jpeg_image* image) {
 }
 
 qpx_reader_status_v1 qpx_jpeg_decode(FILE* input, uint64_t encoded_bytes,
-    uint64_t work_bytes, qpx_reader_cancel_v1 cancel, qpx_jpeg_image** image,
+    uint64_t work_bytes, int stored_orientation, qpx_reader_cancel_v1 cancel, qpx_jpeg_image** image,
     char* error, size_t error_capacity) {
     Decode* d;
     if (image) *image = NULL;
@@ -394,6 +395,7 @@ qpx_reader_status_v1 qpx_jpeg_decode(FILE* input, uint64_t encoded_bytes,
     d->memory.limit = work_bytes; d->memory.used = sizeof(Decode);
     d->image.allocation_owner = d;
     d->metadata.orientation = 1;
+    d->stored_orientation = stored_orientation;
     d->input = input; d->encoded_bytes = encoded_bytes; d->cancel = cancel;
     d->jpeg.err = jpeg_std_error(&d->errors); d->jpeg.client_data = d;
     d->errors.error_exit = error_exit; d->errors.emit_message = emit_message;

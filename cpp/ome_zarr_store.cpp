@@ -16,6 +16,12 @@ namespace qpx::detail {
 namespace fs=std::filesystem;
 void zarr_require(bool okay,const std::string& message){if(!okay)throw std::invalid_argument("OME-Zarr: "+message);}
 namespace {
+fs::path store_path(const std::string& path) {
+    auto root=fs::absolute(fs::u8path(path)).lexically_normal();
+    // Member ancestors never carry a trailing separator except at a root.
+    if(root.filename().empty() && root.has_relative_path())root=root.parent_path();
+    return root;
+}
 bool link(const fs::path& p){
 #ifdef _WIN32
     const auto a=GetFileAttributesW(p.c_str());if(a==INVALID_FILE_ATTRIBUTES)throw std::runtime_error("Cannot inspect OME-Zarr path");
@@ -33,9 +39,9 @@ std::map<std::string,FileVersion> ZarrStore::observe(const std::atomic<bool>* ca
 }
 #ifdef QUPATHXX_HAS_NGFF05
 ZarrStore::ZarrStore(const std::string& path,OmeZarrOptions opts,const std::atomic<bool>* c):ZarrStore(path,opts,c,NgffLayout::v04){}
-ZarrStore::ZarrStore(const std::string& path,OmeZarrOptions opts,const std::atomic<bool>* c,NgffLayout profile):root(fs::absolute(fs::u8path(path)).lexically_normal()),options(opts),layout_(profile){
+ZarrStore::ZarrStore(const std::string& path,OmeZarrOptions opts,const std::atomic<bool>* c,NgffLayout profile):root(store_path(path)),options(opts),layout_(profile){
 #else
-ZarrStore::ZarrStore(const std::string& path,OmeZarrOptions opts,const std::atomic<bool>* c):root(fs::absolute(fs::u8path(path)).lexically_normal()),options(opts){
+ZarrStore::ZarrStore(const std::string& path,OmeZarrOptions opts,const std::atomic<bool>* c):root(store_path(path)),options(opts){
 #endif
     options.validate();
 #ifdef QPX_NGFF05_ZIP_STORE

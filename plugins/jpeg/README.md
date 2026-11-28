@@ -1,6 +1,6 @@
 # Native JPEG reader plugin
 
-`org.qupathxx.jpeg` version1.0.0, contract `jpeg8-oriented-decoded-samples/1`,
+`org.qupathxx.jpeg` version1.1.0, contract `jpeg8-oriented-decoded-samples/1`,
 uses the existing image C ABI with a private static libjpeg-turbo3.1.3 codec.
 It does not link the application core. C/C++ owns all runtime interpretation;
 Python is optional development fixture/build/package control only.
@@ -27,6 +27,11 @@ Explicit inch/cm JFIF densities or EXIF rational resolutions yield µm/pixel:
 `25400 / pixels_per_inch` or `10000 / pixels_per_cm`. Unknown units do not
 establish calibration. Conflicting physical metadata, malformed/duplicate tags,
 invalid offsets or denominators refuse. No physical scale is inferred.
+
+Reader 1.1.0 also accepts `{"orientation":"stored"}` to retain the encoded
+pixel axes and calibration order. Automatic QuPath Bio-Formats JPEG migration
+uses this option to preserve the saved annotation frame. The linked project
+records the option in its reader identity.
 
 The strict profile refuses CMYK/YCCK, ICC, unsupported Adobe/XMP metadata,
 arithmetic, lossless and non8-bit encodings, MPO/MPF, concatenated/trailing data,

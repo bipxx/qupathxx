@@ -68,7 +68,7 @@ int raw_region_cli(int argc, char** argv, const std::string& reader,
                 project?"Usage: qupathxx_region --raw-project INPUT_PROJECT IMAGE_ID OUTPUT.npy|OUTPUT.zip [raw region options]":
                 "Usage: qupathxx_region --raw IMAGE OUTPUT.npy|OUTPUT.zip [--series N --z N --time N "
                 "--z-count N --time-count N --channel N --channels N --x N --y N --level N --width N --height N "
-                "--decode-bytes N --cache-bytes N --with-validity --level-coordinates --bundle --writer ID --writer-max-bytes N --pyramid-levels N]");
+                "--decode-bytes N --cache-bytes N --with-validity --level-coordinates --bundle --writer ID --writer-max-bytes N --pyramid-levels N --pyramid-grid stored|crop-nearest --pyramid-factor N]");
         std::uint64_t image=0;
         if(project) {
             const std::string_view value=argv[3];
@@ -81,7 +81,7 @@ int raw_region_cli(int argc, char** argv, const std::string& reader,
         export_options.reader_plugin_options = plugin_options;
         auto& options = export_options.tiff;
         auto& request = export_options.request;
-        bool tiff_option = false, follow_z=true, follow_time=true;
+        bool tiff_option = false, follow_z=true, follow_time=true, pyramid_grid_set=false;
         for (int i = option_start; i < argc; ++i) {
             const std::string flag = argv[i];
             if (flag == "--bundle") {
@@ -116,6 +116,16 @@ int raw_region_cli(int argc, char** argv, const std::string& reader,
                 export_options.writer_max_bytes=std::uint64_t(bytes);
             } else if (flag == "--pyramid-levels") {
                 export_options.pyramid_levels=index(value);
+            } else if (flag == "--pyramid-factor") {
+                const auto factor=integer(value);
+                if(export_options.pyramid_factor || factor<0 || factor>UINT32_MAX)
+                    throw std::invalid_argument("--pyramid-factor requires one integer factor");
+                export_options.pyramid_factor=static_cast<std::uint32_t>(factor);
+            } else if (flag == "--pyramid-grid") {
+                if(pyramid_grid_set || (value!="stored" && value!="crop-nearest"))
+                    throw std::invalid_argument("--pyramid-grid requires one value: stored or crop-nearest");
+                pyramid_grid_set=true;
+                export_options.pyramid_grid=value=="stored"?qpx::RawPyramidGrid::Stored:qpx::RawPyramidGrid::CropNearest;
             } else if (flag == "--series") {
                 options.view.series = index(value);
                 tiff_option = true;

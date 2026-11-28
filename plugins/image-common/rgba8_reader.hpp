@@ -112,8 +112,9 @@ struct Rgba8Raster {
 // budget, cancel). Options adds a final string_view argument. A volume codec
 // supplies input_limit and its raster supplies z_planes. All owned arrays use Budget.
 template <class Codec, class Raster = Rgba8Raster, bool Calibrated = false, bool Volume = false,
-          bool Options = Volume, bool Compound = false, bool SampleValidity = false>
+          bool Options = Volume, bool Compound = false, bool SampleValidity = false, bool Time = false>
 class PackedImageReader {
+    static_assert(!Time || Volume, "A time series uses the packed volume layout");
     struct Handle {
         Raster image;
     };
@@ -228,6 +229,8 @@ class PackedImageReader {
             out->sample_type = source.sample_type();
             if constexpr (Volume)
                 out->z_planes = source.z_planes;
+            if constexpr (Time)
+                out->timepoints = source.timepoints;
             out->series = 0;
             out->calibration_flags = 0;
             out->pixel_width_um = out->pixel_height_um = out->z_spacing_um =
@@ -239,6 +242,8 @@ class PackedImageReader {
             if constexpr (Volume)
                 order = source.channels() > 1 ? (source.z_planes > 1 ? "CXYZ" : "CXY") :
                                                  (source.z_planes > 1 ? "XYZ" : "XY");
+            if constexpr (Time)
+                order = "CXYZT";
             complete = text(out->dimension_order, order) && complete;
             return complete ? QPX_READER_OK
                             : failure(error, QPX_READER_BUFFER_TOO_SMALL,
@@ -274,7 +279,10 @@ class PackedImageReader {
     static std::uint64_t region(const qpx_reader_region_v1* request, unsigned stride, bool raw) {
         require(request && request->struct_size >= sizeof(*request),
                 "Image region structure is too small");
-        require(!request->level && !request->t, "Image has only level zero and T=0");
+        if constexpr (Time)
+            require(!request->level, "Image has only level zero");
+        else
+            require(!request->level && !request->t, "Image has only level zero and T=0");
         require(request->width > 0 && request->height > 0,
                 "Image region dimensions must be positive");
         const auto width = std::uint64_t(request->width), height = std::uint64_t(request->height);
@@ -300,6 +308,8 @@ class PackedImageReader {
             if constexpr (Volume)
                 planes = source.z_planes;
             require(request->z < (raw ? planes : 1), "Image Z plane is invalid");
+            if constexpr (Time)
+                require(request->t < (raw ? source.timepoints : 1), "Image timepoint is invalid");
             const auto source_channels = source.channels();
             if (raw)
                 require(request->channels && request->first_channel < source_channels &&
@@ -336,7 +346,8 @@ class PackedImageReader {
                     const auto sx = request->x + x, sy = request->y + y;
                     if (sx < 0 || sy < 0 || sx >= source.width || sy >= source.height)
                         continue;
-                    const auto from = ((std::uint64_t(request->z) * source.height + sy) * source.width + sx) *
+                    const auto plane = std::uint64_t(request->t) * planes + request->z;
+                    const auto from = ((plane * source.height + sy) * source.width + sx) *
                                       source_channels * sample_bytes;
                     const auto pixel = std::uint64_t(y) * request->width + x;
                     auto* target = out->data + pixel * stride;

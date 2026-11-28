@@ -46,6 +46,11 @@ ReaderRoute desktop_startup_selection(const std::string& path,const std::string&
     ReaderFeatures features=reader_features());
 // Probe admitted scanner TIFFs for nominal RGB previews.
 std::shared_ptr<ImageServer> open_scanner_tiff_for_nominal_rgb(const std::string&);
+// Interpret a QuPath saved RGB view, with bounds unless explicitly disabled.
+std::shared_ptr<ImageServer> open_qupath_openslide_view(const std::string&,bool apply_bounds);
+std::shared_ptr<ImageServer> reopen_qupath_openslide_view(const std::string&,const std::string& expected_view);
+bool is_qupath_openslide_view(const std::string&) noexcept;
+bool is_qupath_openslide_bounds_view(const std::string&) noexcept;
 std::shared_ptr<ImageServer> open_reader(const std::string& path,const ReaderSelection&,
     const ReaderOpenOptions& options={},const std::atomic<bool>* cancelled=nullptr);
 // Invocation options replace the selected plugin's manifest defaults for this open.
