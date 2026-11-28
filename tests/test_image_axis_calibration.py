@@ -335,7 +335,7 @@ def test_malformed_saved_calibration_is_refused_without_publication(tmp_path,cas
     elif case=='time-element-type':cal['timepoints']=['NaN']
     elif case=='time-overflow':cal['timeUnit']='DAYS';cal['timepoints']=[1e308]
     elif case=='too-many-source-times':cal['timepoints']=[0]*5
-    elif case=='unknown-z-unit':cal['zSpacing']['unit']='mm'
+    elif case=='unknown-z-unit':cal['zSpacing']['unit']='in'
     else:cal['zSpacing']['value']=0
     encoded=json.dumps(header).encode();assert len(encoded)<65536
     data.write_bytes(raw[:28]+struct.pack('>H',len(encoded))+encoded+raw[30+size:])

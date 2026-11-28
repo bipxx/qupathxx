@@ -612,8 +612,11 @@ std::shared_ptr<const QuPathProjectPreview> preview_qupath_project_with_options(
                         return {};
                     }
                     const auto& value=quantity.at("value");
-                    if(!value.is_number())throw std::invalid_argument("invalid exchange calibration");
-                    const auto micrometers=physical(value).value() * *scale;
+                    if(value=="NaN")return std::nullopt;
+                    if(!value.is_null() && !value.is_number())throw std::invalid_argument("invalid exchange calibration");
+                    const auto length=physical(value);
+                    if(!length)return std::nullopt;
+                    const auto micrometers=*length * *scale;
                     if(!std::isfinite(micrometers) || micrometers<=0)
                         throw std::invalid_argument("saved pixel calibration unit conversion is not representable");
                     return micrometers;

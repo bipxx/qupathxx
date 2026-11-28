@@ -161,30 +161,59 @@ def test_extended_saved_project_migration_and_reopen(tmp_path):
                 assert second.properties.measurements == {'Float metric': 3.25}
 
 
-@pytest.mark.parametrize('unit, half_micrometer', [
-    ('nm', 500), ('\u00b5m', 0.5), ('\u03bcm', 0.5), ('um', 0.5),
-    ('mm', 0.0005), ('cm', 0.00005), ('m', 0.0000005),
-])
-def test_saved_project_si_calibration(tmp_path, unit, half_micrometer):
+def _preview_with_pixel_calibration(tmp_path, calibration):
     manifest = json.loads((EXTENDED_FIXTURE / 'project/project.qpproj').read_bytes())
     image = manifest['images'][0]
     builder = image['serverBuilder']['builder']['builder']['builder']
     image['serverBuilder'] = builder
     manifest['images'] = [image]
-    builder['metadata']['pixelCalibration'] = {
+    builder['metadata']['pixelCalibration'] = calibration
+    path = tmp_path / 'calibration.qpproj'
+    path.write_text(json.dumps(manifest), encoding='utf-8')
+    return q.preview_qupath_project(str(path), source_overrides={'1': str(SERIES_SOURCE)})
+
+
+@pytest.mark.parametrize('unit, half_micrometer', [
+    ('nm', 500), ('\u00b5m', 0.5), ('\u03bcm', 0.5), ('um', 0.5),
+    ('mm', 0.0005), ('cm', 0.00005), ('m', 0.0000005),
+])
+def test_saved_project_si_calibration(tmp_path, unit, half_micrometer):
+    preview = _preview_with_pixel_calibration(tmp_path, {
         'pixelWidth': {'unit': unit, 'value': half_micrometer},
         'pixelHeight': {'unit': unit, 'value': 2 * half_micrometer},
         'zSpacing': {'unit': unit, 'value': half_micrometer},
-    }
-    path = tmp_path / 'calibration.qpproj'
-    path.write_text(json.dumps(manifest), encoding='utf-8')
-    preview = q.preview_qupath_project(str(path), source_overrides={'1': str(SERIES_SOURCE)})
+    })
     assert preview.issues == [] and preview.images[0].available
     output = str(tmp_path / 'calibrated.qpxproj')
     imported = preview.import_new(output)
     for project in (imported, q.Project.open(output)):
         doc = project.document(preview.images[0].native_id)
         assert (doc.pixel_width_um, doc.pixel_height_um, doc.z_spacing_um) == (0.5, 1.0, 0.5)
+
+
+@pytest.mark.parametrize('unit', ['\u00b5m', 'mm'])
+@pytest.mark.parametrize('width, height', [('NaN', None), (None, 'NaN')])
+def test_saved_project_clears_xy_calibration(tmp_path, unit, width, height):
+    preview = _preview_with_pixel_calibration(tmp_path, {
+        'pixelWidth': {'unit': unit, 'value': width},
+        'pixelHeight': {'unit': unit, 'value': height},
+    })
+    assert preview.issues == [] and preview.images[0].available
+    output = str(tmp_path / 'uncalibrated.qpxproj')
+    imported = preview.import_new(output)
+    for project in (imported, q.Project.open(output)):
+        doc = project.document(preview.images[0].native_id)
+        assert (doc.metadata.pixel_width_um, doc.metadata.pixel_height_um) == (0.375, 0.625)
+        assert (doc.pixel_width_um, doc.pixel_height_um) == (None, None)
+
+
+@pytest.mark.parametrize('unit', ['\u00b5m', 'mm'])
+def test_saved_project_refuses_non_numeric_xy_calibration(tmp_path, unit):
+    with pytest.raises(ValueError, match='invalid exchange calibration'):
+        _preview_with_pixel_calibration(tmp_path, {
+            'pixelWidth': {'unit': unit, 'value': 'bad'},
+            'pixelHeight': {'unit': unit, 'value': None},
+        })
 
 
 @pytest.mark.skipif(not q.has_gui or os.environ.get('QUPATHXX_TEST_GUI')!='1',reason='opt-in saved-data desktop')

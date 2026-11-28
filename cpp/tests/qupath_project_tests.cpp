@@ -633,13 +633,16 @@ void si_calibration_checks(const std::filesystem::path& root) {
                                 {"mm",0.0005},{"cm",0.00005},{"m",0.0000005}};
     const auto directory=root/"si-calibration";
     fs::create_directory(directory);
+    const auto fixture=fs::path(QPX_PROJECT_SOURCE_ROOT)/"tests/fixtures/qupath-ome-tiff-series-0.7.0/scenes.ome.tif";
+    fs::copy_file(fixture,directory/"source.ome.tif");
     const auto path=directory/"project.qpproj";
-    const auto entry=[](std::size_t id,const char* unit,double x,double y) {
+    const auto entry=[](std::size_t id,const char* unit,const Json& x,const Json& y) {
         const Json calibration={{"pixelWidth",{{"unit",unit},{"value",x}}},
                                 {"pixelHeight",{{"unit",unit},{"value",y}}}};
         return Json{{"entryID",id},{"imageName",unit},{"serverBuilder",{
-            {"builderType","uri"},{"providerClassName","qupath.lib.images.servers.imageio.ImageIoImageServerBuilder"},
-            {"uri","file:../source.ppm"},{"metadata",{{"width",2},{"height",2},{"pixelCalibration",calibration}}}
+            {"builderType","uri"},{"providerClassName","qupath.lib.images.servers.bioformats.BioFormatsServerBuilder"},
+            {"uri","file:source.ome.tif"},{"args",Json::array({"--series","0"})},
+            {"metadata",{{"width",31},{"height",23},{"pixelCalibration",calibration}}}
         }}};
     };
     const auto preview=[&](const Json& images) {
@@ -654,7 +657,11 @@ void si_calibration_checks(const std::filesystem::path& root) {
         images.push_back(entry(images.size()+1,length.unit,length.half_micrometer,2*length.half_micrometer));
         check(decode_z(length.unit,length.half_micrometer).z_spacing_um()==0.5);
     }
+    const auto calibrated_count=images.size();
     images.push_back(entry(images.size()+1,"px",1,1));
+    for(const char* unit:{u8"\u00b5m","mm"})
+        for(const auto& value:{Json("NaN"),Json(nullptr)})
+            images.push_back(entry(images.size()+1,unit,value,value));
     check(!decode_z("z-slice",1).z_spacing_um());
     const auto valid=preview(images);
     check(valid->issues().empty() && valid->images().size()==images.size());
@@ -663,10 +670,15 @@ void si_calibration_checks(const std::filesystem::path& root) {
     const auto reopened=Project::open(output);
     for(const auto& project:{imported,reopened})for(std::size_t i=0;i<images.size();++i) {
         const auto doc=project->document(valid->images().at(i).native_id);
-        if(i+1==images.size())check(!doc->pixel_width_um() && !doc->pixel_height_um());
-        else check(doc->pixel_width_um()==0.5 && doc->pixel_height_um()==1.0);
+        if(i<calibrated_count)check(doc->pixel_width_um()==0.5 && doc->pixel_height_um()==1.0);
+        else {
+            check(doc->metadata().pixel_width_um==0.375 && doc->metadata().pixel_height_um==0.625);
+            check(!doc->pixel_width_um() && !doc->pixel_height_um());
+        }
     }
 
+    for(const char* unit:{u8"\u00b5m","mm"})
+        rejects_with([&]{preview(Json::array({entry(1,unit,"bad",nullptr)}));},"invalid exchange calibration");
     const auto unsupported=preview(Json::array({entry(1,"in",1,1)}));
     check(unsupported->images().at(0).available && unsupported->issues().size()==2);
     for(const auto& issue:unsupported->issues())check(issue.code=="calibration_unit");
