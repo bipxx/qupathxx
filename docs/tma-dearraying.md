@@ -80,6 +80,15 @@ stages and after synchronous IO. Reader caches and process RSS are outside the
 payload ledger. SHA-256 input and versioned recipe identities accompany each
 proposal; detection itself never mutates a document.
 
+The native `tma_scale` CTest (`qupathxx_tma_scale_tests`) checks rotated and
+skewed synthetic layouts with missing corners, edges and interior cores. It
+checks jittered spacing, refusal for excessive distortion or an unobserved
+axis, and calibrated 96- and 140-slot extraction from two windows on one
+preview. The suite verifies exact missing flags, the two-pixel center
+tolerance, repeat digests, payload and candidate limits, and cancellation.
+It also pools measurements from both detected grids and checks missing-core
+exclusion, exact weighted means, compensated sums and cohort byte limits.
+
 The focused Linux native probe passes all five preregistered full-grid cases
 within the unchanged two-pixel tolerance (maximum observed error approximately
 2.85e-14 pixels), with exact missing flags. It rejects blank and unobserved-row

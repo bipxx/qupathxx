@@ -83,3 +83,34 @@ Published candidate wheels, SDKs and prior app bundles remain frozen.
 
 This workflow measures selected geometry; it does not segment cells, infer
 tissue, establish biological validity or make a QuPath speed/parity claim.
+
+## O03 tiled spatial aggregation
+
+The native [spatial tiled API](../cpp/include/qupathxx/spatial_tiled.hpp) accepts
+the existing immutable distance, neighborhood and density requests. The
+row-major grid assigns each source to exactly one core using stored split
+coordinates. Interior upper edges are open and the outside upper edges are
+closed. Distance and neighborhood requests reject a supplied domain that
+omits a source. Density defaults to the image bounds and a supplied domain
+limits both counted cells and area contributions.
+
+Centroid queries certify a local result only when its distance is strictly
+below the calibrated halo margin. Other queries use the full point index.
+Signed-boundary queries use exact represented annotation bounds and test any
+remaining annotation whose conservative bound can tie or beat the current
+result. Radius counts expand both halo axes for the calibrated inclusive
+radius. Distance and neighborhood rows and their `equivalent_result_sha256`
+match the corresponding untiled results bit for bit. The tiled SHA-256 also
+binds the effective grid.
+
+Density sums per-core areas with compensation and uses the original footprint
+and closed exclusion predicates within each halo. This preserves counts on
+window, hole and exclusion edges. For thin pieces, a bounded roundoff
+correction preserves the footprint area and uses the GEOS clip areas to
+apportion it among tiles. With full footprint coverage, counts match the
+untiled result exactly and areas and densities agree within `1e-12` relative.
+
+All three paths use geometry and metadata captured in the request. Tile count,
+tile payload and request work limits apply alongside the request's distance,
+membership or geometry limits. Cancellation and budget exhaustion abort the
+call without a partial result.

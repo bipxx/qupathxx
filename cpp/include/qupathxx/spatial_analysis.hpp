@@ -54,6 +54,7 @@ private:
     std::thread::id owner_;
     void on_owner() const;
     friend struct SpatialDistanceKernel;
+    friend struct SpatialTiledKernel;
     friend class SpatialDistanceResult;
     friend class SpatialDistanceJob;
     friend struct SpatialDistanceArchiveCodec;
